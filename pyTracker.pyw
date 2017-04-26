@@ -5,15 +5,30 @@ import time
 import copy
 import importlib
 
-dk = importlib.__import__('dkinter 2-04')
-grapher = importlib.__import__('grapher 0-04')
-txtHistory = importlib.__import__('history parser 0-03')
-InfoBox = importlib.__import__('InfoBox 0-01')
+"""
+to-do list
+------------------------------------
+push code to github and remove versions
+move backend to MySQL/SQlite
+make comment edits updatable
+port to PyQt5
+
+v2-22
+------------------------------------
+add new menubar 0-10
+send callback to update menubar filename display
+"""
+
+dk = importlib.__import__('dkinter')
+grapher = importlib.__import__('grapher')
+txtHistory = importlib.__import__('history parser')
+InfoBox = importlib.__import__('InfoBox')
+MenuBar = importlib.__import__('menubar')
 
 class app(dk.PlusFrame):
     def __init__(self, master):
         dk.PlusFrame.__init__(self, master, bindScroll=True)
-        self.txtHistory = txtHistory.history()
+        self.txtHistory = txtHistory.History()
         self.txtHistory.read()
         self.onScroll = self.onMouseWheel
         
@@ -21,6 +36,7 @@ class app(dk.PlusFrame):
 
         self['bg'] = 'white'
         self.make()
+        self.menuFrame.setName(self.txtHistory.filename)
         self.graph.onMasterHover = self.onCnvEnter
         self.graph.onMasterClick = self.onCnvPress
 
@@ -37,6 +53,14 @@ class app(dk.PlusFrame):
         self.topline.grid(
             row=0,column=100,columnspan=1000,sticky='ew'
             )
+        self.menuFrame = MenuBar.Menubar(self,self.openFile)
+
+        self.menuFrame.config(bg='white')
+        self.menuFrame.grid(
+            row=1,column=100,sticky='ew'
+            ,padx=10,pady=(10,0)
+            )
+        #self.columnconfigure(110, weight=1)
 
         self.topPad = Frame(self,bg='white')
         self.topPad.grid(row=90,column=100,sticky='nsew')
@@ -73,6 +97,17 @@ class app(dk.PlusFrame):
         self.master.columnconfigure(300, weight=0)
         self.master.rowconfigure(100, weight=0)
 
+    def openFile(self,filename):
+        print(filename)
+        self.txtHistory.read(filename)
+        #print(self.txtHistory[-1])
+        self.graph.reset()
+        self.graph.makeSlots(self.txtHistory)
+
+        if '/' in filename:
+            filename = filename[filename.rindex('/')+1:]
+        self.menuFrame.setName(filename)
+
     def onCnvEnter(self,day):
         #print(day['date'])
         #print(day != None)
@@ -107,11 +142,10 @@ class app(dk.PlusFrame):
 
 if __name__ == '__main__':    
     root = Tk()
-    root.title('Productivity tracker v2.12')
+    root.title('Productivity tracker v2.30')
     root = app(root)
     #root.grid()
-
-    #colours = test()
-    #print(sorted([colours[k] for k in colours]))
     
     root.mainloop()
+
+    

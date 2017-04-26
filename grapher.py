@@ -4,7 +4,7 @@ from tkinter import ttk
 import copy
 import importlib
 
-dk = importlib.__import__('dkinter 2-05')
+dk = importlib.__import__('dkinter')
 #txtHistory = importlib.__import__('history parser 0-02')
 
 def hexToRgb(value):

@@ -5,8 +5,8 @@ from PIL import ImageTk, Image
 
 import importlib
 #from PlusFrame import PlusFrame
-dk = importlib.__import__('dkinter 2-05')
-render = importlib.__import__('renderer 0-02')
+dk = importlib.__import__('dkinter')
+render = importlib.__import__('renderer')
 
 import math
 import random
