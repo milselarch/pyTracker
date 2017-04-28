@@ -100,7 +100,7 @@ class InfoBox(Frame):
         if day.date != self.date:
             self.date = day.date
             self.dateLbl.config(text=day.date.replace('-','/'))
-            debtText=str(round(day.debt,2))
+            debtText = str(round(day.debt,2))
 
             if day.debt > 0:
                 debtText = '+' + debtText
@@ -160,7 +160,7 @@ class InfoBox(Frame):
                     frame.status.seconds = secs
                     frame.status.labelColor = labelColor
 
-                    print(slot['duration'])
+                    #print(slot['duration'])
 
                     if 1 > slot['duration'] >= 0.5: status = '◕'
                     elif 0.5 > slot['duration'] >= 0.25: status = '◔'

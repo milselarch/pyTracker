@@ -2,12 +2,12 @@ from PIL import Image, ImageDraw
 import time
 
 def makeImage(seconds, width=10, height=360, fill='red'):
-    print(seconds,width,height,fill)
+    #print(seconds,width,height,fill)
     im = Image.new('RGB', (width, height), fill) 
     draw = ImageDraw.Draw(im)
     # (x1,y1, x2,y2)
 
-    print(width)
+    #print(width)
     cor = (
         2, 2, width-3,
         min(int(height*seconds/3600)+2, height-3)
@@ -28,7 +28,7 @@ def makeVerticalImage(seconds, width=10, height=360, fill='red'):
     args = (seconds, width, height, fill)
     if args in vertCache: return vertCache[args]
     
-    print(seconds,width,height,fill)
+    #print(seconds,width,height,fill)
     im = Image.new('RGB', (width, height), fill) 
     draw = ImageDraw.Draw(im)
     # (x1,y1, x2,y2)
@@ -51,7 +51,7 @@ def makeVerticalImage(seconds, width=10, height=360, fill='red'):
     cor = (
         1, 2, min(progress+2, width-3), min(int(barPixels)+2, height-3)
         )
-    print('B', height-4, secPerBar)
+    #print('B', height-4, secPerBar)
     draw.rectangle(cor, outline=fill, fill=fill)
     #draw.rectangle(cor, outline=fill, fill=fill)
 
@@ -59,7 +59,7 @@ def makeVerticalImage(seconds, width=10, height=360, fill='red'):
     return im
 
 def makeArc(seconds, width=10, height=360, fill='red'):
-    print(seconds,width,height,fill)
+    #print(seconds,width,height,fill)
     minDimen = min(width,height)
     im = Image.new('RGB', (minDimen, minDimen), 'white') 
     draw = ImageDraw.Draw(im)

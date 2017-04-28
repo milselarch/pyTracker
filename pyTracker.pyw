@@ -31,7 +31,8 @@ class app(dk.PlusFrame):
         self.txtHistory = txtHistory.History()
         self.txtHistory.read()
         self.onScroll = self.onMouseWheel
-        
+
+        self.hidden = False
         self.graphHeight = 500
 
         self['bg'] = 'white'
@@ -52,13 +53,6 @@ class app(dk.PlusFrame):
         self.topline = Frame(self,height=2,bg='grey96')
         self.topline.grid(
             row=0,column=100,columnspan=1000,sticky='ew'
-            )
-        self.menuFrame = MenuBar.Menubar(self,self.openFile)
-
-        self.menuFrame.config(bg='white')
-        self.menuFrame.grid(
-            row=1,column=100,sticky='ew'
-            ,padx=10,pady=(10,0)
             )
         #self.columnconfigure(110, weight=1)
 
@@ -94,8 +88,27 @@ class app(dk.PlusFrame):
             row=0,column=300,sticky='ns'
             ,rowspan=300
             )
+
         self.master.columnconfigure(300, weight=0)
         self.master.rowconfigure(100, weight=0)
+
+        self.menuFrame = MenuBar.Menubar(
+            self,self.openFile,self.onHide
+            )
+
+        self.menuFrame.config(bg='white')
+        self.menuFrame.grid(
+            row=1,column=100,sticky='ew'
+            ,padx=10,pady=(10,0)
+            )
+
+    def onHide(self,hide):
+        if hide == True:
+            self.infoBox.grid_remove()
+            self.midline.grid_remove()
+        else:
+            self.infoBox.grid()
+            self.midline.grid()
 
     def openFile(self,filename):
         print(filename)

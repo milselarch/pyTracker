@@ -4,6 +4,9 @@ from tkinter.filedialog import asksaveasfilename
 from tkinter.filedialog import askopenfile
 from tkinter.messagebox import showerror
 
+import importlib
+dk = importlib.__import__('dkinter')
+
 """
 v0-10
 ------------------------------------
@@ -11,10 +14,16 @@ feature to add: display filenames
 """
 
 class Menubar(Frame):
-    def __init__(self,master,onOpen=lambda *args:None):
+    def __init__(
+        self,master,onOpen=lambda *args:None,
+        onHide=lambda *args: None
+        ):
+        
         Frame.__init__(self,master)
         self['bg'] = 'white'
         self.onOpen = onOpen
+        self.onHide = onHide
+        
         self.make()
         self.grid(padx=10,pady=10)
 
@@ -59,6 +68,23 @@ class Menubar(Frame):
             self, fg='grey32', bg='white', font=('Anson',20)
             )
         self.nameLbl.grid(row=100,column=200,padx=25)
+
+        self.hider = dk.Button(
+            self, font=('Ubuntu',14, 'bold'), fg='grey32'
+            , highlightcolor='white', bg='white'
+            )
+        self.hider.bind('<ButtonPress-1>', self.toggleHider)
+        self.hider.grid(row=100, column=300, sticky='e', padx=(0,10))
+        self.columnconfigure(300, weight=1)
+        self.toggleHider()
+
+    def toggleHider(self, *args):
+        if self.hider.getText() == '⮜':
+            self.hider.config(text='⮞')
+            self.onHide(False)
+        else:
+            self.hider.config(text='⮜')
+            self.onHide(True)
 
     def setName(self,name):
         self.nameLbl.config(text=name)

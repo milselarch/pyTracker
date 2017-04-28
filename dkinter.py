@@ -293,6 +293,9 @@ class Button(Frame):
         self.rowconfigure(100,weight=1)
         self.columnconfigure(100,weight=1)
 
+    def getText(self):
+        return self.lbl.cget("text")
+
 class PlusFrame(Frame):
     def __init__(self,master,bindScroll=False):
         Frame.__init__(self,master)

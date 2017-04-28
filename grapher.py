@@ -308,7 +308,7 @@ class histGraph(Frame):
             ,x+1, self.baseLine-1
         )
 
-        print(IDs)
+        #print(IDs)
         if len(IDs) == 0: return
         date = None
 
