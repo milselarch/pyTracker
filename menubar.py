@@ -30,12 +30,12 @@ class Menubar(Frame):
     def make(self):
         # create a pulldown menu, and add it to the menu bar        
         self.filemenu = Menubutton(
-            self, text="File", relief='flat'
-            ,font=('Anson',18), bg='grey32', fg='white'
-            ,activebackground='#1b9eea'
-            ,activeforeground='white', bd=0
+            self, text="☰", relief='flat'
+            ,font=('Anson',16), fg='grey32', bg='white'
+            ,activebackground='white'
+            ,activeforeground='#1b9eea', bd=0
             )
-        self.filemenu.grid(row=100,column=100,ipadx=10)
+        self.filemenu.grid(row=100,column=100,padx=10,sticky='s')
 
         self.filemenu.menu = Menu(
             self.filemenu, tearoff = 0
@@ -67,14 +67,15 @@ class Menubar(Frame):
         self.nameLbl = Label(
             self, fg='grey32', bg='white', font=('Anson',20)
             )
-        self.nameLbl.grid(row=100,column=200,padx=25)
+        self.nameLbl.grid(row=100,column=200,padx=5)
 
         self.hider = dk.Button(
-            self, font=('Ubuntu',14, 'bold'), fg='grey32'
+            self, font=('Anson',16, 'bold'), fg='grey32'
             , highlightcolor='white', bg='white'
+            , hoverFg='#1b9eea', pressFg='#417aeb'
             )
-        self.hider.bind('<ButtonPress-1>', self.toggleHider)
-        self.hider.grid(row=100, column=300, sticky='e', padx=(0,10))
+        self.hider.bind('<ButtonRelease-1>', self.toggleHider)
+        self.hider.grid(row=100, column=300, sticky='se', padx=(0,10))
         self.columnconfigure(300, weight=1)
         self.toggleHider()
 
