@@ -155,7 +155,7 @@ class app(dk.PlusFrame):
 
 if __name__ == '__main__':    
     root = Tk()
-    root.title('Productivity tracker v2.30')
+    root.title('Productivity tracker v2.40')
     root = app(root)
     #root.grid()
     

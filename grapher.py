@@ -392,6 +392,45 @@ class histGraph(Frame):
     def getCTotal(self,k):
         cTotal = (1-self.factor**(k+1))/(1-self.factor)
         return(cTotal)
+
+    def drawDebtLines(self,debtCoords):
+        self.canvas.create_rectangle(
+            (
+            self.leftOffset,
+            self.baseLine,
+            self.scrollWidth,
+            self.baseLine+self.botSep
+            )
+
+            ,fill='white'
+            ,width=0
+            ,tags=('white_gap',)
+        )
+
+        #print(debtCoords[::2]
+        self.canvas.create_line(
+            debtCoords
+            ,fill='grey32'
+            #self.getColour((maxDebt-abs(day.debt))/20)
+            ,width=3
+            #,joinstyle='round'
+            #,smooth=True
+            ,stipple='gray25'
+            ,tags=('debt_line',)
+            )
+        self.canvas.create_line(
+            debtCoords
+            ,fill='grey32'
+            #self.getColour((maxDebt-abs(day.debt))/20)
+            ,width=3
+            #,joinstyle='round'
+            #,smooth=True
+            ,stipple='gray75'
+            ,tags=('debt_line2',)
+            )
+
+        #self.canvas.tag_lower('white_gap')
+        self.canvas.tag_lower('debt_line2')
     
     def makeSlots(self,days):
         self.days = days
@@ -457,32 +496,11 @@ class histGraph(Frame):
         )
         """
 
-        #print(debtCoords[::2]
-        self.canvas.create_line(
-            debtCoords
-            ,fill='grey32'
-            #self.getColour((maxDebt-abs(day.debt))/20)
-            ,width=3
-            #,joinstyle='round'
-            #,smooth=True
-            ,stipple='gray25'
-            ,tags=('debt_line',)
-            )
-        self.canvas.create_line(
-            debtCoords
-            ,fill='grey32'
-            #self.getColour((maxDebt-abs(day.debt))/20)
-            ,width=3
-            #,joinstyle='round'
-            #,smooth=True
-            ,stipple='gray75'
-            ,tags=('debt_line2',)
-            )
-
         self.scrollWidth = pastX+self.rightOffset
-        self.canvas.tag_lower('debt_line2')
-            
+
+        self.drawDebtLines(debtCoords)    
         self.drawQuotaLines()
+        
         self.canvas.tag_raise('date label')
         print(self.scrollWidth)
         self.canvas.config(

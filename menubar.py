@@ -75,7 +75,16 @@ class Menubar(Frame):
             , hoverFg='#1b9eea', pressFg='#417aeb'
             )
         self.hider.bind('<ButtonRelease-1>', self.toggleHider)
-        self.hider.grid(row=100, column=300, sticky='se', padx=(0,10))
+        self.hider.grid(row=100, column=400, sticky='se', padx=(0,10))
+
+        self.refresh = dk.Button(
+            self, font=('Anson', 16, ''), fg='grey32'
+            , highlightcolor='white', bg='white'
+            , hoverFg='#1b9eea', pressFg='#417aeb', text="↻"
+            )
+        #self.refresh.bind('<ButtonRelease-1>', self.toggleHider)
+        self.refresh.grid(row=100, column=300, sticky='se', padx=(0,10))
+        
         self.columnconfigure(300, weight=1)
         self.toggleHider()
 
