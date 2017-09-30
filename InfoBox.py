@@ -87,6 +87,11 @@ class InfoBox(Frame):
             row=300,column=100,pady=(14,0),sticky='ew'
             )
 
+    def forcePopulate(self,*args,**kwargs):
+        self.date = None
+        self.populate(*args,**kwargs)
+        self.update_idletasks()
+
     def populate(self,day,lock=False):
         self.imageCache = []
         

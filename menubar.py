@@ -15,12 +15,18 @@ feature to add: display filenames
 
 class Menubar(Frame):
     def __init__(
-        self,master,onOpen=lambda *args:None,
-        onHide=lambda *args: None
+        self,master,
+        onOpen=lambda *args:None,
+        onHide=lambda *args: None,
+        onRefresh=lambda *args: None,
+        onDefault=lambda *args: None
         ):
         
         Frame.__init__(self,master)
         self['bg'] = 'white'
+
+        self.onDefault = onDefault
+        self.onRefresh = onRefresh
         self.onOpen = onOpen
         self.onHide = onHide
         
@@ -57,10 +63,7 @@ class Menubar(Frame):
             label="open",command=self.openFile
             )
         self.filemenu.menu.add_command(
-            label="import"
-            )
-        self.filemenu.menu.add_command(
-            label="upload"
+            label="default",command=self.onDefault
             )
         #self.add_cascade(label="File", menu=self.filemenu)
 
@@ -82,7 +85,7 @@ class Menubar(Frame):
             , highlightcolor='white', bg='white'
             , hoverFg='#1b9eea', pressFg='#417aeb', text="↻"
             )
-        #self.refresh.bind('<ButtonRelease-1>', self.toggleHider)
+        self.refresh.bind('<ButtonRelease-1>', self.onRefresh)
         self.refresh.grid(row=100, column=300, sticky='se', padx=(0,10))
         
         self.columnconfigure(300, weight=1)

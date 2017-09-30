@@ -1,59 +1,53 @@
 from tkinter import *
 from tkinter import ttk
+from tkinter import filedialog
 import time
-
 import copy
+
+import config
+
 import importlib
-
-"""
-to-do list
-------------------------------------
-push code to github and remove versions
-move backend to MySQL/SQlite
-make comment edits updatable
-port to PyQt5
-
-v2-22
-------------------------------------
-add new menubar 0-10
-send callback to update menubar filename display
-"""
-
 dk = importlib.__import__('dkinter')
 grapher = importlib.__import__('grapher')
 txtHistory = importlib.__import__('history parser')
 InfoBox = importlib.__import__('InfoBox')
 MenuBar = importlib.__import__('menubar')
 
-class app(dk.PlusFrame):
+
+class DataApp(dk.PlusFrame):
     def __init__(self, master):
         dk.PlusFrame.__init__(self, master, bindScroll=True)
+        self['bg'] = 'white'
+
+        self.configData = config.config()
+        
         self.txtHistory = txtHistory.History()
-        self.txtHistory.read()
+        self.txtHistory.read(filename=self.configData['text-file'])
         self.onScroll = self.onMouseWheel
 
         self.hidden = False
         self.graphHeight = 500
-
-        self['bg'] = 'white'
         self.make()
-        self.menuFrame.setName(self.txtHistory.filename)
+        self.grid()
+
+    def setMain(self):
+        self.topline = Frame(self,height=2,bg='grey96')
+        self.topline.grid(
+            row=0,column=100,columnspan=1000,sticky='ew'
+            )
+        
         self.graph.onMasterHover = self.onCnvEnter
         self.graph.onMasterClick = self.onCnvPress
 
         self.master.rowconfigure(0, weight=1)
         self.master.columnconfigure(0, weight=1)
-        self.grid(sticky='nsew')
-        
+        self.grid(row=0,column=0,sticky='nsew')
+
         self.update()
         self.master.minsize(1000,self.winfo_height())
         self.master.state('zoomed')
 
     def make(self):
-        self.topline = Frame(self,height=2,bg='grey96')
-        self.topline.grid(
-            row=0,column=100,columnspan=1000,sticky='ew'
-            )
         #self.columnconfigure(110, weight=1)
 
         self.topPad = Frame(self,bg='white')
@@ -93,7 +87,8 @@ class app(dk.PlusFrame):
         self.master.rowconfigure(100, weight=0)
 
         self.menuFrame = MenuBar.Menubar(
-            self,self.openFile,self.onHide
+            self,self.openFile,self.onHide,self.onRefresh,
+            self.onDefault
             )
 
         self.menuFrame.config(bg='white')
@@ -101,7 +96,7 @@ class app(dk.PlusFrame):
             row=1,column=100,sticky='ew'
             ,padx=10,pady=(10,0)
             )
-
+        
     def onHide(self,hide):
         if hide == True:
             self.infoBox.grid_remove()
@@ -109,6 +104,33 @@ class app(dk.PlusFrame):
         else:
             self.infoBox.grid()
             self.midline.grid()
+
+    def onRefresh(self,event):
+        #print(event)
+        self.txtHistory.read()
+        print(self.txtHistory.filename)
+        self.graph.reset()
+        self.graph.makeSlots(self.txtHistory)
+        self.refreshInfoBox()
+        print("REFRESH")
+
+    def onDefault(self):
+        filename = filedialog.askopenfilename(
+            parent=self, initialdir=''
+            ,filetypes=[
+                ("Text files","*.txt")
+                #,("SQLite","*.db")
+                ]
+            )
+
+        extension = filename[filename.rindex('.'):]
+        if extension == '.txt':
+            self.configData['text-file'] = filename
+        elif extension == '.db':
+            self.configData['sqlite-file'] = filename
+
+        self.configData.writeOut()
+        self.openFile(filename)
 
     def openFile(self,filename):
         print(filename)
@@ -119,7 +141,12 @@ class app(dk.PlusFrame):
 
         if '/' in filename:
             filename = filename[filename.rindex('/')+1:]
+            
         self.menuFrame.setName(filename)
+        self.refreshInfoBox()
+
+    def refreshInfoBox(self):
+        self.infoBox.forcePopulate(self.txtHistory[-1],lock=True)
 
     def onCnvEnter(self,day):
         #print(day['date'])
@@ -142,7 +169,7 @@ class app(dk.PlusFrame):
         return False
     
     def onMouseWheel(self,event):
-        # event.delta equantion is not cross-platform
+        # event.delta equation is not cross-platform
         wid = event.widget
 
         if self.isParentOrEqual(self.graph,wid):
@@ -153,12 +180,12 @@ class app(dk.PlusFrame):
             
         #print('MALAO')
 
+
 if __name__ == '__main__':    
     root = Tk()
-    root.title('Productivity tracker v2.40')
-    root = app(root)
+    root.title('pyTracker v2.40')
+    root = DataApp(root)
+    root.setMain()
     #root.grid()
     
     root.mainloop()
-
-    

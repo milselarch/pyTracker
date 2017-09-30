@@ -229,8 +229,16 @@ class History(object):
         day = Day(date,slots,reasons,valid,debt)
         return(day)
     
-    def read(self,filename='slot history.txt',output=False):
-        self.filename = filename
+    def read(self,filename=None,output=False):
+        if filename == None:
+            if self.filename == None:
+                filename = 'slot history.txt'
+            else:
+                filename = self.filename
+
+        else:
+            self.filename = filename
+
         data = self.readChunks(filename)
         self.mapping = {}
         self.days = []
@@ -238,6 +246,7 @@ class History(object):
         prevDate = ''
         prevDebt = 0
         prevValid = False
+        debt = 0
 
         for k in range(len(data)):
             #print(data[k])
