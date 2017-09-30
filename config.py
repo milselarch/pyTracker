@@ -11,7 +11,7 @@ class config(object):
         'sqlite-file': None
     }
 
-    filename = 'config.yml'
+    filename = 'data/config.yml'
 
     def __init__(self, open = True):
         try:
