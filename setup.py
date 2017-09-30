@@ -31,7 +31,7 @@ options = {
 setup(
     name = "pyTracker",
     options = options,
-    version = "2.4.0",
+    version = "2.4.1",
     description = 'pyTracker with refresh and default files',
     executables = executables
 )
