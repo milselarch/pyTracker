@@ -1,6 +1,8 @@
 from tkinter import *
 from tkinter import ttk
 from tkinter import filedialog
+import tkinter.messagebox
+
 import time
 import copy
 
@@ -22,12 +24,15 @@ class DataApp(dk.PlusFrame):
         self.configData = config.config()
         
         self.txtHistory = txtHistory.History()
-        self.txtHistory.read(filename=self.configData['text-file'])
         self.onScroll = self.onMouseWheel
 
         self.hidden = False
         self.graphHeight = 500
+        
         self.make()
+        self.openFile()
+        self.setMain()
+
         self.grid()
 
     def setMain(self):
@@ -60,7 +65,6 @@ class DataApp(dk.PlusFrame):
         self.graph = grapher.histGraph(self)
         self.graph.height = self.graphHeight
         self.graph.grid(row=100,column=100,sticky='nsew')
-        self.graph.makeSlots(self.txtHistory)
 
         #self.rowconfigure(100, weight=1)
         self.columnconfigure(100, weight=1)
@@ -77,7 +81,6 @@ class DataApp(dk.PlusFrame):
             )
         
         self.infoBox = InfoBox.InfoBox(self)
-        self.infoBox.populate(self.txtHistory[-1],lock=True)
         self.infoBox.grid(
             row=0,column=300,sticky='ns'
             ,rowspan=300
@@ -132,18 +135,32 @@ class DataApp(dk.PlusFrame):
         self.configData.writeOut()
         self.openFile(filename)
 
-    def openFile(self,filename):
+    def openFile(self,filename=None):
         print(filename)
-        self.txtHistory.read(filename)
+        if filename == None:
+            filename = self.configData.getDefaultFile()
+
+        try:
+            self.txtHistory.read(filename)
+            #self.txtHistory.assertNotEmpty()
+        except FileNotFoundError:
+            tkinter.messagebox.showerror(
+                "File not found!", filename + " not found"
+                )
+            return False
+            
         #print(self.txtHistory[-1])
         self.graph.reset()
         self.graph.makeSlots(self.txtHistory)
 
+        """
         if '/' in filename:
             filename = filename[filename.rindex('/')+1:]
-            
+        """
+                
         self.menuFrame.setName(filename)
         self.refreshInfoBox()
+        return True
 
     def refreshInfoBox(self):
         self.infoBox.forcePopulate(self.txtHistory[-1],lock=True)
@@ -183,9 +200,9 @@ class DataApp(dk.PlusFrame):
 
 if __name__ == '__main__':    
     root = Tk()
-    root.title('pyTracker v2.41')
+    root.title('pyTracker v2.42')
     root = DataApp(root)
-    root.setMain()
+    #root.setMain()
     #root.grid()
     
     root.mainloop()

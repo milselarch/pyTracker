@@ -70,6 +70,18 @@ class config(object):
     def writeOut(self):
         with open(self.filename, 'w') as outfile:
             yaml.dump(self.data, outfile, default_flow_style=False)
+
+    def getDefaultFile(self):
+        filename = self['text-file']
+
+        if filename == None:
+            filename = __file__.replace('/','\\')
+            filename = filename[:filename.rindex('\\')+1]
+            filename += 'slot history.txt'
+        else:
+            filename = filename.replace('/','\\')
+
+        return filename
         
 
 if __name__ == '__main__':

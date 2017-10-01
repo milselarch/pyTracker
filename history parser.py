@@ -228,6 +228,10 @@ class History(object):
         """
         day = Day(date,slots,reasons,valid,debt)
         return(day)
+
+    def assertNotEmpty(self):
+        #print(self.days)
+        assert len(self.days) != 0
     
     def read(self,filename=None,output=False):
         if filename == None:

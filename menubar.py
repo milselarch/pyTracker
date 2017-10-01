@@ -68,7 +68,7 @@ class Menubar(Frame):
         #self.add_cascade(label="File", menu=self.filemenu)
 
         self.nameLbl = Label(
-            self, fg='grey32', bg='white', font=('Anson',20)
+            self, fg='grey32', bg='white', font=('Anson',12)
             )
         self.nameLbl.grid(row=100,column=200,padx=5)
 
