@@ -15,6 +15,8 @@ import time
 class InfoBox(Frame):
     def __init__(self,master):
         Frame.__init__(self, master)
+        self.hideIcon = None
+
         self.lockDay = None
         self.date = None
         self.lblWidth = None
@@ -22,6 +24,12 @@ class InfoBox(Frame):
 
         self['bg'] = 'white'
         self.grid(sticky='nsew',padx=25,pady=30)
+
+    def loadIcons(self, master):
+        if self.hideIcon == None:
+            self.hideIcon = HideMenuIcon(self, master)
+
+        return (self.hideIcon,)
 
     def onMouseWheel(self,event):
         #print(str(self.hourList))
@@ -272,3 +280,57 @@ class HourLabel(dk.PlusFrame):
             )
         """
         holdFrame.grid(row=100,column=100)
+
+
+"""
+python class should define single icon, pass from frame
+class to pyTracker instance. frame class could call master
+(which would be pyTracker) method to add icon, and the method
+would redirect to menubar
+"""
+class HideMenuIcon(dk.Button):
+    def __init__(self, origin, pyTracker):
+        """
+        widget made in response Frame, passed to menu?
+
+        origin in this case would be widget that menu icon
+        widget's activity response is directed to
+        """
+        self.origin = origin
+        self.pyTracker = pyTracker
+        self.menu = None
+
+    def load(self, menu):
+        self.menu = menu
+
+        dk.Button.__init__(
+            self, self.menu
+            , font=('Anson',16, 'bold'), fg='grey32'
+            , highlightcolor='white', bg='white'
+            , hoverFg='#1b9eea', pressFg='#417aeb'
+            , text='⮞'
+
+            , onRelease = self.toggleHider
+        )
+
+        #self.parent.bind('<ButtonRelease-1>', self.toggleHider)
+        self.grid(
+            row=100, column=self.menu.acquireColumn(self)
+            , sticky='se', padx=(0, 10)
+        )
+
+    def toggleHider(self, *args):
+        if self.getText() == '⮜':
+            self.config(text = '⮞')
+            self.onHide(False)
+        else:
+            self.config(text = '⮜')
+            self.onHide(True)
+
+    def onHide(self,hide):
+        if hide == True:
+            self.origin.grid_remove()
+            self.pyTracker.midline.grid_remove()
+        else:
+            self.origin.grid()
+            self.pyTracker.midline.grid()

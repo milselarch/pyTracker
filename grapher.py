@@ -21,6 +21,8 @@ def rgbToHex(rgb):
 class histGraph(Frame):
     def __init__(self, master):
         Frame.__init__(self, master)
+        self.refreshIcon = None
+
         self.width = 1000
         self.height = 450
         self.baseLine = 320
@@ -48,6 +50,7 @@ class histGraph(Frame):
         self.end = self.width
         self.scrollState = 'end'
         self['bg'] = 'white'
+
         """
         self.master.overrideredirect(True)
         self.master.geometry("{0}x{1}+0+0".format(
@@ -55,6 +58,7 @@ class histGraph(Frame):
             ,self.winfo_screenheight())
         )
         """
+
         #self.master.state('zoomed') #ohhh very nice!
         #self.master.attributes("-fullscreen", True)
         #self.master.resizable(False,False)
@@ -63,12 +67,19 @@ class histGraph(Frame):
         #self.pack(expand=True, fill='both')
         self.grid()
 
+    def loadIcons(self, master):
+        if self.refreshIcon == None:
+            self.refreshIcon = RefreshMenuIcon(self, master)
+
+        return (self.refreshIcon,)
+
     def loop(self):
         if self.scrollState == 'end':
             self.canvas.xview_moveto(1)
+
         #elif self.scrollState == 'begin':
         #    self.canvas.xview_moveto(0)
-        self.after(10,self.loop)
+        self.after(20, self.loop)
 
     def make(self):
         #width = self.width
@@ -509,6 +520,52 @@ class histGraph(Frame):
                 )
             )
         self.canvas.xview('moveto',1)
+
+
+"""
+python class should define single icon, pass from frame
+class to pyTracker instance. frame class could call master
+(which would be pyTracker) method to add icon, and the method
+would redirect to menubar
+"""
+class RefreshMenuIcon(dk.Button):
+    def __init__(self, origin, pyTracker):
+        """
+        widget made in response Frame, passed to menu?
+
+        origin in this case would be widget that menu icon
+        widget's activity response is directed to
+        """
+        self.origin = origin
+        self.pyTracker = pyTracker
+        self.menu = None
+
+    def load(self, menu):
+        self.menu = menu
+
+        dk.Button.__init__(
+            self, self.menu
+            , font = ('Anson', 16, ''), fg = 'grey32'
+            , highlightcolor = 'white', bg = 'white'
+            , hoverFg = '#1b9eea', pressFg = '#417aeb'
+            , text = "↻"
+
+            , onRelease = self.onRefresh
+        )
+
+        self.grid(
+            row = 100, column = self.menu.acquireColumn(self)
+            , sticky='se', padx=(0, 10)
+        )
+
+    def onRefresh(self, event):
+        print(event)
+        self.pyTracker.txtHistory.read()
+        print(self.pyTracker.txtHistory.filename)
+        self.origin.reset()
+        self.origin.makeSlots(self.pyTracker.txtHistory)
+        self.pyTracker.refreshInfoBox()
+        print("REFRESH")
 
 
 def test(step=0.01,top=15):

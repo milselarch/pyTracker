@@ -17,8 +17,6 @@ class Menubar(Frame):
     def __init__(
         self,master,
         onOpen=lambda *args:None,
-        onHide=lambda *args: None,
-        onRefresh=lambda *args: None,
         onDefault=lambda *args: None
         ):
         
@@ -26,9 +24,9 @@ class Menubar(Frame):
         self['bg'] = 'white'
 
         self.onDefault = onDefault
-        self.onRefresh = onRefresh
         self.onOpen = onOpen
-        self.onHide = onHide
+
+        self.icons = []
         
         self.make()
         self.grid(padx=10,pady=10)
@@ -70,34 +68,25 @@ class Menubar(Frame):
         self.nameLbl = Label(
             self, fg='grey32', bg='white', font=('Anson',12)
             )
-        self.nameLbl.grid(row=100,column=200,padx=5)
+        self.nameLbl.grid(row=100, column=200, padx=5)
 
-        self.hider = dk.Button(
-            self, font=('Anson',16, 'bold'), fg='grey32'
-            , highlightcolor='white', bg='white'
-            , hoverFg='#1b9eea', pressFg='#417aeb'
-            )
-        self.hider.bind('<ButtonRelease-1>', self.toggleHider)
-        self.hider.grid(row=100, column=400, sticky='se', padx=(0,10))
+        self.midPadding = Frame(bg='white')
+        self.midPadding.grid(row=100, column=300)
+        self.columnconfigure(300, weight = 1)
 
-        self.refresh = dk.Button(
-            self, font=('Anson', 16, ''), fg='grey32'
-            , highlightcolor='white', bg='white'
-            , hoverFg='#1b9eea', pressFg='#417aeb', text="↻"
-            )
-        self.refresh.bind('<ButtonRelease-1>', self.onRefresh)
-        self.refresh.grid(row=100, column=300, sticky='se', padx=(0,10))
-        
-        self.columnconfigure(300, weight=1)
-        self.toggleHider()
+    def onEnter(self, event):
+        print(event.widget)
 
-    def toggleHider(self, *args):
-        if self.hider.getText() == '⮜':
-            self.hider.config(text='⮞')
-            self.onHide(False)
-        else:
-            self.hider.config(text='⮜')
-            self.onHide(True)
+    def acquireColumn(self, icon):
+        return 400 + self.icons.index(icon)
+
+    def load(self, icons):
+        for icon in icons:
+            self.icons.append(icon)
+            icon.load(self)
+            #icon.bind_class(icon.tagName, '<Enter>', icon._enter)
+            #icon.bind_class(icon.tagName, '<Leave>', icon._leave)
+            print(icon.tagNames)
 
     def setName(self,name):
         self.nameLbl.config(text=name)
@@ -109,4 +98,3 @@ class Menubar(Frame):
             ,filetypes=[("Text files","*.txt")]
             )
         self.onOpen(filename)
-        

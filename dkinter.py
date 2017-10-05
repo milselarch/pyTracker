@@ -16,6 +16,7 @@ def dropbox(url):
 
 class Button(Frame):
     ID = 0
+    tagNames = []
     
     def __init__(self,master,**kwargs):
         Frame.__init__(self,master)
@@ -29,8 +30,13 @@ class Button(Frame):
         self.holder.columnconfigure(100,weight=1)
         
         self.dkType = 'dk.Bttn'
-        self.tagName = self.dkType+':'+str(self.ID)
-        type(self).ID += 1
+        self.tagName = "%s:%s" % (self.dkType, str(self.ID))
+
+        while self.tagName in self.tagNames:
+            type(self).ID += 1
+            self.tagName = "%s:%s" % (self.dkType, str(self.ID))
+
+        self.tagNames.append(self.tagName)
         
         self.default = {
             'text':None
@@ -111,15 +117,17 @@ class Button(Frame):
         self.addTag(self)
         self.addTag(self.lbl)
         self.addTag(self.holder)
-        
+
         self.bind_class(self.tagName,'<ButtonPress-1>',self._press)
         self.bind_class(self.tagName,'<ButtonRelease-1>',self._release)
-        super(self.__class__,self).bind('<Enter>',self._enter)
-        super(self.__class__,self).bind('<Leave>',self._leave)
+        self.bind_class(self.tagName, '<Enter>', self._enter)
+        self.bind_class(self.tagName, '<Leave>', self._leave)
+        #super(self.__class__,self).bind('<Enter>',self._enter)
+        #super(self.__class__,self).bind('<Leave>',self._leave)
 
         self.config(**self.kwargs)
 
-    def addTag(self,widget):
+    def addTag(self, widget):
         tags = widget.bindtags()
         widget.bindtags(tags+(self.tagName,))
         

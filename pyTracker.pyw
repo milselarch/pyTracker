@@ -53,6 +53,16 @@ class DataApp(dk.PlusFrame):
         self.master.state('zoomed')
 
     def make(self):
+        self.menuFrame = MenuBar.Menubar(
+            self, self.openFile, self.onDefault
+        )
+
+        self.menuFrame.config(bg='white')
+        self.menuFrame.grid(
+            row=1, column=100, sticky='ew'
+            , padx=10, pady=(10, 0)
+        )
+
         #self.columnconfigure(110, weight=1)
 
         self.topPad = Frame(self,bg='white')
@@ -64,6 +74,7 @@ class DataApp(dk.PlusFrame):
         
         self.graph = grapher.histGraph(self)
         self.graph.height = self.graphHeight
+        self.menuFrame.load(self.graph.loadIcons(self))
         self.graph.grid(row=100,column=100,sticky='nsew')
 
         #self.rowconfigure(100, weight=1)
@@ -81,6 +92,7 @@ class DataApp(dk.PlusFrame):
             )
         
         self.infoBox = InfoBox.InfoBox(self)
+        self.menuFrame.load(self.infoBox.loadIcons(self))
         self.infoBox.grid(
             row=0,column=300,sticky='ns'
             ,rowspan=300
@@ -88,34 +100,6 @@ class DataApp(dk.PlusFrame):
 
         self.master.columnconfigure(300, weight=0)
         self.master.rowconfigure(100, weight=0)
-
-        self.menuFrame = MenuBar.Menubar(
-            self,self.openFile,self.onHide,self.onRefresh,
-            self.onDefault
-            )
-
-        self.menuFrame.config(bg='white')
-        self.menuFrame.grid(
-            row=1,column=100,sticky='ew'
-            ,padx=10,pady=(10,0)
-            )
-        
-    def onHide(self,hide):
-        if hide == True:
-            self.infoBox.grid_remove()
-            self.midline.grid_remove()
-        else:
-            self.infoBox.grid()
-            self.midline.grid()
-
-    def onRefresh(self,event):
-        #print(event)
-        self.txtHistory.read()
-        print(self.txtHistory.filename)
-        self.graph.reset()
-        self.graph.makeSlots(self.txtHistory)
-        self.refreshInfoBox()
-        print("REFRESH")
 
     def onDefault(self):
         filename = filedialog.askopenfilename(
