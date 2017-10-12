@@ -3,12 +3,14 @@ import yaml
 """
 load config data from gitignored config.yml file
 access by using conf[key] where conf is instance of config
+
 """
 
 class config(object):
     data = {
         'text-file': None,
-        'sqlite-file': None
+        'sqlite-file': None,
+        'cheaklist-file': None
     }
 
     filename = 'data/config.yml'
@@ -82,7 +84,7 @@ class config(object):
             filename = filename.replace('/','\\')
 
         return filename
-        
+
 
 if __name__ == '__main__':
     conf = config()

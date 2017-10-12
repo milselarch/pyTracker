@@ -74,8 +74,8 @@ class DataApp(dk.PlusFrame):
         
         self.graph = grapher.histGraph(self)
         self.graph.height = self.graphHeight
-        self.menuFrame.load(self.graph.loadIcons(self))
         self.graph.grid(row=100,column=100,sticky='nsew')
+        self.menuFrame.load(self.graph.loadIcons(self))
 
         #self.rowconfigure(100, weight=1)
         self.columnconfigure(100, weight=1)
@@ -92,11 +92,11 @@ class DataApp(dk.PlusFrame):
             )
         
         self.infoBox = InfoBox.InfoBox(self)
-        self.menuFrame.load(self.infoBox.loadIcons(self))
         self.infoBox.grid(
             row=0,column=300,sticky='ns'
             ,rowspan=300
             )
+        self.menuFrame.load(self.infoBox.loadIcons(self))
 
         self.master.columnconfigure(300, weight=0)
         self.master.rowconfigure(100, weight=0)

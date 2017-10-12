@@ -1,16 +1,11 @@
 from tkinter import *
-import tkinter
+from tkinter import ttk
 
-from PIL import ImageTk, Image
+from PIL import ImageTk
 
 import importlib
-#from PlusFrame import PlusFrame
 dk = importlib.__import__('dkinter')
 render = importlib.__import__('renderer')
-
-import math
-import random
-import time
 
 class InfoBox(Frame):
     def __init__(self,master):
@@ -23,7 +18,7 @@ class InfoBox(Frame):
         self.make()
 
         self['bg'] = 'white'
-        self.grid(sticky='nsew',padx=25,pady=30)
+        self.grid(sticky='nsew', padx=25, pady=30)
 
     def loadIcons(self, master):
         if self.hideIcon == None:
@@ -135,7 +130,7 @@ class InfoBox(Frame):
                 if self.lblWidth == None:
                     frame.nameLabel.update_idletasks()
                     self.lblWidth = frame.nameLabel.winfo_width()
-                    #self.comments.config(width=self.lblWidth)
+                    # self.comments.config(width=self.lblWidth)
 
                 slot = day.getSlots()[k]
 
@@ -314,6 +309,7 @@ class HideMenuIcon(dk.Button):
         )
 
         #self.parent.bind('<ButtonRelease-1>', self.toggleHider)
+        self.toggleHider()
         self.grid(
             row=100, column=self.menu.acquireColumn(self)
             , sticky='se', padx=(0, 10)
