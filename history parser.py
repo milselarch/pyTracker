@@ -1,14 +1,20 @@
 import copy
+import datetime
 import re
 
 """
+v0-20:
+------------------------------------
+added public option slots and validation
+
 v0-10:
 ------------------------------------
 added self.filename, recording filename when opening
-
 """
 
 class Day(object):
+    records = {}
+
     def __init__(self, date, timeSlots, reasons, valid, debt=0):
         self.date = date
         self.timeSlots = timeSlots
@@ -16,7 +22,16 @@ class Day(object):
         self.valid = valid
         
         self.debt = debt
+        self.dental = None
         #print(date,self.getValid())
+
+        """
+        pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
+        groups = pattern.match(date).groups()
+        dd, mm, yy = [int(value) for value in groups]
+        self.datetime = datetime.datetime(yy, mm, dd)
+        type(self).records[self.datetime] = self
+        """
 
     def encode(self):
         return {
@@ -32,6 +47,40 @@ class Day(object):
             slot['surplus']*slot['duration']
             for slot in self.timeSlots
             ])
+
+    def getDental(self, sessions):
+        regexFlags = "([MFW])?" * 3
+        pattern = re.compile('dental care: %s(?:\s.*)?$' % regexFlags)
+
+        for slot in self.timeSlots:
+            regex = pattern.match(slot['name'])
+            if regex == None: continue # no match
+            matches = regex.groups()
+            #print(matches)
+
+            for flag in matches:
+                sessions[flag] += 1
+
+        #print("SASS", sessions)
+        self.assignDental(sessions)
+        sessions["M"] = max([-2, sessions["M"] - 2])
+        sessions["W"] = max([-2, sessions["W"] - 2])
+        sessions["F"] = max([-1, sessions["F"] - 1])
+        return sessions
+
+    def assignDental(self, sessions):
+        #print(self.date, sessions)
+        self.dental = copy.deepcopy(sessions)
+
+    def isDentalValid(self):
+        if self.dental == None:
+            return False
+
+        for flag in self.dental:
+            if self.dental[flag] < 0:
+                return False
+
+        return True
 
     def getHours(self):
         return sum([slot['duration'] for slot in self.timeSlots])
@@ -50,20 +99,16 @@ class Day(object):
     def getValid(self):
         valid = self.valid
         hours = self.getHours()
+        socialised = 'socialised' in [
+            slot['name'] for slot in self.getSlots(0.5)
+            ] or self.isDentalValid()
         
-        if valid == bool:
-            valid = hours >= 6
-            valid &= 'socialised' in [
-                slot['name'] for slot in self.getSlots(0.5)
-                ]
-            #valid &= 'walk' in halfs+slots
-
+        if valid == 'F':
+            valid = (hours >= 6) and socialised
         elif valid == 'C':
-            valid = ('socialised' in [
-                slot['name'] for slot in self.getSlots(0.5)
-                ] and hours >= 3)
+            valid = socialised
 
-        valid = valid and (hours >= 3)
+        valid &= (hours >= 3)
         return valid
 
     def getSlots(self,duration=None):
@@ -130,6 +175,9 @@ class History(object):
         return(rawData)
 
     def filterDate(self,date):
+        return self.oldFilterDate(date)
+
+    def oldFilterDate(self,date):
         valid = True
         debt = None
 
@@ -140,15 +188,13 @@ class History(object):
             date = date[date.index('S ')+1:].strip()
         if 'F ' in date:
             date = date[date.index('F ')+1:].strip()
-            valid = bool
+            valid = 'F'
         if 'X ' in date:
             date = date[date.index('X ')+1:].strip()
-            #print("INVALID", date)
             valid = False
         if 'N ' in date:
             date = date[date.index('N ')+1:].strip()
-            #print("INVALID", date)
-            valid = None
+            valid = False
         
         if ' ' in date:
             #print(date)
@@ -158,6 +204,7 @@ class History(object):
             
             #print(debt)
             date = date[:date.index(' ')]
+
         if ':' in date:
             raise ValueError("WHY HAS ':'",date)
 
@@ -280,20 +327,23 @@ class History(object):
             prevDate = date
             prevValid = valid
             prevDebt = debt
-            
+
         self.days = self.days[::-1]
 
         prevDebt = 0
+        dentalSessions = {'M': 0, 'F': 0, 'W': 0}
         for k in range(len(self.days)):
-            if self.days[k].debt == None:
+            if self.days[k].debt is None:
                 prevDebt += self.days[k].getSurplus()
+                self.days[k].getDental(dentalSessions)
                 self.days[k].debt = prevDebt
-                
+
             else:
                 prevDebt = self.days[k].debt
                 
             #print(k,self.days[k].date,self.days[k].debt)
 
+        print(dentalSessions)
         if output == True:
             return(self.days)
     
