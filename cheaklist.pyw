@@ -75,21 +75,22 @@ def findSlotHours(searchName,regex=True):
         
         slots = day.encode()['timeSlots']
         for slot in slots:
-            slotName = re.search(
-                "[^-+].+(?=\:)", slot['name']
-                )
-            if slotName == None: continue
-            slotName = slotName.group()
+            matchName = re.search("[^-+].+(?=\:)", slot['name'])
 
             if regex == True:
-                if re.search(searchName, slotName) != None:
+                if re.search(searchName, slot['name']) != None:
                     #print(slot['name'])
                     hours += slot['duration']
-                
-            elif slotName == searchName:
+
+            elif matchName != None:
+                matchName = matchName.group()
+                if matchName == searchName:
+                    hours += slot['duration']
+                    #[^-+].+(?=\:)
+
+            elif re.sub("[+-]", "", slot['name']) == searchName:
                 hours += slot['duration']
-                #[^-+].+(?=\:)
-                
+
         #print(slots)
 
     return hours
@@ -434,7 +435,7 @@ class HourLabel(dk.PlusFrame):
         holdFrame = Frame(self,bg='white')
         self.holdFrame = holdFrame
         self.name = name
-        self.hours = findSlotHours(name)
+        self.hours = findSlotHours(name, re)
         self.index = index
         self.re = re
 
