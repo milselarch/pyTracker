@@ -72,14 +72,23 @@ def findSlotHours(searchName,regex=True):
         elif startCounting == False:
             continue
         """
-        
+
         slots = day.encode()['timeSlots']
         for slot in slots:
-            matchName = re.search("[^-+].+(?=\:)", slot['name'])
+            """
+            #1 is slotname from polarity (+-) till colon
+            #2 slotname from polarity (+-) till colon OR space
+            exclusive
+            """
+            if ' ' in slot['name']: pattern = "[^-+].+(?=\:)"
+            else: pattern = "([^+-:\s]+)(?:\s|:).*"
+
+            matchName = re.search(pattern, slot['name'])
 
             if regex == True:
+                #print(searchName, slot['name'])
                 if re.search(searchName, slot['name']) != None:
-                    #print(slot['name'])
+                    print(day.date, slot['name'])
                     hours += slot['duration']
 
             elif matchName != None:
@@ -337,7 +346,7 @@ class app(dk.PlusFrame):
     def onListItemUp(self,listItem):
         rowMapping = self.sortByRow()
         row = listItem.grid_info()['row']
-        print(row,list(rowMapping))
+        #print(row,list(rowMapping))
 
         sortedRowList = sorted(list(rowMapping))
         listItemIndex = sortedRowList.index(row)

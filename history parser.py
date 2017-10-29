@@ -49,7 +49,7 @@ class Day(object):
             ])
 
     def getDental(self, sessions):
-        regexFlags = "([MFW])?" * 3
+        regexFlags = "([BWF])?" * 3
         pattern = re.compile('dental care: %s(?:\s.*)?$' % regexFlags)
 
         for slot in self.timeSlots:
@@ -59,11 +59,12 @@ class Day(object):
             #print(matches)
 
             for flag in matches:
-                sessions[flag] += 1
+                if flag in sessions:
+                    sessions[flag] += 1
 
         #print("SASS", sessions)
         self.assignDental(sessions)
-        sessions["M"] = max([-2, sessions["M"] - 2])
+        sessions["B"] = max([-2, sessions["B"] - 2])
         sessions["W"] = max([-2, sessions["W"] - 2])
         sessions["F"] = max([-1, sessions["F"] - 1])
         return sessions
@@ -331,7 +332,7 @@ class History(object):
         self.days = self.days[::-1]
 
         prevDebt = 0
-        dentalSessions = {'M': 0, 'F': 0, 'W': 0}
+        dentalSessions = {'B': 0, 'F': 0, 'W': 0}
         for k in range(len(self.days)):
             if self.days[k].debt is None:
                 prevDebt += self.days[k].getSurplus()

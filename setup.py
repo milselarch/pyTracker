@@ -1,6 +1,10 @@
 from cx_Freeze import setup, Executable
 import os
 
+"""
+build using python setup.py build
+"""
+
 PYTHON_INSTALL_DIR = os.path.dirname(os.path.dirname(os.__file__))
 print(PYTHON_INSTALL_DIR)
 
@@ -31,7 +35,7 @@ options = {
 setup(
     name = "pyTracker",
     options = options,
-    version = "2.4.1",
-    description = 'pyTracker with refresh and default files',
+    version = "2.5.1",
+    description = 'pyTracker with public option dental care slots',
     executables = executables
 )
