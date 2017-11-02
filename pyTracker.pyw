@@ -32,7 +32,6 @@ class DataApp(dk.PlusFrame):
         self.make()
         self.openFile()
         self.setMain()
-
         self.grid()
 
     def setMain(self):
@@ -46,22 +45,17 @@ class DataApp(dk.PlusFrame):
 
         self.master.rowconfigure(0, weight=1)
         self.master.columnconfigure(0, weight=1)
-        self.grid(row=0,column=0,sticky='nsew')
+        self.grid(row=0, column=0, sticky='nsew')
 
         self.update()
-        self.master.minsize(1000,self.winfo_height())
+        self.master.minsize(1000, self.winfo_height())
         self.master.state('zoomed')
 
     def make(self):
         self.menuFrame = MenuBar.Menubar(
             self, self.openFile, self.onDefault
         )
-
-        self.menuFrame.config(bg='white')
-        self.menuFrame.grid(
-            row=1, column=100, sticky='ew'
-            , padx=10, pady=(10, 0)
-        )
+        self.menuFrame.grid(row=1, column=100, sticky='ew')
 
         #self.columnconfigure(110, weight=1)
 

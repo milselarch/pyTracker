@@ -48,6 +48,21 @@ class Day(object):
             for slot in self.timeSlots
             ])
 
+
+    def getSocialisedTime(self):
+        duration = 0
+        regexFlags = "([BWF])?" * 3
+        pattern = re.compile('dental care: %s(?:\s.*)?$' % regexFlags)
+
+        for slot in self.timeSlots:
+            regex = pattern.match(slot['name'])
+            if regex == None: continue  # no match
+            duration += slot['duration']
+            # print(matches)
+
+        duration += self.getSlotsHourCount('walk','socialised')
+        return duration
+
     def getDental(self, sessions):
         regexFlags = "([BWF])?" * 3
         pattern = re.compile('dental care: %s(?:\s.*)?$' % regexFlags)

@@ -261,7 +261,7 @@ class histGraph(Frame):
     def drawNormalSlots(self,day,pastX,dayWidth):
         #print(pastX,dayWidth)
         hours = day.getHours()
-        socialised = day.getSlotsHourCount('walk','socialised')
+        socialised = day.getSocialisedTime()
         #hours -= walks
 
         if day.getValid() == True:
@@ -273,8 +273,10 @@ class histGraph(Frame):
         # when hours/hourHeight == 0
         if self.zeroHeight < 1:
             zeroHeight = self.zeroHeight*self.hourHeight
-            
-        height = max(height,zeroHeight)
+        else:
+            zeroHeight = 0
+
+        height = max(height, zeroHeight)
         dateTag = self.makeDayTag(day.date)
         
         rect = self.canvas.create_rectangle(
@@ -287,7 +289,7 @@ class histGraph(Frame):
             ,tags=(dateTag,'normal')
             )
 
-        #self.canvas.tag_bind(rect, '<ButtonPress-1>', self.onCnvEnter)    
+        #self.canvas.tag_bind(rect, '<ButtonPress-1>', self.onCnvEnter)
 
         if socialised != 0:
             if day.getValid() == True:
