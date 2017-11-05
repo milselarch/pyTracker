@@ -137,6 +137,8 @@ class InfoBox(Frame):
                 if slot['surplus'] == 1:
                     if slot['name'] == 'socialised':
                         labelColor = '#ff9b5d'
+                    elif day.isDentalSlot(slot):
+                        labelColor = '#ff9b5d'
                     else:
                         labelColor = '#f44034'
 

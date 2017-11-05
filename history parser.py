@@ -33,6 +33,18 @@ class Day(object):
         type(self).records[self.datetime] = self
         """
 
+    def getDatetime(self):
+        pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
+        groups = pattern.match(self.date).groups()
+        dd, mm, yy = [int(value) for value in groups]
+        date = datetime.datetime(yy, mm, dd)
+        return date
+
+    def getEpochDays(self):
+        date = self.getDatetime()
+        days = (date - datetime.datetime(1970,1,1)).days
+        return days
+
     def encode(self):
         return {
             'date': self.date,
@@ -48,19 +60,22 @@ class Day(object):
             for slot in self.timeSlots
             ])
 
+    @staticmethod
+    def isDentalSlot(slot):
+        regexFlags = "([BWF])?" * 3
+        pattern = re.compile('dental care: %s(?:\s.*)?$' % regexFlags)
+        regex = pattern.match(slot['name'])
+        if regex == None: return False  # no match
+        return True
 
     def getSocialisedTime(self):
         duration = 0
-        regexFlags = "([BWF])?" * 3
-        pattern = re.compile('dental care: %s(?:\s.*)?$' % regexFlags)
 
         for slot in self.timeSlots:
-            regex = pattern.match(slot['name'])
-            if regex == None: continue  # no match
-            duration += slot['duration']
-            # print(matches)
+            if self.isDentalSlot(slot):
+                duration += slot['duration']
 
-        duration += self.getSlotsHourCount('walk','socialised')
+        duration += self.getSlotsHourCount('walk', 'socialised')
         return duration
 
     def getDental(self, sessions):

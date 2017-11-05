@@ -1,16 +1,22 @@
+import uuid
+import hashlib
+
 import yaml
 
 """
 load config data from gitignored config.yml file
 access by using conf[key] where conf is instance of config
-
 """
+
+MAC_ADDR = hex(uuid.getnode()).replace('0x', '')
+MAC_HASH = hashlib.sha256(MAC_ADDR.encode('utf-8')).hexdigest()
 
 class config(object):
     data = {
         'text-file': None,
         'sqlite-file': None,
-        'cheaklist-file': None
+        'cheaklist-file': None,
+        'ID': MAC_HASH
     }
 
     filename = 'data/config.yml'
@@ -65,7 +71,8 @@ class config(object):
         print("KEY IN CONFIGS")
 
         for key in self.data:
-            self.data[key] = input(key+": ")
+            current = self.data[key]
+            self.data[key] = input(key + " [%s]" % current + ": ")
 
         self.writeOut()
 
