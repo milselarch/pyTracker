@@ -452,9 +452,12 @@ class histGraph(Frame):
 
         pastDebt = 0
         debtStarted = False
-        maxDebt = max([day.debt for day in self.days])
+        maxDebt = max([abs(day.debt) for day in self.days])
         debtCoords = []
         print(maxDebt)
+
+        scaleFactor = self.baseLine/maxDebt
+        print("SCALE FACTER", scaleFactor)
         
         for k in range(len(self.days)):
             cTotal += self.factor**k
@@ -488,7 +491,7 @@ class histGraph(Frame):
                 #print(day.debt)
                 debtCoords += [
                     pastX+dd
-                    ,self.baseLine-day.debt
+                    ,self.baseLine-day.debt*scaleFactor
                     +self.botSep/2
                     ]
 
