@@ -2,5 +2,7 @@ __pycache__/*
 build
 builds
 
-*.sh/
+*.sh
 .idea
+.idea/
+.idea/*
