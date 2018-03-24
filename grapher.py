@@ -2,6 +2,7 @@ from tkinter import *
 from tkinter import ttk
 
 import copy
+import platform
 import importlib
 
 dk = importlib.__import__('dkinter')
@@ -50,6 +51,8 @@ class histGraph(Frame):
         self.end = self.width
         self.scrollState = 'end'
         self['bg'] = 'white'
+
+        self.updatable = True
 
         """
         self.master.overrideredirect(True)
@@ -338,9 +341,17 @@ class histGraph(Frame):
         return(day)
 
     def onCnvLeave(self,event):
-        self.onMasterHover(None)
+        if platform.system() == "Windows":
+            self.onMasterHover(None)
 
-    def onCnvEnter(self,event):
+    def onCnvEnter(self, event):
+        if platform.system() == "Windows":
+            self.updateDayDisplay(event)
+
+    def updateDayDisplay(self, event):
+        self.updatable = False
+
+        print("CANV", event.x)
         self.canvas.update_idletasks()
         canvasx = self.canvas.canvasx(event.x)
         day = self.acquireTag(canvasx)
@@ -351,7 +362,7 @@ class histGraph(Frame):
 
         if 1: #len(ID) == 1:
             ID = ID[0]
-            
+
             tags = self.canvas.gettags(ID)
             for tag in tags:
                 if tag[:5] == 'date:':
@@ -360,6 +371,9 @@ class histGraph(Frame):
             day = self.days[date]
             self.onMasterClick(day)
         """
+
+        self.updatable = True
+
 
     def onCnvPress(self,event):
         self.canvas.update_idletasks()
