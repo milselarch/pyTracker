@@ -181,6 +181,8 @@ class History(object):
         return(-1)
     
     def readChunks(self,filename='slot history.txt'):
+        print("FOLEOPNE", filename)
+
         rawData = open(filename).read()
         regex = re.compile("-{5,}").findall(rawData)
         for r in regex:

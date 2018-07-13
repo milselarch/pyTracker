@@ -1,5 +1,6 @@
 import uuid
 import hashlib
+import os
 
 import yaml
 
@@ -84,11 +85,11 @@ class config(object):
         filename = self['text-file']
 
         if filename == None:
-            filename = __file__.replace('/','\\')
-            filename = filename[:filename.rindex('\\')+1]
+            filename = __file__.replace('/', os.sep)
+            filename = filename[:filename.rindex(os.sep)+1]
             filename += 'slot history.txt'
         else:
-            filename = filename.replace('/','\\')
+            filename = filename.replace('/', os.sep)
 
         return filename
 

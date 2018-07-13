@@ -49,7 +49,11 @@ class DataApp(dk.PlusFrame):
 
         self.update()
         self.master.minsize(1000, self.winfo_height())
-        self.master.state('zoomed')
+
+        try:
+            self.master.state('zoomed')
+        except TclError:
+            self.master.attributes('-zoomed', True)
 
     def make(self):
         self.menuFrame = MenuBar.Menubar(

@@ -2,6 +2,7 @@ from tkinter import *
 from tkinter import ttk
 
 from PIL import ImageTk
+import platform
 
 import importlib
 dk = importlib.__import__('dkinter')
@@ -15,6 +16,11 @@ class InfoBox(Frame):
         self.lockDay = None
         self.date = None
         self.lblWidth = None
+
+        self.datefont = ("Ubuntu", 16)
+        if platform.system() == "Linux":
+            self.datefont = ('Anson', 16, 'bold')
+
         self.make()
 
         self['bg'] = 'white'
@@ -35,7 +41,7 @@ class InfoBox(Frame):
         self.header.grid(row=0, column=100,sticky='w',padx=(10,0))
         self.dateLbl = Label(
             self.header, text='27-7-2016', fg='grey42'
-            , bg='white', font=('Ubuntu',16)
+            , bg='white', font=self.datefont
             )
         self.dateLbl.grid(column=100,sticky='w')
         self.debtLbl = Label(
@@ -120,7 +126,7 @@ class InfoBox(Frame):
                 debtColor = "grey32"
                 debtText = ''
                 
-            self.debtLbl.config(text=debtText,fg=debtColor,anchor='n')
+            self.debtLbl.config(text=debtText, fg=debtColor, anchor='n')
             self.hourList.wipe()
             
             for k in range(len(day.getSlots())):
@@ -128,6 +134,7 @@ class InfoBox(Frame):
                 frame = HourLabel(element)
                 
                 if self.lblWidth == None:
+                    #print("LBLASD")
                     frame.nameLabel.update_idletasks()
                     self.lblWidth = frame.nameLabel.winfo_width()
                     # self.comments.config(width=self.lblWidth)
@@ -233,9 +240,12 @@ class HourLabel(dk.PlusFrame):
         self.strColor = '#00cc00'
         self.numColor = '#b300b3'
         self.boolColor = 'orange'
-        self.font = ('Ubuntu',14)
-        #('comic neue',14,'bold') #('Verdana',14)
+        self.font = ('Ubuntu', 14)
 
+        if platform.system() == "Linux":
+            self.font = ('Anson', 14, 'bold')
+
+        #('comic neue',14,'bold') #('Verdana',14)
         self.make(*args,**kwargs)
         self.grid()
 
