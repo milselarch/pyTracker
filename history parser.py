@@ -116,7 +116,7 @@ class Day(object):
     def getHours(self):
         return sum([slot['duration'] for slot in self.timeSlots])
 
-    def getSlotsHourCount(self,*slotNames):
+    def getSlotsHourCount(self, *slotNames):
         hours = 0
 
         for name in slotNames:
@@ -190,7 +190,6 @@ class History(object):
             # assert length of seperator is correct
             
         #print(regex)
-              
         rawData = rawData.split('----------------')
         #print(rawData)
 
