@@ -5,8 +5,8 @@ import misc from './misc'
 import { resolve } from 'path';
 
 class Day {
-    static records = {}
-    static daySeconds: number = 24 * 60 * 60 * 1000
+    static records = {};
+    static daySeconds: number = 24 * 60 * 60 * 1000;
 
     date: string
     timeSlots: Array<Object>
@@ -445,3 +445,5 @@ class History {
         }
     }
 }
+
+export default History

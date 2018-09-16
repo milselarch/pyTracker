@@ -5,6 +5,7 @@ process.env.BABEL_ENV = 'main'
 const path = require('path')
 const { dependencies } = require('../package.json')
 const webpack = require('webpack')
+const { cssLoaders, htmlPage } = require('./tools')
 
 const BabiliWebpackPlugin = require('babili-webpack-plugin')
 
@@ -17,6 +18,36 @@ let mainConfig = {
   ],
   module: {
     rules: [
+      {
+        test: /\.vue$/,
+        loader: 'vue-loader',
+        options: {
+          extractCSS: true,
+          loaders: {
+            // ...cssLoaders(),
+            js: { loader: 'babel-loader' },
+            ts: { loader: 'ts-loader' }
+          },
+          transformToRequire: {
+            video: 'src',
+            source: 'src',
+            img: 'src',
+            image: 'xlink:href'
+          }
+        }
+      },
+      
+      { 
+        test: /\.tsx?$/,
+        use: "ts-loader",
+        exclude: /node_modules/
+      },
+      { 
+        test: /\.ts$/,
+        use: "ts-loader",
+        exclude: /node_modules/
+      },
+
       {
         test: /\.(js)$/,
         enforce: 'pre',
@@ -33,6 +64,7 @@ let mainConfig = {
         use: 'babel-loader',
         exclude: /node_modules/
       },
+
       {
         test: /\.node$/,
         use: 'node-loader'
@@ -52,7 +84,7 @@ let mainConfig = {
     new webpack.NoEmitOnErrorsPlugin()
   ],
   resolve: {
-    extensions: ['.js', '.json', '.node']
+    extensions: ['.ts', '.tsx', '.js', '.json', '.node']
   },
   target: 'electron-main'
 }

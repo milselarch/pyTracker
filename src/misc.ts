@@ -1,4 +1,5 @@
 import clone from 'clone'
+import { resolve } from 'path';
 
 class Misc {
     static reMatch (
@@ -22,6 +23,12 @@ class Misc {
 
     static clone (item) {
         return clone(item, undefined, undefined, undefined, undefined)
+    }
+
+    static sleepAsync (ms: Number = 1000) {
+        return new Promise((resolve, reject) => {
+            setTimeout(() => { resolve(true) }, ms)
+        })
     }
 }
 

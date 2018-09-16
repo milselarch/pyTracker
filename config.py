@@ -9,6 +9,7 @@ load config data from gitignored config.yml file
 access by using conf[key] where conf is instance of config
 """
 
+# 167275815788986 => '9822ef9461ba'
 MAC_ADDR = hex(uuid.getnode()).replace('0x', '')
 MAC_HASH = hashlib.sha256(MAC_ADDR.encode('utf-8')).hexdigest()
 
