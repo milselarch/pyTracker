@@ -165,7 +165,13 @@ class InfoBox(Frame):
                     )
                 frame.grid()
 
-                if slot['duration'] == 1:
+                if slot['duration'] > 1:
+                    # "◙◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪△▲"
+                    # "◙◎◉◍▢▣◫▥▤▦▩◁◀▽▼▷▶△▲"
+                    statusIcons = "◙◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪▲▼"
+                    status = statusIcons[int(slot['duration']) - 1]
+                    frame.status.config(text=status, fg=labelColor)
+                elif slot['duration'] == 1:
                     frame.status.config(text='●', fg=labelColor)
                 elif slot['duration'] == 0.5:
                     frame.status.config(text='◑', fg=labelColor)
@@ -182,6 +188,7 @@ class InfoBox(Frame):
                     if 1 > slot['duration'] >= 0.5: status = '◕'
                     elif 0.5 > slot['duration'] >= 0.25: status = '◔'
                     elif 0.25 > slot['duration']: status = '○'
+                    else: status = '2'
                         
                     frame.status.config(text=status, fg=labelColor)
                     frame.status.bind('<Configure>', self.onResize)
@@ -241,6 +248,7 @@ class HourLabel(dk.PlusFrame):
         self.numColor = '#b300b3'
         self.boolColor = 'orange'
         self.font = ('Ubuntu', 14)
+        self.statusFont = ('Ubuntu', 14)
 
         if platform.system() == "Linux":
             self.font = ('Anson', 14, 'bold')
@@ -270,7 +278,7 @@ class HourLabel(dk.PlusFrame):
             #,wrapLength=20
             ,borderwidth=0
             ,justify='left'
-            ,font=self.font
+            ,font=self.statusFont
             )
         self.status.grid(
             row=100,column=200,ipady=5,padx=(0,10)

@@ -9,6 +9,7 @@ import copy
 import config
 
 import importlib
+
 dk = importlib.__import__('dkinter')
 grapher = importlib.__import__('grapher')
 txtHistory = importlib.__import__('history parser')
@@ -22,24 +23,24 @@ class DataApp(dk.PlusFrame):
         self['bg'] = 'white'
 
         self.configData = config.config()
-        
+
         self.txtHistory = txtHistory.History()
         self.onScroll = self.onMouseWheel
 
         self.hidden = False
         self.graphHeight = 500
-        
+
         self.make()
         self.openFile()
         self.setMain()
         self.grid()
 
     def setMain(self):
-        self.topline = Frame(self,height=2,bg='grey96')
+        self.topline = Frame(self, height=2, bg='grey96')
         self.topline.grid(
-            row=0,column=100,columnspan=1000,sticky='ew'
-            )
-        
+            row=0, column=100, columnspan=1000, sticky='ew'
+        )
+
         self.graph.onMasterHover = self.onCnvEnter
         self.graph.onMasterClick = self.onCnvPress
 
@@ -57,39 +58,39 @@ class DataApp(dk.PlusFrame):
         )
         self.menuFrame.grid(row=1, column=100, sticky='ew')
 
-        #self.columnconfigure(110, weight=1)
+        # self.columnconfigure(110, weight=1)
 
-        self.topPad = Frame(self,bg='white')
-        self.topPad.grid(row=90,column=100,sticky='nsew')
-        self.botPad = Frame(self,bg='white')
-        self.botPad.grid(row=110,column=100,sticky='nsew')
+        self.topPad = Frame(self, bg='white')
+        self.topPad.grid(row=90, column=100, sticky='nsew')
+        self.botPad = Frame(self, bg='white')
+        self.botPad.grid(row=110, column=100, sticky='nsew')
         self.rowconfigure(110, weight=1)
         self.rowconfigure(90, weight=1)
-        
+
         self.graph = grapher.histGraph(self)
         self.graph.height = self.graphHeight
-        self.graph.grid(row=100,column=100,sticky='nsew')
+        self.graph.grid(row=100, column=100, sticky='nsew')
         self.menuFrame.load(self.graph.loadIcons(self))
 
-        #self.rowconfigure(100, weight=1)
+        # self.rowconfigure(100, weight=1)
         self.columnconfigure(100, weight=1)
-        
-        self.hScrolly = ttk.Scrollbar(self,orient='horizontal')
-        self.hScrolly.grid(row=200,column=100,sticky='ew')
-        self.graph.setScrollBar(self.hScrolly)
-        self.vScrolly = ttk.Scrollbar(self,orient='vertical')
-        #self.vScrolly.grid(row=100,column=200,sticky='ns')
 
-        self.midline = Frame(self,width=2,bg='grey96')
+        self.hScrolly = ttk.Scrollbar(self, orient='horizontal')
+        self.hScrolly.grid(row=200, column=100, sticky='ew')
+        self.graph.setScrollBar(self.hScrolly)
+        self.vScrolly = ttk.Scrollbar(self, orient='vertical')
+        # self.vScrolly.grid(row=100,column=200,sticky='ns')
+
+        self.midline = Frame(self, width=2, bg='grey96')
         self.midline.grid(
-            row=0,column=200,rowspan=1000,sticky='ns'
-            )
-        
+            row=0, column=200, rowspan=1000, sticky='ns'
+        )
+
         self.infoBox = InfoBox.InfoBox(self)
         self.infoBox.grid(
-            row=0,column=300,sticky='ns'
-            ,rowspan=300
-            )
+            row=0, column=300, sticky='ns'
+            , rowspan=300
+        )
         self.menuFrame.load(self.infoBox.loadIcons(self))
 
         self.master.columnconfigure(300, weight=0)
@@ -98,11 +99,11 @@ class DataApp(dk.PlusFrame):
     def onDefault(self):
         filename = filedialog.askopenfilename(
             parent=self, initialdir=''
-            ,filetypes=[
-                ("Text files","*.txt")
-                #,("SQLite","*.db")
-                ]
-            )
+            , filetypes=[
+                ("Text files", "*.txt")
+                # ,("SQLite","*.db")
+            ]
+        )
 
         extension = filename[filename.rindex('.'):]
         if extension == '.txt':
@@ -113,21 +114,21 @@ class DataApp(dk.PlusFrame):
         self.configData.writeOut()
         self.openFile(filename)
 
-    def openFile(self,filename=None):
+    def openFile(self, filename=None):
         print(filename)
         if filename == None:
             filename = self.configData.getDefaultFile()
 
         try:
             self.txtHistory.read(filename)
-            #self.txtHistory.assertNotEmpty()
+            # self.txtHistory.assertNotEmpty()
         except FileNotFoundError:
             tkinter.messagebox.showerror(
                 "File not found!", filename + " not found"
-                )
+            )
             return False
-            
-        #print(self.txtHistory[-1])
+
+        # print(self.txtHistory[-1])
         self.graph.reset()
         self.graph.makeSlots(self.txtHistory)
 
@@ -135,52 +136,52 @@ class DataApp(dk.PlusFrame):
         if '/' in filename:
             filename = filename[filename.rindex('/')+1:]
         """
-                
+
         self.menuFrame.setName(filename)
         self.refreshInfoBox()
         return True
 
     def refreshInfoBox(self):
-        self.infoBox.forcePopulate(self.txtHistory[-1],lock=True)
+        self.infoBox.forcePopulate(self.txtHistory[-1], lock=True)
 
-    def onCnvEnter(self,day):
-        #print(day['date'])
-        #print(day != None)
+    def onCnvEnter(self, day):
+        # print(day['date'])
+        # print(day != None)
         self.infoBox.populate(day)
-        #self.infoBox.lbl1 =
+        # self.infoBox.lbl1 =
 
-    def onCnvPress(self,day):
+    def onCnvPress(self, day):
         print(day != None)
-        self.infoBox.populate(day,lock=True)
-        #print('PRESS',day)
+        self.infoBox.populate(day, lock=True)
+        # print('PRESS',day)
 
-    def isParentOrEqual(self,parent,widget):
-        #print(str(widget), str(parent))
-        
+    def isParentOrEqual(self, parent, widget):
+        # print(str(widget), str(parent))
+
         if str(parent) in str(widget):
-            #print('YAS', str(parent).index(str(widget)) == 0)
-            return(str(widget).index(str(parent)) == 0)
+            # print('YAS', str(parent).index(str(widget)) == 0)
+            return (str(widget).index(str(parent)) == 0)
 
         return False
-    
-    def onMouseWheel(self,event):
+
+    def onMouseWheel(self, event):
         # event.delta equation is not cross-platform
         wid = event.widget
 
-        if self.isParentOrEqual(self.graph,wid):
+        if self.isParentOrEqual(self.graph, wid):
             self.graph.onMouseWheel(event)
 
-        elif self.isParentOrEqual(self.infoBox,wid):
+        elif self.isParentOrEqual(self.infoBox, wid):
             self.infoBox.onMouseWheel(event)
-            
-        #print('MALAO')
+
+        # print('MALAO')
 
 
-if __name__ == '__main__':    
+if __name__ == '__main__':
     root = Tk()
     root.title('pyTracker v2.54')
     root = DataApp(root)
-    #root.setMain()
-    #root.grid()
-    
+    # root.setMain()
+    # root.grid()
+
     root.mainloop()

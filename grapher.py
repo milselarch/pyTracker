@@ -470,7 +470,7 @@ class histGraph(Frame):
         debtCoords = []
         print(maxDebt)
 
-        scaleFactor = self.baseLine/maxDebt
+        scaleFactor = self.baseLine / maxDebt
         print("SCALE FACTER", scaleFactor)
         
         for k in range(len(self.days)):

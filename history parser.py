@@ -11,6 +11,10 @@ v0-10:
 ------------------------------------
 added self.filename, recording filename when opening
 """
+import dateutil.parser as dparser
+import datetime
+
+Datetime = datetime.datetime
 
 class Day(object):
     records = {}
@@ -204,7 +208,7 @@ class History(object):
                 
             #print(rawData[k])
                         
-        return(rawData)
+        return rawData
 
     def filterDate(self,date):
         return self.oldFilterDate(date)
@@ -240,7 +244,7 @@ class History(object):
         if ':' in date:
             raise ValueError("WHY HAS ':'",date)
 
-        return(date,valid,debt)
+        return date, valid, debt
 
     def getSlots(self,chunk):
         slots = chunk
@@ -255,7 +259,7 @@ class History(object):
 
         return(slots,reasons)
 
-    def getDay(self,rawSlots,date,valid,reasons,debt=None):
+    def getDay(self, rawSlots, date, valid, reasons, debt=None):
         # chunk this wth the data
         halfs, slots, i = [], [], 0
         #print(debt)
@@ -271,16 +275,30 @@ class History(object):
                 #sequence.append((0.5,slot))
                 #del rawSlots[i]
 
-            elif re.match('^:[0-5]?[0-9](:[0-5]?[0-9])?\s.+', rawSlot):
+            elif re.match('^:\d{0,2}\s.+', rawSlot):
+                rawTimeText = (rawSlot[1:rawSlot.index(' ')])
+                minutes = int(rawTimeText)
+                rawSlot = rawSlot[rawSlot.index(' ') + 1:]
+                slot = {'name': rawSlot, 'duration': minutes / 60}
+
+            elif re.match('^1?\d?:[1-5]?\d?:[1-5]?\d?\s.+', rawSlot):
                 # :33:54 XXX  :33 XXX
-                seconds = (rawSlot[1:rawSlot.index(' ')])
-                if ":" in seconds:
-                    seconds = tuple(map(int, seconds.split(':')))
-                    assert len(seconds) == 2
-                    seconds = seconds[0]*60 + seconds[1]
+                rawTimeText = (rawSlot[:rawSlot.index(' ')])
+                sections = tuple(map(int, [
+                    '0' if chunk == '' else chunk
+                    for chunk in rawTimeText.split(':')]
+                ))
+
+                if len(sections) == 1:
+                    seconds = sections[0] * 60
+                elif len(sections) == 2:
+                    seconds = sections[0] * 60 + sections[1]
+                elif len(sections) == 3:
+                    hh, mm, ss = sections
+                    seconds = hh * 3600 + mm * 60 + ss
                 else:
-                    seconds = int(seconds)*60
-                    
+                    raise SyntaxError(f'TOO MANY COLONS {sections}')
+
                 rawSlot = rawSlot[rawSlot.index(' ')+1:]
                 slot = {'name': rawSlot, 'duration': seconds/3600}
 
@@ -324,8 +342,8 @@ class History(object):
 
         data = self.readChunks(filename)
         self.mapping = {}
-        self.days = []
-        
+
+        days = []
         prevDate = ''
         prevDebt = 0
         prevValid = False
@@ -335,49 +353,75 @@ class History(object):
             #print(data[k])
             date, valid = '', None
             
-            if k != len(data)-1:
+            if k != len(data) - 1:
                 header = data[k][-1]
                 del data[k][-1]
-                
                 date, valid, debt = self.filterDate(header)
-                #print(k, date, debt)
 
             #print(date, prevDebt, debt)
             slots, reasons = self.getSlots(data[k])
 
             if k != 0:
                 day = self.getDay(
-                    slots,prevDate,prevValid,reasons,prevDebt
-                    )
-                #print('DAY IS', day)
-                if ('-' not in day.date):
-                    print('WTF IS THIS\n'*10)
+                    slots, prevDate, prevValid, reasons, prevDebt
+                )
 
+                assert '-' in day.date
                 self.mapping[day.date] = day
-                self.days.append(day)
+                days.append(day)
                 
             prevDate = date
             prevValid = valid
             prevDebt = debt
 
-        self.days = self.days[::-1]
+        days = days[::-1]
+        patchedDays = []
 
+        for k in range(len(days)):
+            day = days[k]
+            debt = day.debt
+            patchedDays.append(days[k])
+            #print('DEBT', debt)
+
+            if k != len(days) - 1:
+                nextDay = days[k+1]
+                nextDate = Datetime.strptime(nextDay.date, "%d-%m-%Y")
+                date = Datetime.strptime(day.date, "%d-%m-%Y")
+                daysBetween = (nextDate - date).days
+
+                extraDays = 1
+                while daysBetween > 1:
+                    newDate = date + datetime.timedelta(days=extraDays)
+                    formatString = '{d.day}-{d.month}-{d.year}'
+                    newDateString = formatString.format(d=newDate)
+                    newDay = self.getDay(
+                        date=newDateString,
+                        rawSlots=[],
+                        reasons=[],
+                        valid=False,
+                        debt=None
+                    )
+
+                    print('NEWDATESTRING', day.date, newDay.date)
+                    patchedDays.append(newDay)
+                    daysBetween -= 1
+                    extraDays += 1
+
+        days = patchedDays
         prevDebt = 0
         dentalSessions = {'B': 0, 'F': 0, 'W': 0}
-        for k in range(len(self.days)):
-            if self.days[k].debt is None:
-                prevDebt += self.days[k].getSurplus()
-                self.days[k].getDental(dentalSessions)
-                self.days[k].debt = prevDebt
+        for k in range(len(days)):
+            if days[k].debt is None:
+                prevDebt += days[k].getSurplus()
+                days[k].getDental(dentalSessions)
+                days[k].debt = prevDebt
 
             else:
-                prevDebt = self.days[k].debt
-                
-            #print(k,self.days[k].date,self.days[k].debt)
+                prevDebt = days[k].debt
 
-        print(dentalSessions)
-        if output == True:
-            return(self.days)
+        self.days = days
+        if output:
+            return days
     
 if __name__ == '__main__':
     hist = History()
