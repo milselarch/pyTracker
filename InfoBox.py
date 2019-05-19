@@ -13,6 +13,7 @@ class InfoBox(Frame):
         Frame.__init__(self, master)
         self.hideIcon = None
 
+        self.hourListUpdated = False
         self.lockDay = None
         self.date = None
         self.lblWidth = None
@@ -196,7 +197,10 @@ class InfoBox(Frame):
 
                 element.frame = frame
 
-            self.hourList.update()
+            if not self.hourListUpdated:
+                self.hourListUpdated = True
+                self.hourList.update()
+
             self.comments.delete('0.0',END)
             self.comments.insert(END,'\n'.join(day.reasons))
 

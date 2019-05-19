@@ -403,6 +403,7 @@ class History(object):
                     )
 
                     print('NEWDATESTRING', day.date, newDay.date)
+                    self.mapping[newDay.date] = day
                     patchedDays.append(newDay)
                     daysBetween -= 1
                     extraDays += 1

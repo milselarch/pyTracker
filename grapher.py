@@ -351,7 +351,7 @@ class histGraph(Frame):
     def updateDayDisplay(self, event):
         self.updatable = False
 
-        print("CANV", event.x)
+        #print("CANV", event.x)
         self.canvas.update_idletasks()
         canvasx = self.canvas.canvasx(event.x)
         day = self.acquireTag(canvasx)
