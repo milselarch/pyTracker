@@ -84,15 +84,15 @@ class DataApp(dk.PlusFrame):
         self.vScrolly = ttk.Scrollbar(self,orient='vertical')
         #self.vScrolly.grid(row=100,column=200,sticky='ns')
 
-        self.midline = Frame(self,width=2,bg='grey96')
+        self.midline = Frame(self, width=2, bg='grey96')
         self.midline.grid(
-            row=0,column=200,rowspan=1000,sticky='ns'
+            row=0, column=200, rowspan=1000, sticky='ns'
             )
         
         self.infoBox = InfoBox.InfoBox(self)
         self.infoBox.grid(
-            row=0,column=300,sticky='ns'
-            ,rowspan=300
+            row=0, column=300, sticky='ns',
+            rowspan=300
             )
         self.menuFrame.load(self.infoBox.loadIcons(self))
 
@@ -117,14 +117,20 @@ class DataApp(dk.PlusFrame):
         self.configData.writeOut()
         self.openFile(filename)
 
-    def openFile(self,filename=None):
+    def openFile(self, filename=None):
         print(filename)
         if filename == None:
             filename = self.configData.getDefaultFile()
 
         try:
-            self.txtHistory.read(filename)
+            if filename.endswith('.db'):
+                print('ENDSWITH .DB')
+                self.txtHistory.readDatabase(filename)
+            else:
+                self.txtHistory.read(filename)
+
             #self.txtHistory.assertNotEmpty()
+
         except FileNotFoundError:
             tkinter.messagebox.showerror(
                 "File not found!", filename + " not found"

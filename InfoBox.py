@@ -9,10 +9,11 @@ dk = importlib.__import__('dkinter')
 render = importlib.__import__('renderer')
 
 class InfoBox(Frame):
-    def __init__(self,master):
+    def __init__(self, master):
         Frame.__init__(self, master)
         self.hideIcon = None
 
+        self.hourListWidth = None
         self.hourListUpdated = False
         self.lockDay = None
         self.date = None
@@ -37,9 +38,22 @@ class InfoBox(Frame):
         #print(str(self.hourList))
         self.hourList.onMouseWheel(event)
 
+    def gridHourList(self, show=True):
+        self.rowconfigure(200, weight=1)
+        hourListWidth = self.hourListWidth
+        if hourListWidth is None:
+            hourListWidth = 1
+
+        if show is True:
+            self.hourList.grid(
+                row=200, column=100, sticky='nsw', pady=(15, 0),
+                padx=0
+            )
+            self.slotEditor.grid_forget()
+
     def make(self):
-        self.header = Frame(self,bg='white')
-        self.header.grid(row=0, column=100,sticky='w',padx=(10,0))
+        self.header = Frame(self, bg='white')
+        self.header.grid(row=0, column=100, sticky='w', padx=(10, 0))
         self.dateLbl = Label(
             self.header, text='27-7-2016', fg='grey42'
             , bg='white', font=self.datefont
@@ -49,20 +63,15 @@ class InfoBox(Frame):
             self.header, text='0', fg='grey42'
             , bg='white', font=('Anson',12)
             )
-        self.debtLbl.grid(row=0, column=200,sticky='w',padx=(10,0))
+        self.debtLbl.grid(row=0, column=200, sticky='w', padx=(10, 0))
         
         self.hourList = dk.WidgetList(self)
-        #self.hourList.passive = True
-        
-        self.hourList.grid(
-            row=200,column=100,sticky='nsw',pady=(15,0)
-            ,padx=0
-            )
-        self.rowconfigure(200, weight=1)
+        self.slotEditor = SlotEditor(self)
+        self.gridHourList(True)
 
-        self.commentWrapper = Frame(self,bg='white')
-        self.commentBox = Frame(self.commentWrapper,bg='grey82')
-        self.commentWhite = Frame(self.commentBox,bg='white')
+        self.commentWrapper = Frame(self, bg='white')
+        self.commentBox = Frame(self.commentWrapper, bg='grey82')
+        self.commentWhite = Frame(self.commentBox, bg='white')
         self.comments = Text(
             self.commentWhite, width=20, height=3, bd=2
             ,background='white', relief='flat'
@@ -84,25 +93,31 @@ class InfoBox(Frame):
         self.commentWhite.columnconfigure(100, weight=1)
         
         self.scrollComment = ttk.Scrollbar(
-            self.commentWrapper,command=self.comments.yview
+            self.commentWrapper, command=self.comments.yview
             )
         self.comments.config(
             yscrollcommand=self.scrollComment.set
             )
         self.scrollComment.grid(
-            row=100,column=200,sticky='nse'
-            ,padx=(10,0)
+            row=100, column=200, sticky='nse',
+            padx=(10, 0)
             )
         self.commentWrapper.grid(
-            row=300,column=100,pady=(14,0),sticky='ew'
+            row=300,column=100, pady=(14, 0), sticky='ew'
             )
 
     def forcePopulate(self,*args,**kwargs):
         self.date = None
-        self.populate(*args,**kwargs)
+        self.populate(*args, **kwargs)
         self.update_idletasks()
 
-    def populate(self,day,lock=False):
+    def onSlotPress(self, slotInfo):
+        self.gridHourList(False)
+        self.slotEditor.set(slotInfo)
+        print(slotInfo)
+
+    def populate(self, day, lock=False):
+        self.gridHourList(show=True)
         self.imageCache = []
         
         if day == None:
@@ -114,33 +129,39 @@ class InfoBox(Frame):
                 
         if day.date != self.date:
             self.date = day.date
-            self.dateLbl.config(text=day.date.replace('-','/'))
-            debtText = str(round(day.debt,2))
+            self.dateLbl.config(text=day.date.replace('-', '/'))
+            debtStr = str(round(day.debt, 2))
 
             if day.debt > 0:
-                debtText = '+' + debtText
+                debtText = '+' + debtStr
                 debtColor = '#f44034'
             elif day.debt < 0:
-                debtText = debtText
+                debtText = debtStr
                 debtColor = '#3d71ff'
             else:
                 debtColor = "grey32"
                 debtText = ''
                 
-            self.debtLbl.config(text=debtText, fg=debtColor, anchor='n')
+            self.debtLbl.config(text=debtStr, fg=debtColor, anchor='n')
             self.hourList.wipe()
-            
-            for k in range(len(day.getSlots())):
+
+            slots = day.getSlots()
+            for k in range(len(slots)):
+                slot = slots[k]
                 element = self.hourList.makeWidLbl()
-                frame = HourLabel(element)
+                frame = HourLabel(
+                    element, selectable=day.editable,
+                    slotInfo=slot
+                )
+
+                frame.setOnPress(self.onSlotPress)
                 
                 if self.lblWidth == None:
                     #print("LBLASD")
                     frame.nameLabel.update_idletasks()
+                    # self.lblWidth = frame.winfo_width()
                     self.lblWidth = frame.nameLabel.winfo_width()
-                    # self.comments.config(width=self.lblWidth)
-
-                slot = day.getSlots()[k]
+                    #self.comments.config(width=self.lblWidth)
 
                 if slot['surplus'] == 1:
                     if slot['name'] == 'socialised':
@@ -159,11 +180,9 @@ class InfoBox(Frame):
                         labelColor = 'white'
                     else:
                         labelColor = 'grey32'
-                    
-                frame.nameLabel.config(
-                    text=day.getSlots()[k]['name']
-                    ,wraplength=self.lblWidth
-                    )
+
+                frame.setWrapLength(self.lblWidth)
+                frame.nameLabel.config(text=day.getSlots()[k]['name'])
                 frame.grid()
 
                 if slot['duration'] > 1:
@@ -171,11 +190,11 @@ class InfoBox(Frame):
                     # "◙◎◉◍▢▣◫▥▤▦▩◁◀▽▼▷▶△▲"
                     statusIcons = "◙◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪▲▼"
                     status = statusIcons[int(slot['duration']) - 1]
-                    frame.status.config(text=status, fg=labelColor)
+                    frame.setStatus(text=status, fg=labelColor)
                 elif slot['duration'] == 1:
-                    frame.status.config(text='●', fg=labelColor)
+                    frame.setStatus(text='●', fg=labelColor)
                 elif slot['duration'] == 0.5:
-                    frame.status.config(text='◑', fg=labelColor)
+                    frame.setStatus(text='◑', fg=labelColor)
                 else:
                     secs = int(slot['duration']*3600)
                     #image = ImageTk.PhotoImage(render.makeImage(secs))
@@ -186,40 +205,57 @@ class InfoBox(Frame):
 
                     #print(slot['duration'])
 
-                    if 1 > slot['duration'] >= 0.5: status = '◕'
-                    elif 0.5 > slot['duration'] >= 0.25: status = '◔'
-                    elif 0.25 > slot['duration']: status = '○'
-                    else: status = '2'
+                    if 1 > slot['duration'] >= 0.5:
+                        status = '◕'
+                    elif 0.5 > slot['duration'] >= 0.25:
+                        status = '◔'
+                    elif 0.25 > slot['duration']:
+                        status = '○'
+                    else:
+                        status = '_'
                         
-                    frame.status.config(text=status, fg=labelColor)
+                    frame.setStatus(text=status, fg=labelColor)
                     frame.status.bind('<Configure>', self.onResize)
                     #frame.image = image
 
                 element.frame = frame
 
+                if self.hourListWidth is None:
+                    self.update_idletasks()
+
+                width = self.winfo_width()
+                if width > 1:
+                    print('LABEL', width)
+                    self.hourListWidth = width
+
+            """
             if not self.hourListUpdated:
+                # can't do this as hourList update 
+                # will update scroll height too
                 self.hourListUpdated = True
                 self.hourList.update()
+            """
 
-            self.comments.delete('0.0',END)
-            self.comments.insert(END,'\n'.join(day.reasons))
+            self.hourList.update()
+            self.comments.delete('0.0', END)
+            self.comments.insert(END, '\n'.join(day.reasons))
 
     def onResize(self, event):
         #print('E', event.width, event.height)
         #print(event.widget.seconds)
         secs = event.widget.seconds
         image = ImageTk.PhotoImage(render.makeVerticalImage(
-            seconds = secs,
-            width = event.width,
-            height = event.height//3,
-            fill = event.widget.labelColor
+            seconds=secs,
+            width=event.width,
+            height=event.height//3,
+            fill=event.widget.labelColor
             ))
 
         #print(image.width(), image.height())
 
         event.widget.image = image
         event.widget.width = event.width
-        event.widget.height = event.height-6
+        event.widget.height = event.height - 6
         """
         event.widget.config(
             width=event.widget.width, height=event.widget.height
@@ -228,7 +264,6 @@ class InfoBox(Frame):
             )
         """
         #event.widget['text'] = ''
-
         event.widget.bind('<Configure>', lambda *args: None)
         self.after(50, self.setImage, event.widget)
 
@@ -236,58 +271,174 @@ class InfoBox(Frame):
         #print(widget.seconds)
         if widget.winfo_exists():
             widget.config(
-                width=widget.width, height=widget.height
-                ,image=widget.image
-                ,anchor='center'
+                width=widget.width, height=widget.height,
+                image=widget.image,
+                anchor='center'
                 #,bg='black'
                 )
 
+class SlotEditor(dk.PlusFrame):
+    def __init__(
+        self, master, *args, **kwargs
+    ):
+        dk.PlusFrame.__init__(self, master)
+        self.slotInfo = None
+        self.make(*args, **kwargs)
+        self.grid()
+
+    def make(self):
+        self.commentWrapper = Frame(self, bg='white')
+        self.commentBox = Frame(self.commentWrapper, bg='grey82')
+        self.commentWhite = Frame(self.commentBox, bg='white')
+        self.comments = Text(
+            self.commentWhite, width=20, height=3, bd=2
+            , background='white', relief='flat'
+            , font=('Ubuntu', 14), fg='grey32', highlightcolor='white'
+            , selectbackground='grey32'
+        )
+        self.comments.grid(
+            row=100, column=100, padx=3, pady=3, sticky='nsew'
+        )
+        # self.rowconfigure(100, weight=1)
+        # self.commentBox.columnconfigure(100, weight=1)
+
+        self.commentWhite.grid(
+            padx=2, pady=2, row=100, column=100, sticky='nsew'
+        )
+        self.commentBox.grid(row=100, column=100, sticky='ew')
+        self.commentWrapper.columnconfigure(100, weight=1)
+        self.commentBox.columnconfigure(100, weight=1)
+        self.commentWhite.columnconfigure(100, weight=1)
+        self.commentWrapper.grid(
+            row=300, column=100, pady=(14, 0), sticky='ew'
+        )
+
+    def set(self, slotInfo):
+        self.slotInfo = slotInfo
 
 class HourLabel(dk.PlusFrame):    
-    def __init__(self,master,*args,**kwargs):
+    def __init__(
+        self, master, selectable=False, slotInfo=None,
+        *args, **kwargs
+    ):
         dk.PlusFrame.__init__(self,master)
+        self.hovering = False
+        self.selectable = selectable
+        self.slotInfo = slotInfo
+
         self.name = None
         self['bg'] = 'white'
         self.strColor = '#00cc00'
         self.numColor = '#b300b3'
         self.boolColor = 'orange'
         self.font = ('Ubuntu', 14)
+        self.statusColor = 'grey42'
         self.statusFont = ('Ubuntu', 14)
+        self.wraplength = None
+        self.onClick = lambda *arguments: None
 
         if platform.system() == "Linux":
             self.font = ('Anson', 14, 'bold')
 
         #('comic neue',14,'bold') #('Verdana',14)
-        self.make(*args,**kwargs)
+        self.bind('<Enter>', self.onEnter)
+        self.bind('<Leave>', self.onLeave)
+        self.make(*args, **kwargs)
+        self.bind_tree(self, '<Button-1>', self.onPress)
         self.grid()
 
-    def make(self,name='abc',data='meh',time=0,num=0):
-        holdFrame = Frame(self,bg='white')
+    def setWrapLength(self, wraplength):
+        self.wraplength = wraplength
+
+    def bind_tree(self, widget, event, callback, add=''):
+        "Binds an event to a widget and all its descendants."
+        widget.bind(event, callback, add)
+        for child in widget.children.values():
+            self.bind_tree(child, event, callback)
+
+    def onEnter(self, *args):
+        if self.selectable:
+            self.hovering = True
+            self.config(background=self.statusColor)
+            self.commentBox.config(bg=self.statusColor)
+
+    def onPress(self, *args):
+        #print('PRESS ARGS', args)
+        if self.selectable:
+            # self.onClick(self.slotInfo)
+
+            self.commentWrapper.config(
+                width=self.wraplength
+            )
+            self.commentWrapper.grid(
+                row=300, column=100, pady=(1, 0), sticky='ew'
+            )
+
+    def onLeave(self, *args):
+        self.hovering = False
+        self.config(background='white')
+        #print('LEAVE HOUR')
+
+    def setOnPress(self, func):
+        #print('PRESSCLICK', func)
+        self.onClick = func
+
+    def setStatus(self, text='X', fg='red'):
+        self.statusColor = fg
+        if self.hovering:
+            self.config(background=self.statusColor)
+
+        self.status.config(text=text, fg=fg)
+
+    def make(self,name='abc', data='meh', time=0, num=0):
+        self.config(background='white')
+        self.holdFrame = Frame(self, bg='white')
+        self.holdFrame.grid(
+            row=100, column=100, padx=2, pady=2
+        )
         
         self.nameLabel = Label(
-            holdFrame,text=name,anchor='w'
-            ,bg='white',width=20,fg='grey42'
-            #,wrapLength=20
-            ,justify='left'
-            ,font=self.font
+            self.holdFrame, text=name, anchor='w',
+            bg='white', width=20, fg='grey42',
+            justify='left', font=self.font
             )
         self.nameLabel.grid(
-            row=100,column=100,ipady=5,padx=(10,10)
+            row=100, column=100, ipady=3, padx=(10, 8)
             ,sticky='ew'
             )
         
         self.status = Label(
-            holdFrame,anchor='w'
-            ,bg='white',width=2,fg='grey42'
-            #,wrapLength=20
-            ,borderwidth=0
-            ,justify='left'
-            ,font=self.statusFont
+            self.holdFrame, anchor='w', bg='white',
+            width=2, fg=self.statusColor, borderwidth=0,
+            justify='left', font=self.statusFont
             )
         self.status.grid(
-            row=100,column=200,ipady=5,padx=(0,10)
-            ,sticky='ew'
+            row=100, column=200, ipady=3, padx=(0, 8),
+            sticky='ew'
             )
+
+        self.commentWrapper = Frame(self, bg='white')
+        self.commentBox = Frame(self.commentWrapper, bg=self.statusColor)
+        self.commentWhite = Frame(self.commentBox, bg='white')
+        self.comments = Text(
+            self.commentWhite, width=20, height=3, bd=2
+            , background='white', relief='flat'
+            , font=self.font, fg='grey42', highlightcolor='white'
+            , selectbackground='grey32'
+        )
+        self.comments.grid(
+            row=100, column=100, padx=3, pady=3, sticky='nsew'
+        )
+        # self.rowconfigure(100, weight=1)
+        # self.commentBox.columnconfigure(100, weight=1)
+
+        self.commentWhite.grid(
+            padx=2, pady=2, row=100, column=100, sticky='nsew'
+        )
+        self.commentBox.grid(row=100, column=100, sticky='ew')
+        self.commentWrapper.columnconfigure(100, weight=1)
+        self.commentBox.columnconfigure(100, weight=1)
+        self.commentWhite.columnconfigure(100, weight=1)
 
         #self.addTag(self.nameLabel,self.tagName)
         """
@@ -298,7 +449,6 @@ class HourLabel(dk.PlusFrame):
             wraplength=self.width
             )
         """
-        holdFrame.grid(row=100,column=100)
 
 
 """

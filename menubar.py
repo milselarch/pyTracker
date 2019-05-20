@@ -18,7 +18,7 @@ class Menubar(Frame):
         self,master,
         onOpen=lambda *args:None,
         onDefault=lambda *args: None
-        ):
+    ):
         
         Frame.__init__(self,master)
         self['bg'] = 'white'
@@ -58,7 +58,10 @@ class Menubar(Frame):
         """
         
         self.filemenu.menu.add_command(
-            label="open",command=self.openFile
+            label="open file",command=self.openFile
+            )
+        self.filemenu.menu.add_command(
+            label="open database", command=self.openDatabase
             )
         self.filemenu.menu.add_command(
             label="default",command=self.onDefault
@@ -94,7 +97,14 @@ class Menubar(Frame):
     def openFile(self,*args):
         print(*args)
         filename = askopenfilename(
-            parent=self,initialdir=''
-            ,filetypes=[("Text files","*.txt")]
+            parent=self, initialdir=''
+            ,filetypes=[("Text files", "*.txt")]
             )
+        self.onOpen(filename)
+
+    def openDatabase(self, *args):
+        filename = askopenfilename(
+            parent=self, initialdir=''
+            , filetypes=[("SQlite files", "*.db")]
+        )
         self.onOpen(filename)

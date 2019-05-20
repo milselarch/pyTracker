@@ -357,7 +357,7 @@ class PlusFrame(Frame):
 class WidgetList(PlusFrame):
     ID = 0
     
-    def __init__(self,master):
+    def __init__(self, master):
         PlusFrame.__init__(self,master)
         self['bg'] = 'white'
 
@@ -381,7 +381,7 @@ class WidgetList(PlusFrame):
         type(self).ID += 1
         
         self.make()
-        self.grid(padx=(25,0))
+        self.grid(padx=(25, 0))
 
     def make(self):
         self.makeFrames()        
@@ -465,14 +465,17 @@ class WidgetList(PlusFrame):
     def fillCnvWidth(self,width):
         self.widHolder.config(width=width)
             
-    def makeWidLbl(self,frame=None,name=None):
+    def makeWidLbl(
+            self, frame=None, name=None,
+            padx=2, pady=1
+        ):
         #print(frame)
         if frame == None: wrapFrame = self.widHolder
         else: wrapFrame = frame
         
         widFrame = self.WidLabel(wrapFrame,name=name)
         #widFrame.config(bg='grey82')
-        widFrame.grid(row=widFrame.widID,padx=2,pady=1)
+        widFrame.grid(row=widFrame.widID, padx=padx, pady=pady)
 
         #self.scrolly.config(command=self.widHolderCnv.yview)
 

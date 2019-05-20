@@ -1,5 +1,6 @@
 import copy
 import datetime
+import sqlite3
 import re
 
 """
@@ -19,11 +20,17 @@ Datetime = datetime.datetime
 class Day(object):
     records = {}
 
-    def __init__(self, date, timeSlots, reasons, valid, debt=0):
+    def __init__(
+            self, date, timeSlots, reasons, valid,
+            debt=0, fake=False, editable=False, ID=None
+        ):
+        self.ID = ID
         self.date = date
+        self.editable = editable
         self.timeSlots = timeSlots
         self.reasons = reasons
         self.valid = valid
+        self.fake = fake
         
         self.debt = debt
         self.dental = None
@@ -46,7 +53,7 @@ class Day(object):
 
     def getEpochDays(self):
         date = self.getDatetime()
-        days = (date - datetime.datetime(1970,1,1)).days
+        days = (date - datetime.datetime(1970, 1, 1)).days
         return days
 
     def encode(self):
@@ -60,7 +67,7 @@ class Day(object):
 
     def getSurplus(self):
         return sum([
-            slot['surplus']*slot['duration']
+            slot['surplus'] * slot['duration']
             for slot in self.timeSlots
             ])
 
@@ -143,6 +150,7 @@ class Day(object):
         elif valid == 'C':
             valid = socialised
 
+        # print('VALID HOURS', valid, hours)
         valid &= (hours >= 3)
         return valid
 
@@ -158,6 +166,10 @@ class Day(object):
 class History(object):
     def __init__(self):
         self.filename = None
+        self.databaseFile = None
+        self.loadType = None
+        self.database = None
+        self.cursor = None
         self.days = []
         self.mapping = {}
 
@@ -259,9 +271,12 @@ class History(object):
 
         return(slots,reasons)
 
-    def getDay(self, rawSlots, date, valid, reasons, debt=None):
+    def getDay(
+            self, rawSlots, date, valid, reasons,
+            debt=None, fake=False
+        ):
         # chunk this wth the data
-        halfs, slots, i = [], [], 0
+        slots, i = [], 0
         #print(debt)
         
         while i < len(rawSlots):
@@ -270,10 +285,6 @@ class History(object):
             if '0.5 ' in rawSlot and rawSlot.index('0.5 ') == 0:
                 rawSlot = rawSlot[rawSlot.index('0.5 ')+4:]
                 slot = {'name': rawSlot, 'duration': 0.5}
-
-                #halfs.append(slot)
-                #sequence.append((0.5,slot))
-                #del rawSlots[i]
 
             elif re.match('^:\d{0,2}\s.+', rawSlot):
                 rawTimeText = (rawSlot[1:rawSlot.index(' ')])
@@ -323,14 +334,161 @@ class History(object):
             {'name': 'test', 'duration': 1214/3600, 'surplus': 1}
             )
         """
-        day = Day(date,slots,reasons,valid,debt)
+        day = Day(
+            date, slots, reasons, valid,
+            debt=debt, fake=fake
+        )
+
         return(day)
 
     def assertNotEmpty(self):
         #print(self.days)
         assert len(self.days) != 0
-    
-    def read(self,filename=None,output=False):
+
+    def dateFromString(self, date):
+        date = Datetime.strptime(date, "%d-%m-%Y")
+        return date
+
+    def stringFromDate(self, date):
+        formatString = '{d.day}-{d.month}-{d.year}'
+        dateString = formatString.format(d=date)
+        return dateString
+
+    def patchDays(self, days):
+        patchedDays = []
+        todayStringDate = self.stringFromDate(Datetime.now())
+        lastDay = days[-1]
+        today = self.getDay(
+            date=todayStringDate,
+            rawSlots=[],
+            reasons=[],
+            valid=False,
+            debt=None,
+            fake=True
+        )
+
+        if today.getEpochDays() > lastDay.getEpochDays():
+            self.mapping[today.date] = today
+            days.append(today)
+
+        for k in range(len(days)):
+            day = days[k]
+            debt = day.debt
+            patchedDays.append(days[k])
+            # print('DEBT', debt)
+            # print(day.date)
+
+            if k != len(days) - 1:
+                nextDay = days[k + 1]
+                nextDate = self.dateFromString(nextDay.date)
+                date = self.dateFromString(day.date)
+                daysBetween = (nextDate - date).days
+                assert daysBetween >= 1
+
+                extraDays = 1
+                while daysBetween > 1:
+                    newDate = date + datetime.timedelta(days=extraDays)
+                    newDateString = self.stringFromDate(newDate)
+                    newDay = self.getDay(
+                        date=newDateString,
+                        rawSlots=[],
+                        reasons=[],
+                        valid=False,
+                        debt=None,
+                        fake=True
+                    )
+
+                    # print(newDay.date, 'NEW', day.date, nextDay.date)
+                    # print('NEWDATESTRING', day.date, newDay.date, nextDay.date)
+                    # input('MEH >> ')
+                    self.mapping[newDay.date] = day
+                    patchedDays.append(newDay)
+                    daysBetween -= 1
+                    extraDays += 1
+
+        return patchedDays
+
+    def fillDebt(self, days):
+        dentalSessions = {'B': 0, 'F': 0, 'W': 0}
+        prevDebt = 0
+
+        for k in range(len(days)):
+            if days[k].debt is None:
+                prevDebt += days[k].getSurplus()
+                days[k].getDental(dentalSessions)
+                days[k].debt = prevDebt
+
+            else:
+                prevDebt = days[k].debt
+
+        return days
+
+    def readDatabase(self, databaseFile=None, output=False):
+        self.loadType = 'database'
+
+        if databaseFile == None:
+            if self.databaseFile == None:
+                databaseFile = 'slot history.txt'
+            else:
+                databaseFile = self.databaseFile
+
+        else:
+            self.databaseFile = databaseFile
+
+        self.database = sqlite3.connect(databaseFile)
+        self.cursor = self.database.cursor()
+        self.cursor.execute("""
+            SELECT epochDays, status, comment FROM days
+            ORDER BY epochDays ASC
+        """)
+        rawDays = self.cursor.fetchall()
+        days = []
+
+        for rawDay in rawDays:
+            epochDays, dayStatus, comment = rawDay
+            if dayStatus in ('0', '1'):
+                dayStatus = {'0': False, '1': True}[dayStatus]
+
+            self.cursor.execute("""
+                SELECT stamp, name, duration, surplus, ID
+                FROM timeslots WHERE epochDays = ?
+                ORDER BY stamp ASC, ID ASC
+            """, (epochDays,))
+
+            rawSlots = self.cursor.fetchall()
+            timeSlots = []
+
+            for rawSlot in rawSlots:
+                timeSlots.append({
+                    'stamp': rawSlot[0],
+                    'name': rawSlot[1],
+                    'duration': rawSlot[2] / 3600,
+                    'surplus': rawSlot[3],
+                    'ID': rawSlot[4]
+                })
+
+            rawDate = Datetime.fromtimestamp(epochDays * 24 * 3600)
+            dateString = self.stringFromDate(rawDate)
+            day = Day(
+                editable=True,
+                date=dateString,
+                timeSlots=timeSlots,
+                reasons=[comment],
+                valid=dayStatus,
+                debt=None
+            )
+
+            self.mapping[day.date] = day
+            days.append(day)
+
+        days = self.patchDays(days)
+        days = self.fillDebt(days)
+        self.days = days
+        return days
+
+    def read(self, filename=None, output=False):
+        self.loadType = 'file'
+
         if filename == None:
             if self.filename == None:
                 filename = 'slot history.txt'
@@ -374,58 +532,16 @@ class History(object):
             prevValid = valid
             prevDebt = debt
 
-        days = days[::-1]
-        patchedDays = []
-
-        for k in range(len(days)):
-            day = days[k]
-            debt = day.debt
-            patchedDays.append(days[k])
-            #print('DEBT', debt)
-
-            if k != len(days) - 1:
-                nextDay = days[k+1]
-                nextDate = Datetime.strptime(nextDay.date, "%d-%m-%Y")
-                date = Datetime.strptime(day.date, "%d-%m-%Y")
-                daysBetween = (nextDate - date).days
-
-                extraDays = 1
-                while daysBetween > 1:
-                    newDate = date + datetime.timedelta(days=extraDays)
-                    formatString = '{d.day}-{d.month}-{d.year}'
-                    newDateString = formatString.format(d=newDate)
-                    newDay = self.getDay(
-                        date=newDateString,
-                        rawSlots=[],
-                        reasons=[],
-                        valid=False,
-                        debt=None
-                    )
-
-                    print('NEWDATESTRING', day.date, newDay.date)
-                    self.mapping[newDay.date] = day
-                    patchedDays.append(newDay)
-                    daysBetween -= 1
-                    extraDays += 1
-
-        days = patchedDays
-        prevDebt = 0
-        dentalSessions = {'B': 0, 'F': 0, 'W': 0}
-        for k in range(len(days)):
-            if days[k].debt is None:
-                prevDebt += days[k].getSurplus()
-                days[k].getDental(dentalSessions)
-                days[k].debt = prevDebt
-
-            else:
-                prevDebt = days[k].debt
-
+        days = self.patchDays(days[::-1])
+        days = self.fillDebt(days)
         self.days = days
+
         if output:
             return days
     
 if __name__ == '__main__':
     hist = History()
+    hist.readDatabase('history.db')
     #days = hist.read()
     #for day in days:
     #    print(day['slots'],day['half-slots'])
