@@ -11,6 +11,7 @@ render = importlib.__import__('renderer')
 class InfoBox(Frame):
     def __init__(self, master):
         Frame.__init__(self, master)
+        self.activeSlot = None
         self.hideIcon = None
 
         self.hourListWidth = None
@@ -20,8 +21,10 @@ class InfoBox(Frame):
         self.lblWidth = None
 
         self.datefont = ("Ubuntu", 16)
+        """
         if platform.system() == "Linux":
             self.datefont = ('Anson', 16, 'bold')
+        """
 
         self.make()
 
@@ -111,12 +114,15 @@ class InfoBox(Frame):
         self.populate(*args, **kwargs)
         self.update_idletasks()
 
-    def onSlotPress(self, slotInfo):
-        self.gridHourList(False)
-        self.slotEditor.set(slotInfo)
+    def onSlotPress(self, hourLabel, slotInfo):
+        if self.activeSlot is not None:
+            self.activeSlot.makeInactive()
+
+        self.activeSlot = hourLabel
         print(slotInfo)
 
     def populate(self, day, lock=False):
+        self.activeSlot = None
         self.gridHourList(show=True)
         self.imageCache = []
         
@@ -316,12 +322,18 @@ class SlotEditor(dk.PlusFrame):
     def set(self, slotInfo):
         self.slotInfo = slotInfo
 
-class HourLabel(dk.PlusFrame):    
+
+class HourLabel(dk.PlusFrame):
+    labelIndex = 0
+
     def __init__(
         self, master, selectable=False, slotInfo=None,
         *args, **kwargs
     ):
-        dk.PlusFrame.__init__(self,master)
+        dk.PlusFrame.__init__(self, master)
+        __class__.labelIndex += 1
+        self.ID = __class__.labelIndex
+
         self.hovering = False
         self.selectable = selectable
         self.slotInfo = slotInfo
@@ -350,6 +362,9 @@ class HourLabel(dk.PlusFrame):
     def setWrapLength(self, wraplength):
         self.wraplength = wraplength
 
+    def makeInactive(self):
+        self.editWrapper.grid_forget()
+
     def bind_tree(self, widget, event, callback, add=''):
         "Binds an event to a widget and all its descendants."
         widget.bind(event, callback, add)
@@ -360,23 +375,24 @@ class HourLabel(dk.PlusFrame):
         if self.selectable:
             self.hovering = True
             self.config(background=self.statusColor)
-            self.commentBox.config(bg=self.statusColor)
+            self.editBox.config(bg=self.statusColor)
 
     def onPress(self, *args):
         #print('PRESS ARGS', args)
         if self.selectable:
-            # self.onClick(self.slotInfo)
+            self.onClick(self, self.slotInfo)
 
-            self.commentWrapper.config(
+            self.editWrapper.config(
                 width=self.wraplength
             )
-            self.commentWrapper.grid(
+            self.editWrapper.grid(
                 row=300, column=100, pady=(1, 0), sticky='ew'
             )
 
     def onLeave(self, *args):
         self.hovering = False
         self.config(background='white')
+        # self.commentWrapper.grid_forget()
         #print('LEAVE HOUR')
 
     def setOnPress(self, func):
@@ -417,28 +433,28 @@ class HourLabel(dk.PlusFrame):
             sticky='ew'
             )
 
-        self.commentWrapper = Frame(self, bg='white')
-        self.commentBox = Frame(self.commentWrapper, bg=self.statusColor)
-        self.commentWhite = Frame(self.commentBox, bg='white')
-        self.comments = Text(
-            self.commentWhite, width=20, height=3, bd=2
+        self.editWrapper = Frame(self, bg='white')
+        self.editBox = Frame(self.editWrapper, bg=self.statusColor)
+        self.editWhite = Frame(self.editBox, bg='white')
+        self.nameEdit = Text(
+            self.editWhite, width=20, height=3, bd=2
             , background='white', relief='flat'
             , font=self.font, fg='grey42', highlightcolor='white'
             , selectbackground='grey32'
         )
-        self.comments.grid(
+        self.nameEdit.grid(
             row=100, column=100, padx=3, pady=3, sticky='nsew'
         )
         # self.rowconfigure(100, weight=1)
         # self.commentBox.columnconfigure(100, weight=1)
 
-        self.commentWhite.grid(
+        self.editWhite.grid(
             padx=2, pady=2, row=100, column=100, sticky='nsew'
         )
-        self.commentBox.grid(row=100, column=100, sticky='ew')
-        self.commentWrapper.columnconfigure(100, weight=1)
-        self.commentBox.columnconfigure(100, weight=1)
-        self.commentWhite.columnconfigure(100, weight=1)
+        self.editBox.grid(row=100, column=100, sticky='ew')
+        self.editWrapper.columnconfigure(100, weight=1)
+        self.editBox.columnconfigure(100, weight=1)
+        self.editWhite.columnconfigure(100, weight=1)
 
         #self.addTag(self.nameLabel,self.tagName)
         """

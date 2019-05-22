@@ -128,7 +128,7 @@ class histGraph(Frame):
         lags moderately
         """
         
-        self.canvas.xview(*args,**kwargs)
+        self.canvas.xview(*args, **kwargs)
         self.begin = self.canvas.canvasx(0)
         self.mid = self.begin+self.width/2
         self.end = self.begin+self.width

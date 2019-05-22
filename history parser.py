@@ -383,6 +383,9 @@ class History(object):
                 nextDate = self.dateFromString(nextDay.date)
                 date = self.dateFromString(day.date)
                 daysBetween = (nextDate - date).days
+                if daysBetween < 1:
+                    print('DUPLICATE DATE', nextDay.date)
+
                 assert daysBetween >= 1
 
                 extraDays = 1
