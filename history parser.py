@@ -1,6 +1,8 @@
 import copy
+import threading
 import datetime
 import sqlite3
+import time
 import re
 
 """
@@ -540,8 +542,20 @@ class History(object):
         self.days = days
 
         if output:
-            return days
-    
+            return
+
+
+class ThreadedHist(threading.Thread):
+    def __init__(self, queue):
+        threading.Thread.__init__(self)
+        self.txtHistory = History()
+        self.queue = queue
+
+    def run(self):
+        time.sleep(5)  # Simulate long running process
+        self.queue.put("Task finished")
+
+
 if __name__ == '__main__':
     hist = History()
     hist.readDatabase('history.db')

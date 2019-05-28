@@ -86,7 +86,7 @@ class Button(Frame):
     def disableEventCll(self):
         self.enable = False
     
-    def bind(self,event,func):
+    def bind(self, event, func, add=None):
         #print('BINDED',event,func)
         if event == '<ButtonPress-1>':
             self.onPress = func
@@ -98,7 +98,7 @@ class Button(Frame):
             self.onLeave = func
         else:
             #print('OTHEREVENT')
-            self.bind_class(self.tagName,event,func)
+            self.bind_class(self.tagName, event, func)
 
     def make(self):
         self.lbl = Label(self.holder)

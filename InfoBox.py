@@ -2,11 +2,11 @@ from tkinter import *
 from tkinter import ttk
 
 from PIL import ImageTk
-import platform
 
 import importlib
 dk = importlib.__import__('dkinter')
 render = importlib.__import__('renderer')
+import HourLabel as HourLabel
 
 class InfoBox(Frame):
     def __init__(self, master):
@@ -115,11 +115,16 @@ class InfoBox(Frame):
         self.update_idletasks()
 
     def onSlotPress(self, hourLabel, slotInfo):
+        if self.activeSlot == HourLabel:
+            print("SAME SLOT PRESS")
+            return
+
         if self.activeSlot is not None:
             self.activeSlot.makeInactive()
+            #print("MAKE INACTIVE")
 
         self.activeSlot = hourLabel
-        print(slotInfo)
+        self.activeSlot.setActive()
 
     def populate(self, day, lock=False):
         self.activeSlot = None
@@ -155,7 +160,7 @@ class InfoBox(Frame):
             for k in range(len(slots)):
                 slot = slots[k]
                 element = self.hourList.makeWidLbl()
-                frame = HourLabel(
+                frame = HourLabel.HourLabel(
                     element, selectable=day.editable,
                     slotInfo=slot
                 )
@@ -163,11 +168,11 @@ class InfoBox(Frame):
                 frame.setOnPress(self.onSlotPress)
                 
                 if self.lblWidth == None:
-                    #print("LBLASD")
+                    # print("LBLASD")
                     frame.nameLabel.update_idletasks()
                     # self.lblWidth = frame.winfo_width()
                     self.lblWidth = frame.nameLabel.winfo_width()
-                    #self.comments.config(width=self.lblWidth)
+                    # self.comments.config(width=self.lblWidth)
 
                 if slot['surplus'] == 1:
                     if slot['name'] == 'socialised':
@@ -231,7 +236,7 @@ class InfoBox(Frame):
 
                 width = self.winfo_width()
                 if width > 1:
-                    print('LABEL', width)
+                    #print('LABEL', width)
                     self.hourListWidth = width
 
             """
@@ -321,150 +326,6 @@ class SlotEditor(dk.PlusFrame):
 
     def set(self, slotInfo):
         self.slotInfo = slotInfo
-
-
-class HourLabel(dk.PlusFrame):
-    labelIndex = 0
-
-    def __init__(
-        self, master, selectable=False, slotInfo=None,
-        *args, **kwargs
-    ):
-        dk.PlusFrame.__init__(self, master)
-        __class__.labelIndex += 1
-        self.ID = __class__.labelIndex
-
-        self.hovering = False
-        self.selectable = selectable
-        self.slotInfo = slotInfo
-
-        self.name = None
-        self['bg'] = 'white'
-        self.strColor = '#00cc00'
-        self.numColor = '#b300b3'
-        self.boolColor = 'orange'
-        self.font = ('Ubuntu', 14)
-        self.statusColor = 'grey42'
-        self.statusFont = ('Ubuntu', 14)
-        self.wraplength = None
-        self.onClick = lambda *arguments: None
-
-        if platform.system() == "Linux":
-            self.font = ('Anson', 14, 'bold')
-
-        #('comic neue',14,'bold') #('Verdana',14)
-        self.bind('<Enter>', self.onEnter)
-        self.bind('<Leave>', self.onLeave)
-        self.make(*args, **kwargs)
-        self.bind_tree(self, '<Button-1>', self.onPress)
-        self.grid()
-
-    def setWrapLength(self, wraplength):
-        self.wraplength = wraplength
-
-    def makeInactive(self):
-        self.editWrapper.grid_forget()
-
-    def bind_tree(self, widget, event, callback, add=''):
-        "Binds an event to a widget and all its descendants."
-        widget.bind(event, callback, add)
-        for child in widget.children.values():
-            self.bind_tree(child, event, callback)
-
-    def onEnter(self, *args):
-        if self.selectable:
-            self.hovering = True
-            self.config(background=self.statusColor)
-            self.editBox.config(bg=self.statusColor)
-
-    def onPress(self, *args):
-        #print('PRESS ARGS', args)
-        if self.selectable:
-            self.onClick(self, self.slotInfo)
-
-            self.editWrapper.config(
-                width=self.wraplength
-            )
-            self.editWrapper.grid(
-                row=300, column=100, pady=(1, 0), sticky='ew'
-            )
-
-    def onLeave(self, *args):
-        self.hovering = False
-        self.config(background='white')
-        # self.commentWrapper.grid_forget()
-        #print('LEAVE HOUR')
-
-    def setOnPress(self, func):
-        #print('PRESSCLICK', func)
-        self.onClick = func
-
-    def setStatus(self, text='X', fg='red'):
-        self.statusColor = fg
-        if self.hovering:
-            self.config(background=self.statusColor)
-
-        self.status.config(text=text, fg=fg)
-
-    def make(self,name='abc', data='meh', time=0, num=0):
-        self.config(background='white')
-        self.holdFrame = Frame(self, bg='white')
-        self.holdFrame.grid(
-            row=100, column=100, padx=2, pady=2
-        )
-        
-        self.nameLabel = Label(
-            self.holdFrame, text=name, anchor='w',
-            bg='white', width=20, fg='grey42',
-            justify='left', font=self.font
-            )
-        self.nameLabel.grid(
-            row=100, column=100, ipady=3, padx=(10, 8)
-            ,sticky='ew'
-            )
-        
-        self.status = Label(
-            self.holdFrame, anchor='w', bg='white',
-            width=2, fg=self.statusColor, borderwidth=0,
-            justify='left', font=self.statusFont
-            )
-        self.status.grid(
-            row=100, column=200, ipady=3, padx=(0, 8),
-            sticky='ew'
-            )
-
-        self.editWrapper = Frame(self, bg='white')
-        self.editBox = Frame(self.editWrapper, bg=self.statusColor)
-        self.editWhite = Frame(self.editBox, bg='white')
-        self.nameEdit = Text(
-            self.editWhite, width=20, height=3, bd=2
-            , background='white', relief='flat'
-            , font=self.font, fg='grey42', highlightcolor='white'
-            , selectbackground='grey32'
-        )
-        self.nameEdit.grid(
-            row=100, column=100, padx=3, pady=3, sticky='nsew'
-        )
-        # self.rowconfigure(100, weight=1)
-        # self.commentBox.columnconfigure(100, weight=1)
-
-        self.editWhite.grid(
-            padx=2, pady=2, row=100, column=100, sticky='nsew'
-        )
-        self.editBox.grid(row=100, column=100, sticky='ew')
-        self.editWrapper.columnconfigure(100, weight=1)
-        self.editBox.columnconfigure(100, weight=1)
-        self.editWhite.columnconfigure(100, weight=1)
-
-        #self.addTag(self.nameLabel,self.tagName)
-        """
-        self.update_idletasks()
-
-        self.width = self.nameLabel.winfo_width()
-        self.nameLabel.config(
-            wraplength=self.width
-            )
-        """
 
 
 """
