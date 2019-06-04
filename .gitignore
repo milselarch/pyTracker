@@ -19,3 +19,4 @@ builds
 .idea/
 .idea/*
 slot history.txt
+*.txt
