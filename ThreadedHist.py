@@ -3,14 +3,88 @@ import time
 
 import importlib
 txtHistory = importlib.__import__('history parser')
+CmdTypes = importlib.__import__('CmdTypes')
+Q_TYPES = CmdTypes.CmdTypes()
 
 
 class ThreadedHist(threading.Thread):
-    def __init__(self, queue):
+    def __init__(self, reader, writer):
         threading.Thread.__init__(self)
         self.txtHistory = txtHistory.History()
-        self.queue = queue
+        self.inputQueue = writer
+        self.outputQueue = reader
+
+    def __len__(self):
+        return len(self.txtHistory)
+
+    def __getitem__(self, item):
+        if type(item) == int:
+            return self.txtHistory.days[item]
+
+        elif type(item) == str:
+            return self.txtHistory.mapping[item]
+
+    def index(self, day):
+        return self.txtHistory.index(day)
+
+    def filename(self):
+        print("LASTFILENA<E", self.txtHistory.lastFilename)
+        return self.txtHistory.lastFilename
 
     def run(self):
-        time.sleep(5)  # Simulate long running process
-        self.queue.put("Task finished")
+        while True:
+            time.sleep(0.1)
+            if self.inputQueue.empty():
+                time.sleep(0.1)
+                continue
+
+            request = self.inputQueue.get()
+            cmd = request['cmd']
+            response = {'cmd': cmd, 'request': request}
+            payload = None
+            error = False
+
+            if cmd == Q_TYPES.READ_DB:
+                filename = request['filename']
+                response['filename'] = filename
+
+                try:
+                    self.txtHistory.readDatabase(filename)
+                    payload = True
+                except FileNotFoundError:
+                    payload = FileNotFoundError
+
+            elif cmd == Q_TYPES.READ_TXT:
+                filename = request['filename']
+                response['filename'] = filename
+
+                try:
+                    self.txtHistory.read(filename)
+                    payload = True
+                except FileNotFoundError:
+                    payload = FileNotFoundError
+
+            elif cmd == Q_TYPES.READ:
+                try:
+                    filename = self.filename()
+
+                    if filename.endswith('.txt'):
+                        self.txtHistory.read()
+                    elif filename.endswith('.db'):
+                        self.txtHistory.readDatabase()
+                    else:
+                        payload = FileExistsError
+
+                except FileNotFoundError:
+                    payload = FileNotFoundError
+
+            else:
+                error = True
+
+            response['error'] = error
+            response['payload'] = payload
+            self.outputQueue.put(response)
+
+
+
+

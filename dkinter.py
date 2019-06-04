@@ -1,5 +1,6 @@
 from tkinter import *
 from tkinter import ttk
+import platform
 import copy
 
 """
@@ -315,6 +316,12 @@ class PlusFrame(Frame):
     def bindScroll(self):
         self.onScroll = lambda x:None
         self.bind_all("<MouseWheel>", self.scrollHandler)
+        if platform.system() == "Linux":
+            self.bind_all("<Button-4>", self.scrollForward)
+            super().bind_all("<Button-4>", self.scrollForward)
+            self.bind_all("<Button-5>", self.scrollBackward)
+            super().bind_all("<Button-5>", self.scrollBackward)
+
         super().bind_all("<MouseWheel>", self.scrollHandler)
         
     def center(self):
@@ -334,10 +341,19 @@ class PlusFrame(Frame):
         assert(tagName not in tags)
         widget.bindtags(tags+(tagName,))
 
-    def scrollHandler(self,event,*args,**kwargs):
+    def scrollForward(self, event, *args, **kwargs):
+        event.delta = 120
+        self.scrollHandler(event, *args, **kwargs)
+
+    def scrollBackward(self, event, *args, **kwargs):
+        event.delta = -120
+        self.scrollHandler(event, *args, **kwargs)
+
+    def scrollHandler(self, event, *args, **kwargs):
         #print(type(self).__name__)
         #print(self.onScroll)
-        self.onScroll(event,*args,**kwargs)
+        #print("EVENT DELTA", event.delta)
+        self.onScroll(event, *args, **kwargs)
 
     def grid(self,*args,**kwargs):
         super().grid(*args,**kwargs)
@@ -354,6 +370,7 @@ class PlusFrame(Frame):
         test.withdraw()
         return(test)
 
+
 class WidgetList(PlusFrame):
     ID = 0
     
@@ -362,6 +379,7 @@ class WidgetList(PlusFrame):
         self['bg'] = 'white'
 
         self.WidLabel = WidLabelMaker.makeWidLabel()
+
         self.widgetCount = lambda: 0
         self.defaultWidget = lambda: None
         self.passive = False
@@ -464,7 +482,53 @@ class WidgetList(PlusFrame):
 
     def fillCnvWidth(self,width):
         self.widHolder.config(width=width)
-            
+
+    def moveUp(self, widLabel):
+        rowMapping = self.WidLabel.getRowMap()
+        row = widLabel.grid_info()['row']
+        sortedRowList = sorted(list(rowMapping))
+        listItemIndex = sortedRowList.index(row)
+
+        if listItemIndex != 0:
+            prevListItemRow = sortedRowList[listItemIndex - 1]
+            prevListItem = rowMapping[prevListItemRow]
+            prevListItem.grid(row=row)
+            widLabel.grid(row=prevListItemRow)
+
+            """
+            prevID = prevListItem.widID
+            nextID = widLabel.widID
+            prevListItem.widID = nextID
+            widLabel.widID = prevID
+            """
+            return True
+
+        else:
+            return False
+
+    def moveDown(self, widLabel):
+        rowMapping = self.WidLabel.getRowMap()
+        row = widLabel.grid_info()['row']
+        sortedRowList = sorted(list(rowMapping))
+        listItemIndex = sortedRowList.index(row)
+
+        if listItemIndex != len(sortedRowList)-1:
+            prevListItemRow = sortedRowList[listItemIndex + 1]
+            prevListItem = rowMapping[prevListItemRow]
+            prevListItem.grid(row=row)
+            widLabel.grid(row=prevListItemRow)
+
+            """
+            prevID = prevListItem.widID
+            nextID = widLabel.widID
+            prevListItem.widID = nextID
+            widLabel.widID = prevID
+            """
+            return True
+
+        else:
+            return False
+
     def makeWidLbl(
             self, frame=None, name=None,
             padx=2, pady=1
@@ -473,7 +537,9 @@ class WidgetList(PlusFrame):
         if frame == None: wrapFrame = self.widHolder
         else: wrapFrame = frame
         
-        widFrame = self.WidLabel(wrapFrame,name=name)
+        widFrame = self.WidLabel(wrapFrame, name=name)
+        widFrame.setMoveUp(self.moveUp)
+        widFrame.setMoveDown(self.moveDown)
         #widFrame.config(bg='grey82')
         widFrame.grid(row=widFrame.widID, padx=padx, pady=pady)
 
@@ -493,7 +559,7 @@ class WidgetList(PlusFrame):
         #self.lift(self.scrolly)
         #self.setCnvHeight()
         """
-        return(widFrame)
+        return widFrame
 
     def update(self):
         self.setCnvHeight()
@@ -678,12 +744,63 @@ class WidLabelMaker(object):
             maxWidID = 1000
             widID = 0
             
-            def __init__(self,master,name=None):
-                PlusFrame.__init__(self,master)
+            def __init__(self, master, name=None):
+                PlusFrame.__init__(self, master)
                 self['bg'] = 'white'
+                self.onMoveUp = lambda *args: None
+                self.onMoveDown = lambda *args: None
                 
                 self.make(name)
                 self.grid(pady=0)
+
+            def setMoveUp(self, func):
+                self.onMoveUp = func
+            def setMoveDown(self, func):
+                self.onMoveDown = func
+            def moveUp(self, *args):
+                return self.onMoveUp(self)
+            def moveDown(self, *args):
+                return self.onMoveDown(self)
+
+            def getWidgetByGridIndex(self, index):
+                rowMap = WidLabel.getRowMap()
+                rowList = tuple(rowMap)
+                #print("ROWLOIS", rowList)
+                widget = rowMap[rowList[index]]
+                return widget
+
+            def getGridIndex(self):
+                rowMap = WidLabel.getRowMap()
+                rowList = tuple(rowMap)
+                row = self.grid_info()['row']
+                return rowList.index(row)
+
+            @staticmethod
+            def getWigetCount():
+                return len(WidLabel.getRowMap())
+
+            @staticmethod
+            def getRowMap():
+                idList = WidLabel.acqWidgetList()
+                rowMapping = {}
+
+                for ID in idList:
+                    widget = WidLabel.acquire(ID)
+                    row = widget.grid_info()['row']
+                    rowMapping[row] = widget
+
+                return rowMapping
+
+            @staticmethod
+            def getWidIdMap():
+                idList = WidLabel.acqWidgetList()
+                idMapping = {}
+
+                for ID in idList:
+                    widget = WidLabel.acquire(ID)
+                    idMapping[ID] = widget
+
+                return idMapping
 
             def make(self,name=None):
                 #print("WIDLIST NAME:",name)
@@ -701,7 +818,7 @@ class WidLabelMaker(object):
 
                 ID = self.widID+1
                 while ID in self.widgets:
-                    ID = (ID+1)%self.maxWidID
+                    ID = (ID+1) % self.maxWidID
 
                 #print(ID)
                 type(self).widID = ID
@@ -740,10 +857,10 @@ class WidLabelMaker(object):
                 if type(varFrame) == str:
                     try:
                         WidLabel.widgets[varFrame]
-                        return(True)
+                        return True
                     
                     except KeyError:
-                        return(False)
+                        return False
                     
                 else:
                     widgets = WidLabel.acqWidgetList()
@@ -758,7 +875,7 @@ class WidLabelMaker(object):
 
             @staticmethod
             def acqWidgetList():
-                return(list(WidLabel.widgets.keys()))
+                return list(WidLabel.widgets.keys())
 
             @staticmethod
             def acqWidgetDict():
@@ -773,7 +890,8 @@ class WidLabelMaker(object):
                 self.destroy()
                 del self.widgets[self.name]
 
-        return(WidLabel)
+        return WidLabel
+
 
 if __name__ == '__main__':
     root = Tk()

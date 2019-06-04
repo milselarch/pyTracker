@@ -3,6 +3,8 @@ from tkinter import ttk
 from tkinter import filedialog
 import tkinter.messagebox
 
+import CmdTypes
+import queue
 import time
 import copy
 
@@ -14,6 +16,9 @@ grapher = importlib.__import__('grapher')
 txtHistory = importlib.__import__('history parser')
 InfoBox = importlib.__import__('InfoBox')
 MenuBar = importlib.__import__('menubar')
+LoadingIcon = importlib.__import__('LoadingIcon')
+ThreadHist = importlib.__import__('ThreadedHist')
+QTYPES = CmdTypes.CmdTypes()
 
 
 class DataApp(dk.PlusFrame):
@@ -22,10 +27,14 @@ class DataApp(dk.PlusFrame):
         self['bg'] = 'white'
 
         self.configData = config.config()
-        
-        self.txtHistory = txtHistory.History()
-        self.onScroll = self.onMouseWheel
 
+        self.readQueue = queue.Queue()
+        self.writeQueue = queue.Queue()
+        self.ThreadHist = ThreadHist.ThreadedHist(
+            reader=self.readQueue, writer=self.writeQueue
+        )
+
+        self.onScroll = self.onMouseWheel
         self.hidden = False
         self.graphHeight = 500
         
@@ -33,6 +42,7 @@ class DataApp(dk.PlusFrame):
         self.openFile()
         self.setMain()
         self.grid()
+        self.ThreadHist.start()
 
     def setMain(self):
         self.topline = Frame(self,height=2,bg='grey96')
@@ -49,6 +59,7 @@ class DataApp(dk.PlusFrame):
 
         self.update()
         self.master.minsize(1000, self.winfo_height())
+        self.pollQueue()
 
         try:
             self.master.state('zoomed')
@@ -73,7 +84,6 @@ class DataApp(dk.PlusFrame):
         self.graph = grapher.histGraph(self)
         self.graph.height = self.graphHeight
         self.graph.grid(row=100,column=100,sticky='nsew')
-        self.menuFrame.load(self.graph.loadIcons(self))
 
         #self.rowconfigure(100, weight=1)
         self.columnconfigure(100, weight=1)
@@ -89,11 +99,15 @@ class DataApp(dk.PlusFrame):
             row=0, column=200, rowspan=1000, sticky='ns'
             )
         
-        self.infoBox = InfoBox.InfoBox(self)
+        self.infoBox = InfoBox.InfoBox(self, cmdWriter=self.invokeHist)
         self.infoBox.grid(
             row=0, column=300, sticky='ns',
             rowspan=300
             )
+
+        self.loadIcon = LoadingIcon.LoadingIcon(self)
+        self.menuFrame.load(self.loadIcon)
+        self.menuFrame.load(self.graph.loadIcons(self))
         self.menuFrame.load(self.infoBox.loadIcons(self))
 
         self.master.columnconfigure(300, weight=0)
@@ -117,41 +131,67 @@ class DataApp(dk.PlusFrame):
         self.configData.writeOut()
         self.openFile(filename)
 
+    def pollQueue(self):
+        if self.readQueue.empty():
+            self.loadIcon.setstatus(False)
+            self.after(100, self.pollQueue)
+            return
+
+        self.loadIcon.setstatus(True)
+        data = self.readQueue.get()
+        print("POLLDATA", data)
+        request = data['request']
+
+        if 'callback' in request:
+            callback = request['callback']
+            callback(data)
+
+        self.after(100, self.pollQueue)
+
+    def loadGraph(self, data):
+        cmd = data['cmd']
+        print("COMMAND", cmd)
+
+        assert (cmd == QTYPES.READ_DB) or (cmd == QTYPES.READ_TXT)
+        filename = data['filename']
+        payload = data['payload']
+
+        if payload is FileNotFoundError:
+            tkinter.messagebox.showerror(
+                "File not found!", f"{filename} not found"
+            )
+        else:
+            self.graph.reset()
+            self.graph.makeSlots(self.ThreadHist)
+
+            if '/' in filename:
+                filename = filename[filename.rindex('/') + 1:]
+
+            self.menuFrame.setName(filename)
+            self.refreshInfoBox()
+
     def openFile(self, filename=None):
         print(filename)
         if filename == None:
             filename = self.configData.getDefaultFile()
 
-        try:
-            if filename.endswith('.db'):
-                print('ENDSWITH .DB')
-                self.txtHistory.readDatabase(filename)
-            else:
-                self.txtHistory.read(filename)
+        cmd = None
+        if filename.endswith('.db'):
+            print('ENDSWITH .DB')
+            cmd = QTYPES.READ_DB
+        else:
+            cmd = QTYPES.READ_TXT
 
-            #self.txtHistory.assertNotEmpty()
+        self.invokeHist({
+            'cmd': cmd, 'filename': filename,
+            'callback': self.loadGraph
+        })
 
-        except FileNotFoundError:
-            tkinter.messagebox.showerror(
-                "File not found!", filename + " not found"
-                )
-            return False
-            
-        #print(self.txtHistory[-1])
-        self.graph.reset()
-        self.graph.makeSlots(self.txtHistory)
-
-        """
-        if '/' in filename:
-            filename = filename[filename.rindex('/')+1:]
-        """
-                
-        self.menuFrame.setName(filename)
-        self.refreshInfoBox()
-        return True
+    def invokeHist(self, data):
+        self.writeQueue.put(data)
 
     def refreshInfoBox(self):
-        self.infoBox.forcePopulate(self.txtHistory[-1],lock=True)
+        self.infoBox.forcePopulate(self.ThreadHist[-1], lock=True)
 
     def onCnvEnter(self,day):
         #print(day['date'])
@@ -169,18 +209,18 @@ class DataApp(dk.PlusFrame):
         
         if str(parent) in str(widget):
             #print('YAS', str(parent).index(str(widget)) == 0)
-            return(str(widget).index(str(parent)) == 0)
+            return str(widget).index(str(parent)) == 0
 
         return False
     
-    def onMouseWheel(self,event):
+    def onMouseWheel(self, event):
         # event.delta equation is not cross-platform
         wid = event.widget
 
-        if self.isParentOrEqual(self.graph,wid):
+        if self.isParentOrEqual(self.graph, wid):
             self.graph.onMouseWheel(event)
 
-        elif self.isParentOrEqual(self.infoBox,wid):
+        elif self.isParentOrEqual(self.infoBox, wid):
             self.infoBox.onMouseWheel(event)
             
         #print('MALAO')

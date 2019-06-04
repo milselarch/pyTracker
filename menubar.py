@@ -69,7 +69,7 @@ class Menubar(Frame):
         #self.add_cascade(label="File", menu=self.filemenu)
 
         self.nameLbl = Label(
-            self, fg='grey32', bg='white', font=('Anson',12)
+            self, fg='grey32', bg='white', font=('Anson', 12)
             )
         self.nameLbl.grid(row=100, column=200, padx=5)
 
@@ -84,8 +84,12 @@ class Menubar(Frame):
         return 400 + self.icons.index(icon)
 
     def load(self, icons):
+        if not (isinstance(icons, list) or isinstance(icons, tuple)):
+            icons = (icons,)
+
         for icon in icons:
             self.icons.append(icon)
+            print("LOAD ICON")
             icon.load(self)
             #icon.bind_class(icon.tagName, '<Enter>', icon._enter)
             #icon.bind_class(icon.tagName, '<Leave>', icon._leave)

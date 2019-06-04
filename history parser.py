@@ -165,8 +165,10 @@ class Day(object):
                 if (slot['duration'] == duration)
                 ]
 
+
 class History(object):
     def __init__(self):
+        self.lastFilename = None
         self.filename = None
         self.databaseFile = None
         self.loadType = None
@@ -191,12 +193,12 @@ class History(object):
         print(*args)
     """
 
-    def index(self,day):
+    def index(self, day):
         for k in range(len(self.days)):
             if self.days[k] == day:
-                return(k)
+                return k
 
-        return(-1)
+        return -1
     
     def readChunks(self,filename='slot history.txt'):
         print("FOLEOPNE", filename)
@@ -431,8 +433,8 @@ class History(object):
     def readDatabase(self, databaseFile=None, output=False):
         self.loadType = 'database'
 
-        if databaseFile == None:
-            if self.databaseFile == None:
+        if databaseFile is None:
+            if self.databaseFile is None:
                 databaseFile = 'slot history.txt'
             else:
                 databaseFile = self.databaseFile
@@ -440,6 +442,7 @@ class History(object):
         else:
             self.databaseFile = databaseFile
 
+        self.lastFilename = databaseFile
         self.database = sqlite3.connect(databaseFile)
         self.cursor = self.database.cursor()
         self.cursor.execute("""
@@ -455,9 +458,9 @@ class History(object):
                 dayStatus = {'0': False, '1': True}[dayStatus]
 
             self.cursor.execute("""
-                SELECT stamp, name, duration, surplus, ID
+                SELECT stamp, title, duration, surplus, ID, ordering
                 FROM timeslots WHERE epochDays = ?
-                ORDER BY stamp ASC, ID ASC
+                ORDER BY ordering ASC, stamp ASC, ID ASC
             """, (epochDays,))
 
             rawSlots = self.cursor.fetchall()
@@ -469,7 +472,8 @@ class History(object):
                     'name': rawSlot[1],
                     'duration': rawSlot[2] / 3600,
                     'surplus': rawSlot[3],
-                    'ID': rawSlot[4]
+                    'ID': rawSlot[4],
+                    'ordering': rawSlot[5]
                 })
 
             rawDate = Datetime.fromtimestamp(epochDays * 24 * 3600)
@@ -491,6 +495,19 @@ class History(object):
         self.days = days
         return days
 
+    def swapOrder(self, prevOrdering, ordering):
+        self.cursor.execute("""
+            UPDATE timeslots
+            SET ordering = CASE
+                WHEN ordering = ? THEN ?
+                WHEN ordering = ? THEN ?
+            END
+            WHERE ordering in (?, ?)
+        """, (
+            ordering, prevOrdering, prevOrdering, ordering,
+            ordering, prevOrdering
+        ))
+
     def read(self, filename=None, output=False):
         self.loadType = 'file'
 
@@ -503,6 +520,7 @@ class History(object):
         else:
             self.filename = filename
 
+        self.lastFilename = filename
         data = self.readChunks(filename)
         self.mapping = {}
 
@@ -543,6 +561,7 @@ class History(object):
 
         if output:
             return
+
 
 if __name__ == '__main__':
     hist = History()

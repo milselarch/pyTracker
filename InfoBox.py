@@ -1,16 +1,19 @@
 from tkinter import *
 from tkinter import ttk
+import platform
 
 from PIL import ImageTk
+import HourLabel as HourLabel
 
 import importlib
 dk = importlib.__import__('dkinter')
 render = importlib.__import__('renderer')
-import HourLabel as HourLabel
+
 
 class InfoBox(Frame):
-    def __init__(self, master):
+    def __init__(self, master, cmdWriter):
         Frame.__init__(self, master)
+        self.cmdWriter = cmdWriter
         self.activeSlot = None
         self.hideIcon = None
 
@@ -21,10 +24,10 @@ class InfoBox(Frame):
         self.lblWidth = None
 
         self.datefont = ("Ubuntu", 16)
-        """
+        self.commentsFont = ('Ubuntu', 14)
         if platform.system() == "Linux":
             self.datefont = ('Anson', 16, 'bold')
-        """
+            self.commentsFont = ('Anson', 14, 'bold')
 
         self.make()
 
@@ -78,7 +81,7 @@ class InfoBox(Frame):
         self.comments = Text(
             self.commentWhite, width=20, height=3, bd=2
             ,background='white', relief='flat'
-            ,font=('Ubuntu',14), fg='grey32', highlightcolor='white'
+            ,font=self.commentsFont, fg='grey32', highlightcolor='white'
             ,selectbackground='grey32'
             )
         self.comments.grid(
@@ -123,6 +126,7 @@ class InfoBox(Frame):
             self.activeSlot.makeInactive()
             #print("MAKE INACTIVE")
 
+        self.hourList.update()
         self.activeSlot = hourLabel
         self.activeSlot.setActive()
 
@@ -160,9 +164,10 @@ class InfoBox(Frame):
             for k in range(len(slots)):
                 slot = slots[k]
                 element = self.hourList.makeWidLbl()
+                #print("EDITABEL", day.editable)
                 frame = HourLabel.HourLabel(
                     element, selectable=day.editable,
-                    slotInfo=slot
+                    slotInfo=slot, cmdWriter=self.cmdWriter
                 )
 
                 frame.setOnPress(self.onSlotPress)
@@ -288,6 +293,7 @@ class InfoBox(Frame):
                 #,bg='black'
                 )
 
+
 class SlotEditor(dk.PlusFrame):
     def __init__(
         self, master, *args, **kwargs
@@ -305,7 +311,7 @@ class SlotEditor(dk.PlusFrame):
             self.commentWhite, width=20, height=3, bd=2
             , background='white', relief='flat'
             , font=('Ubuntu', 14), fg='grey32', highlightcolor='white'
-            , selectbackground='grey32'
+            , selectbackground='grey32', highlightthickness=0
         )
         self.comments.grid(
             row=100, column=100, padx=3, pady=3, sticky='nsew'
@@ -334,6 +340,8 @@ class to pyTracker instance. frame class could call master
 (which would be pyTracker) method to add icon, and the method
 would redirect to menubar
 """
+
+
 class HideMenuIcon(dk.Button):
     def __init__(self, origin, pyTracker):
         """
@@ -351,12 +359,12 @@ class HideMenuIcon(dk.Button):
 
         dk.Button.__init__(
             self, self.menu
-            , font=('Anson',16, 'bold'), fg='grey32'
+            , font=('Anson', 16, 'bold'), fg='grey32'
             , highlightcolor='white', bg='white'
             , hoverFg='#1b9eea', pressFg='#417aeb'
             , text='⮞'
 
-            , onRelease = self.toggleHider
+            , onRelease=self.toggleHider
         )
 
         #self.parent.bind('<ButtonRelease-1>', self.toggleHider)

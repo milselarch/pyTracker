@@ -13,11 +13,14 @@ class HourLabel(dk.PlusFrame):
 
     def __init__(
         self, master, selectable=False, slotInfo=None,
-        *args, **kwargs
+        cmdWriter=None, *args, **kwargs
     ):
         dk.PlusFrame.__init__(self, master)
         __class__.labelIndex += 1
+        master.hourLabel = self
         self.ID = __class__.labelIndex
+        self.cmdWriter = cmdWriter
+        self.master = master
 
         self.active = False
         self.hovering = False
@@ -37,6 +40,10 @@ class HourLabel(dk.PlusFrame):
         self.statusFont = ('Ubuntu', 14)
         self.wraplength = None
         self.onClick = lambda *arguments: None
+
+        self.innerLeftPad = 8
+        self.leftPad = 10
+        self.rightPad = 8
 
         if platform.system() == "Linux":
             self.font = ('Anson', 14, 'bold')
@@ -139,6 +146,28 @@ class HourLabel(dk.PlusFrame):
 
         self.status.config(text=text, fg=fg)
 
+    def moveUp(self, event, *args):
+        index = self.master.getGridIndex()
+        # widgetCount = self.master.getWigetCount()
+
+        if index > 0:
+            print("UPINDEX")
+            self.master.moveUp(self)
+            prevWidget = self.master.getWidgetByGridIndex(index - 1)
+            prevOrdering = prevWidget.hourLabel.slotInfo['ordering']
+            ordering = self.slotInfo['ordering']
+
+            """
+            self.cmdWriter({
+                'cmd': cmd, 'filename': filename,
+                'callback': self.loadGraph
+            })
+            print("ORDERS", ordering, prevOrdering)
+            """
+
+    def moveDown(self, event, *args):
+        self.master.moveDown(self)
+
     def make(self, name='abc', data='meh', time=0, num=0):
         self.config(background='white')
         self.holdFrame = Frame(self, bg='white')
@@ -152,7 +181,7 @@ class HourLabel(dk.PlusFrame):
             justify='left', font=self.font
         )
         self.nameLabel.grid(
-            row=100, column=100, ipady=3, padx=(10, 8)
+            row=100, column=100, ipady=3, padx=(self.leftPad, 0)
             , sticky='ew'
         )
 
@@ -162,7 +191,7 @@ class HourLabel(dk.PlusFrame):
             justify='left', font=self.statusFont
         )
         self.status.grid(
-            row=100, column=200, ipady=3, padx=(0, 8),
+            row=100, column=200, ipady=3, padx=(0, self.rightPad),
             sticky='ew'
         )
 
@@ -171,20 +200,23 @@ class HourLabel(dk.PlusFrame):
         self.editWhite = Frame(self.editBox, bg='white')
         self.options = Frame(self.editWhite, bg='white')
         self.nameEdit = Text(
-            self.editWhite, width=20, height=2, bd=2
-            , background='white', relief='flat'
-            , font=self.font, fg='grey42', highlightcolor='white'
-            , selectbackground='grey32'
+            self.editWhite, width=20, height=2, bd=2,
+            background='white', relief='flat',
+            font=self.font, fg='grey42', highlightcolor='white',
+            selectbackground='grey32', selectborderwidth=0,
+            highlightthickness=0
         )
 
         self.nameEdit.grid(
-            row=100, column=100, padx=3, pady=3, sticky='nsew'
+            row=100, column=100, padx=(self.innerLeftPad, self.rightPad),
+            pady=3, sticky='nsew'
         )
         # self.rowconfigure(100, weight=1)
         # self.commentBox.columnconfigure(100, weight=1)
 
         self.editWhite.grid(
-            padx=2, pady=2, row=100, column=100, sticky='nsew'
+            padx=2, pady=2, row=100, column=100,
+            sticky='nsew'
         )
 
         self.entLine = Frame(self.editWhite, bg='pink', height=2)
@@ -193,10 +225,11 @@ class HourLabel(dk.PlusFrame):
         self.durationEntry = Entry(
             self.editWhite, background='white', relief='flat',
             font=self.font, fg='grey42', highlightcolor='white',
-            selectbackground='grey32', width=10
+            selectbackground='grey32', width=10, highlightthickness=0
         )
         self.durationEntry.grid(
-            padx=2, pady=2, row=200, column=100, sticky='ew'
+            padx=(self.innerLeftPad, 0), pady=2, row=200, column=100,
+            sticky='ew'
         )
 
         self.bttnLine = Frame(self.editWhite, bg='pink', height=2)
@@ -213,8 +246,8 @@ class HourLabel(dk.PlusFrame):
         self.upBttn = dk.Button(
             self.options, font=self.arrowFont, fg='grey32',
             highlightcolor='white', bg='white',
-            hoverFg='#ff9b5d', pressFg='#f44034',
-            text="▲"  # , onRelease = self.onRefresh
+            hoverFg='#1b9eea', pressFg='#417aeb',
+            text="▲", onRelease=self.moveUp
         )
         self.upBttn.grid(
             padx=(15, 0), pady=(0, 0), row=100, column=560,
@@ -225,7 +258,7 @@ class HourLabel(dk.PlusFrame):
             self.options, font=self.arrowFont, fg='grey32',
             highlightcolor='white', bg='white',
             hoverFg='#ff9b5d', pressFg='#f44034',
-            text="▼"  # , onRelease = self.onRefresh
+            text="▼", onRelease=self.moveDown
         )
         self.downBttn.grid(
             padx=(0, 6), pady=(0, 0), row=100, column=570,
@@ -241,7 +274,7 @@ class HourLabel(dk.PlusFrame):
             hoverFg='#ff9b5d', pressFg='#f44034',
             text="Delete"  # , onRelease = self.onRefresh
         )
-        self.deleteBttn.grid(padx=(0, 10), row=100, column=300)
+        self.deleteBttn.grid(padx=(0, 5), row=100, column=300)
 
         self.editBttn = dk.Button(
             self.options, font=self.font, fg='grey32',
@@ -252,7 +285,8 @@ class HourLabel(dk.PlusFrame):
         self.editBttn.grid(row=100, column=400)
 
         self.options.grid(
-            padx=4, pady=2, row=300, column=100, sticky='ew'
+            padx=(self.innerLeftPad, self.rightPad), pady=2, row=300,
+            column=100, sticky='ew'
         )
 
         self.editWhite.rowconfigure(200, weight=1)

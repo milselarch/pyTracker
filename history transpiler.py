@@ -40,9 +40,10 @@ def transpile(src, dest):
         CREATE TABLE IF NOT EXISTS timeslots(
             ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
             epochDays INTEGER NOT NULL,
-            stamp TIMESTAMP DEFAULT NULL,
+            stamp TIMESTAMP UNIQUE DEFAULT NULL,
             origin TEXT NOT NULL,
-            name TEXT NOT NULL,
+            ordering INTEGER UNIQUE NOT NULL,
+            title TEXT NOT NULL,
             duration INTEGER NOT NULL,
             surplus INTEGER NOT NULL,
             syncID INTEGER UNIQUE DEFAULT NULL,
@@ -65,11 +66,14 @@ def transpile(src, dest):
             );
         """)
 
+    maxDuration = 0
+
     for day in hist.days:
         #print(day, day.valid)
         timestamp = time.mktime(day.getDatetime().timetuple())
         epochDays = day.getEpochDays()
         dayStatus = day.valid
+        timePassed = 300
 
         #print(epochDays, day.date, day.fake)
         cursor.execute("""
@@ -81,23 +85,28 @@ def transpile(src, dest):
         ))
 
         for timeSlot in day.timeSlots:
-            #print(timeSlot)
             slotName = timeSlot['name']
             duration = timeSlot['duration'] * 3600
             surplus = timeSlot['surplus']
+            slotstamp = timestamp + timePassed
+            maxDuration = max(timePassed, maxDuration)
+            assert timePassed < 3600 * 24
 
             cursor.execute("""
                 INSERT INTO timeslots (
-                    epochDays, stamp, origin, name, duration,
-                    surplus
+                    epochDays, stamp, origin, title, duration,
+                    surplus, saved, ordering
                 ) VALUES (
-                    ?, ?, ?, ?, ?, ?
+                    ?, ?, ?, ?, ?, ?, ?, ?
                 )
             """, (
-                epochDays, timestamp, conf["ID"], slotName,
-                duration, surplus
+                epochDays, slotstamp, conf["ID"], slotName,
+                duration, surplus, True, slotstamp
             ))
 
+            timePassed += duration + 60
+
+    print("MAX DURATION", maxDuration / 3600)
     db.commit()
     db.close()
 
@@ -105,6 +114,6 @@ def transpile(src, dest):
 if __name__ == "__main__":
     # "D:\Google Drive\Python\pyTracker\slot history.txt",
     transpile(
-        "D:\slot history.txt",
+        "./slot-history-new.txt",
         "history.db"
     )

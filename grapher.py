@@ -4,6 +4,8 @@ from tkinter import ttk
 import copy
 import platform
 import importlib
+import CmdTypes
+QTYPES = CmdTypes.CmdTypes()
 
 dk = importlib.__import__('dkinter')
 #txtHistory = importlib.__import__('history parser 0-02')
@@ -127,7 +129,8 @@ class histGraph(Frame):
         When graph is heavily populated, xview calls
         lags moderately
         """
-        
+
+        #print("SCROLL")
         self.canvas.xview(*args, **kwargs)
         self.begin = self.canvas.canvasx(0)
         self.mid = self.begin+self.width/2
@@ -191,8 +194,9 @@ class histGraph(Frame):
 
     def onMouseWheel(self,event):
         # event.delta equantion is not cross-platform
+        #print("GRAPH SCROLLING")
         if self.scrollWidth > self.width:
-            self.xview("scroll",event.delta//120,"units")
+            self.xview("scroll", event.delta//120, "units")
             #print(self.canvas.canvasx(0))
 
     def getColour(self, cLength):
@@ -459,7 +463,7 @@ class histGraph(Frame):
         #self.canvas.tag_lower('white_gap')
         self.canvas.tag_lower('debt_line2')
     
-    def makeSlots(self,days):
+    def makeSlots(self, days):
         self.days = days
         cTotal, cHours = 0, 0
         pastX = self.leftOffset
@@ -538,7 +542,7 @@ class histGraph(Frame):
                 0,0,max(self.scrollWidth,self.width),1
                 )
             )
-        self.canvas.xview('moveto',1)
+        self.canvas.xview('moveto', 1)
 
 
 """
@@ -578,13 +582,19 @@ class RefreshMenuIcon(dk.Button):
         )
 
     def onRefresh(self, event):
-        print(event)
-        self.pyTracker.txtHistory.read()
-        print(self.pyTracker.txtHistory.filename)
+        self.pyTracker.writeQueue.put({
+            'cmd': QTYPES.READ, 'callback': self.reload
+        })
+
+        #self.pyTracker.txtHistory.read()
+
+    def reload(self, data):
+        filename = self.pyTracker.ThreadHist.filename()
+        filename = filename[filename.rindex('/') + 1:]
+        self.pyTracker.menuFrame.setName(filename)
         self.origin.reset()
-        self.origin.makeSlots(self.pyTracker.txtHistory)
+        self.origin.makeSlots(self.pyTracker.ThreadHist)
         self.pyTracker.refreshInfoBox()
-        print("REFRESH")
 
 
 def test(step=0.01,top=15):
