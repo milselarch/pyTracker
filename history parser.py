@@ -75,9 +75,13 @@ class Day(object):
 
     @staticmethod
     def isDentalSlot(slot):
+        return Day.isDentalName(slot['name'])
+
+    @staticmethod
+    def isDentalName(name):
         regexFlags = "([BWF])?" * 3
         pattern = re.compile('dental care: %s(?:\s.*)?$' % regexFlags)
-        regex = pattern.match(slot['name'])
+        regex = pattern.match(name)
         if regex == None: return False  # no match
         return True
 
@@ -317,6 +321,22 @@ class History(object):
                 rawSlot = rawSlot[rawSlot.index(' ')+1:]
                 slot = {'name': rawSlot, 'duration': seconds/3600}
 
+            elif re.match('^:\d{0,2}:\d{0,2}\s.+', rawSlot):
+                seconds = (rawSlot[1:rawSlot.index(' ')])
+
+                if ":" in seconds:
+                    # :33:54
+                    parts = seconds.split(':')
+                    parts = [0 if s == '' else int(s) for s in parts]
+                    assert len(parts) == 2
+                    seconds = parts[0] * 60 + parts[1]
+                else:
+                    # :33
+                    seconds = int(seconds) * 60
+
+                rawSlot = rawSlot[rawSlot.index(' ') + 1:]
+                slot = {'name': rawSlot, 'duration': seconds / 3600}
+
             else:
                 slot = {'name': rawSlot, 'duration': 1}
                 #sequence.append((1,slot))
@@ -447,7 +467,7 @@ class History(object):
         self.cursor = self.database.cursor()
         self.cursor.execute("""
             SELECT epochDays, status, comment FROM days
-            ORDER BY epochDays ASC
+            ORDER BY epochDays
         """)
         rawDays = self.cursor.fetchall()
         days = []
@@ -460,7 +480,7 @@ class History(object):
             self.cursor.execute("""
                 SELECT stamp, title, duration, surplus, ID, ordering
                 FROM timeslots WHERE epochDays = ?
-                ORDER BY ordering ASC, stamp ASC, ID ASC
+                ORDER BY ordering, stamp, ID
             """, (epochDays,))
 
             rawSlots = self.cursor.fetchall()
@@ -495,7 +515,27 @@ class History(object):
         self.days = days
         return days
 
+    def slotEdit(self, ID, name, duration, surplus):
+        self.cursor.execute("""
+            UPDATE timeslots
+            SET title = ?, duration = ?, surplus = ?
+            WHERE ID = ?
+        """, (name, duration, surplus, ID))
+
+        self.database.commit()
+
     def swapOrder(self, prevOrdering, ordering):
+        print("SWAPPY", prevOrdering, ordering)
+        self.cursor.execute("""
+            SELECT * FROM timeslots
+            WHERE ordering in (?, ?)
+        """, (
+            ordering, prevOrdering,
+        ))
+
+        results = self.cursor.fetchall()
+        print("RESULTS-BEF", results)
+
         self.cursor.execute("""
             UPDATE timeslots
             SET ordering = CASE
@@ -504,9 +544,33 @@ class History(object):
             END
             WHERE ordering in (?, ?)
         """, (
-            ordering, prevOrdering, prevOrdering, ordering,
+            ordering, 1, prevOrdering, 2,
             ordering, prevOrdering
         ))
+
+        self.cursor.execute("""
+            UPDATE timeslots
+            SET ordering = CASE
+                WHEN ordering = ? THEN ?
+                WHEN ordering = ? THEN ?
+            END
+            WHERE ordering in (?, ?)
+        """, (
+            2, ordering, 1, prevOrdering,
+            2, 1
+        ))
+
+        self.database.commit()
+
+        self.cursor.execute("""
+            SELECT * FROM timeslots
+            WHERE ordering in (?, ?)
+        """, (
+            ordering, prevOrdering,
+        ))
+
+        results = self.cursor.fetchall()
+        print("RESULTS-AFT", results)
 
     def read(self, filename=None, output=False):
         self.loadType = 'file'

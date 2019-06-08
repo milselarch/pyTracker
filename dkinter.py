@@ -764,14 +764,14 @@ class WidLabelMaker(object):
 
             def getWidgetByGridIndex(self, index):
                 rowMap = WidLabel.getRowMap()
-                rowList = tuple(rowMap)
+                rowList = sorted(rowMap)
                 #print("ROWLOIS", rowList)
                 widget = rowMap[rowList[index]]
                 return widget
 
             def getGridIndex(self):
                 rowMap = WidLabel.getRowMap()
-                rowList = tuple(rowMap)
+                rowList = sorted(rowMap)
                 row = self.grid_info()['row']
                 return rowList.index(row)
 
@@ -829,10 +829,16 @@ class WidLabelMaker(object):
             @staticmethod
             def wipe():
                 for name in WidLabel.widgets:
+                    # WidLabel.widgets[name].grid_forget()
                     WidLabel.widgets[name].destroy()
+                    # WidLabel.widgets[name].smartDestroy()
 
                 WidLabel.widgets = {}
                 WidLabel.widID = 0
+
+            def smartDestroy(self):
+                children = self.winfo_children()
+                self.after(0, self.destroy)
 
             @staticmethod
             def acquire(nameOrFrame):

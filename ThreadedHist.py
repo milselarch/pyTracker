@@ -78,6 +78,20 @@ class ThreadedHist(threading.Thread):
                 except FileNotFoundError:
                     payload = FileNotFoundError
 
+            elif cmd == Q_TYPES.SWAP_SLOTS:
+                ordering1 = request['ordering1']
+                ordering2 = request['ordering2']
+                self.txtHistory.swapOrder(ordering1, ordering2)
+
+            elif cmd == Q_TYPES.EDIT_SLOT:
+                name = request['name']
+                duration = request['duration']
+                surplus = request['surplus']
+                ID = request['ID']
+                self.txtHistory.slotEdit(
+                    ID, name, duration, surplus
+                )
+
             else:
                 error = True
 

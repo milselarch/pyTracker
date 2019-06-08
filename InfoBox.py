@@ -2,7 +2,6 @@ from tkinter import *
 from tkinter import ttk
 import platform
 
-from PIL import ImageTk
 import HourLabel as HourLabel
 
 import importlib
@@ -55,7 +54,6 @@ class InfoBox(Frame):
                 row=200, column=100, sticky='nsw', pady=(15, 0),
                 padx=0
             )
-            self.slotEditor.grid_forget()
 
     def make(self):
         self.header = Frame(self, bg='white')
@@ -72,7 +70,7 @@ class InfoBox(Frame):
         self.debtLbl.grid(row=0, column=200, sticky='w', padx=(10, 0))
         
         self.hourList = dk.WidgetList(self)
-        self.slotEditor = SlotEditor(self)
+        #self.slotEditor = SlotEditor(self)
         self.gridHourList(True)
 
         self.commentWrapper = Frame(self, bg='white')
@@ -165,76 +163,24 @@ class InfoBox(Frame):
                 slot = slots[k]
                 element = self.hourList.makeWidLbl()
                 #print("EDITABEL", day.editable)
-                frame = HourLabel.HourLabel(
+                slotFrame = HourLabel.HourLabel(
                     element, selectable=day.editable,
-                    slotInfo=slot, cmdWriter=self.cmdWriter
+                    slotInfo=slot, cmdWriter=self.cmdWriter,
+                    dayRef=day
                 )
 
-                frame.setOnPress(self.onSlotPress)
+                slotFrame.setOnPress(self.onSlotPress)
                 
-                if self.lblWidth == None:
+                if self.lblWidth is None:
                     # print("LBLASD")
-                    frame.nameLabel.update_idletasks()
+                    slotFrame.nameLabel.update_idletasks()
                     # self.lblWidth = frame.winfo_width()
-                    self.lblWidth = frame.nameLabel.winfo_width()
+                    self.lblWidth = slotFrame.nameLabel.winfo_width()
                     # self.comments.config(width=self.lblWidth)
+                    print("LBLWIDTH", self.lblWidth)
 
-                if slot['surplus'] == 1:
-                    if slot['name'] == 'socialised':
-                        labelColor = '#ff9b5d'
-                    elif day.isDentalSlot(slot):
-                        labelColor = '#ff9b5d'
-                    else:
-                        labelColor = '#f44034'
-
-                elif slot['surplus'] == -1:
-                    labelColor = '#3d71ff'
-                elif slot['name'] == 'walk':
-                    labelColor = '#6db440'
-                else:
-                    if slot['duration'] == 1:
-                        labelColor = 'white'
-                    else:
-                        labelColor = 'grey32'
-
-                frame.setWrapLength(self.lblWidth)
-                frame.nameLabel.config(text=day.getSlots()[k]['name'])
-                frame.grid()
-
-                if slot['duration'] > 1:
-                    # "◙◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪△▲"
-                    # "◙◎◉◍▢▣◫▥▤▦▩◁◀▽▼▷▶△▲"
-                    statusIcons = "◙◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪▲▼"
-                    status = statusIcons[int(slot['duration']) - 1]
-                    frame.setStatus(text=status, fg=labelColor)
-                elif slot['duration'] == 1:
-                    frame.setStatus(text='●', fg=labelColor)
-                elif slot['duration'] == 0.5:
-                    frame.setStatus(text='◑', fg=labelColor)
-                else:
-                    secs = int(slot['duration']*3600)
-                    #image = ImageTk.PhotoImage(render.makeImage(secs))
-                    #print(image)
-
-                    frame.status.seconds = secs
-                    frame.status.labelColor = labelColor
-
-                    #print(slot['duration'])
-
-                    if 1 > slot['duration'] >= 0.5:
-                        status = '◕'
-                    elif 0.5 > slot['duration'] >= 0.25:
-                        status = '◔'
-                    elif 0.25 > slot['duration']:
-                        status = '○'
-                    else:
-                        status = '_'
-                        
-                    frame.setStatus(text=status, fg=labelColor)
-                    frame.status.bind('<Configure>', self.onResize)
-                    #frame.image = image
-
-                element.frame = frame
+                slotFrame.setWrapLength(self.lblWidth)
+                element.frame = slotFrame
 
                 if self.hourListWidth is None:
                     self.update_idletasks()
@@ -255,83 +201,6 @@ class InfoBox(Frame):
             self.hourList.update()
             self.comments.delete('0.0', END)
             self.comments.insert(END, '\n'.join(day.reasons))
-
-    def onResize(self, event):
-        #print('E', event.width, event.height)
-        #print(event.widget.seconds)
-        secs = event.widget.seconds
-        image = ImageTk.PhotoImage(render.makeVerticalImage(
-            seconds=secs,
-            width=event.width,
-            height=event.height//3,
-            fill=event.widget.labelColor
-            ))
-
-        #print(image.width(), image.height())
-
-        event.widget.image = image
-        event.widget.width = event.width
-        event.widget.height = event.height - 6
-        """
-        event.widget.config(
-            width=event.widget.width, height=event.widget.height
-            ,image=image
-            ,anchor='center'
-            )
-        """
-        #event.widget['text'] = ''
-        event.widget.bind('<Configure>', lambda *args: None)
-        self.after(50, self.setImage, event.widget)
-
-    def setImage(self, widget):
-        #print(widget.seconds)
-        if widget.winfo_exists():
-            widget.config(
-                width=widget.width, height=widget.height,
-                image=widget.image,
-                anchor='center'
-                #,bg='black'
-                )
-
-
-class SlotEditor(dk.PlusFrame):
-    def __init__(
-        self, master, *args, **kwargs
-    ):
-        dk.PlusFrame.__init__(self, master)
-        self.slotInfo = None
-        self.make(*args, **kwargs)
-        self.grid()
-
-    def make(self):
-        self.commentWrapper = Frame(self, bg='white')
-        self.commentBox = Frame(self.commentWrapper, bg='grey82')
-        self.commentWhite = Frame(self.commentBox, bg='white')
-        self.comments = Text(
-            self.commentWhite, width=20, height=3, bd=2
-            , background='white', relief='flat'
-            , font=('Ubuntu', 14), fg='grey32', highlightcolor='white'
-            , selectbackground='grey32', highlightthickness=0
-        )
-        self.comments.grid(
-            row=100, column=100, padx=3, pady=3, sticky='nsew'
-        )
-        # self.rowconfigure(100, weight=1)
-        # self.commentBox.columnconfigure(100, weight=1)
-
-        self.commentWhite.grid(
-            padx=2, pady=2, row=100, column=100, sticky='nsew'
-        )
-        self.commentBox.grid(row=100, column=100, sticky='ew')
-        self.commentWrapper.columnconfigure(100, weight=1)
-        self.commentBox.columnconfigure(100, weight=1)
-        self.commentWhite.columnconfigure(100, weight=1)
-        self.commentWrapper.grid(
-            row=300, column=100, pady=(14, 0), sticky='ew'
-        )
-
-    def set(self, slotInfo):
-        self.slotInfo = slotInfo
 
 
 """
