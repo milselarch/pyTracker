@@ -426,7 +426,7 @@ class WidgetList(PlusFrame):
         self.entered = False
 
     def fillCnvHeight(self):
-        if len(WidLabel.widgets) == 0:
+        if len(self.WidLabel.widgets) == 0:
             test = self.makeTestFrame()
             
             wrapFrame = Frame(test)
@@ -434,7 +434,7 @@ class WidgetList(PlusFrame):
             pplFrame = self.makeWidLbl(wrapFrame)
             test.update_idletasks()
             width = wrapFrame.winfo_width()
-            self.widHolder.config(width = width)
+            self.widHolder.config(width=width)
             wrapFrame.destroy()
 
     def delWidFrame(self,widget):
@@ -464,6 +464,9 @@ class WidgetList(PlusFrame):
             self.WidLabel.widgets[name].destroy()
             del self.WidLabel.widgets[name]
         """
+
+    def forgetAll(self):
+        self.WidLabel.forgetAll()
             
     def setScrollRegion(self,passive=False):
         if passive == False:
@@ -529,6 +532,15 @@ class WidgetList(PlusFrame):
         else:
             return False
 
+    def makeOrAcquire(self, index, *args, **kwargs):
+        rowMap = self.WidLabel.getRowMap()
+        rowList = sorted(rowMap.keys())
+
+        if index >= len(rowList):
+            return self.makeWidLbl(*args, **kwargs), True
+        else:
+            return rowMap[rowList[index]], False
+
     def makeWidLbl(
             self, frame=None, name=None,
             padx=2, pady=1
@@ -541,7 +553,8 @@ class WidgetList(PlusFrame):
         widFrame.setMoveUp(self.moveUp)
         widFrame.setMoveDown(self.moveDown)
         #widFrame.config(bg='grey82')
-        widFrame.grid(row=widFrame.widID, padx=padx, pady=pady)
+        widFrame.autoGrid(padx=padx, pady=pady)
+        # widFrame.grid(row=widFrame.widID, padx=padx, pady=pady)
 
         #self.scrolly.config(command=self.widHolderCnv.yview)
 
@@ -749,9 +762,26 @@ class WidLabelMaker(object):
                 self['bg'] = 'white'
                 self.onMoveUp = lambda *args: None
                 self.onMoveDown = lambda *args: None
-                
+                self.lastGridInfo = {}
+                self.ID = self.widID
+
+                self.forgotten = False
                 self.make(name)
                 self.grid(pady=0)
+
+            def autoGrid(self, padx=0, pady=0):
+                self.grid(row=self.ID * 10, padx=padx, pady=pady)
+
+            def forget(self):
+                if not self.forgotten:
+                    self.lastGridInfo = self.grid_info()
+                    # print("GRID INFO STORE", self.ID, self.lastGridInfo)
+                    self.forgotten = True
+                    self.grid_forget()
+
+            def remember(self):
+                self.forgotten = False
+                self.grid(**self.lastGridInfo)
 
             def setMoveUp(self, func):
                 self.onMoveUp = func
@@ -775,6 +805,13 @@ class WidLabelMaker(object):
                 row = self.grid_info()['row']
                 return rowList.index(row)
 
+            def getIntendedRow(self):
+                if not self.forgotten:
+                    return self.grid_info()['row']
+                else:
+                    # print("LAST GRID INFO", self.ID, self.lastGridInfo, self.forgotten)
+                    return self.lastGridInfo['row']
+
             @staticmethod
             def getWigetCount():
                 return len(WidLabel.getRowMap())
@@ -786,7 +823,7 @@ class WidLabelMaker(object):
 
                 for ID in idList:
                     widget = WidLabel.acquire(ID)
-                    row = widget.grid_info()['row']
+                    row = widget.getIntendedRow()
                     rowMapping[row] = widget
 
                 return rowMapping
@@ -835,6 +872,13 @@ class WidLabelMaker(object):
 
                 WidLabel.widgets = {}
                 WidLabel.widID = 0
+
+            @staticmethod
+            def forgetAll():
+                for name in WidLabel.widgets:
+                    # WidLabel.widgets[name].grid_forget()
+                    WidLabel.widgets[name].forget()
+                    # WidLabel.widgets[name].smartDestroy()
 
             def smartDestroy(self):
                 children = self.winfo_children()

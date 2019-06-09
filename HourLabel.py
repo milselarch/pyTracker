@@ -42,10 +42,13 @@ class HourLabel(dk.PlusFrame):
         self.boolColor = 'orange'
         self.font = ('Ubuntu', 14)
         self.arrowFont = ('Ubuntu', 12)
+        self.closeFont = ('Ubuntu', 13)
         self.statusColor = 'grey42'
         self.statusFont = ('Ubuntu', 14)
         self.wraplength = None
-        self.onClick = lambda *arguments: None
+        self.onResize = lambda *args: None
+        self.onClose = lambda *args: None
+        self.onClick = lambda *args: None
         self.surplus = 0
 
         self.innerLeftPad = 8
@@ -59,6 +62,8 @@ class HourLabel(dk.PlusFrame):
         if platform.system() == "Linux":
             self.font = ('Anson', 14, 'bold')
 
+        self.durationText = StringVar()
+        self.lastDurationText = ""
         self.duration = self.slotInfo['duration'] * 3600
 
         # ('comic neue',14,'bold') #('Verdana',14)
@@ -74,18 +79,24 @@ class HourLabel(dk.PlusFrame):
         self.nameLabel.config(wraplength=self.wraplength)
 
     def makeInactive(self):
+        # print(self.ID, "MAKE INACTIVE")
         self.active = False
         self.disableSelect()
         self.editWrapper.grid_forget()
 
     def setActive(self):
         self.active = True
-        self.bttnLine.config(bg=self.statusColor)
-        self.entLine.config(bg=self.statusColor)
+        if self.hovering:
+            self.config(bg=self.statusColor)
+            self.bttnLine.config(bg=self.statusColor)
+            self.entLine.config(bg=self.statusColor)
+        else:
+            self.onLeave()
 
         # self.setNameEdit(self.name)
         # self.setDurationEntry(self.duration)
 
+        # print(self.ID, "SET ACTIVE-INERR")
         self.editWrapper.config(width=self.wraplength)
         self.editWrapper.grid(
             row=300, column=100, pady=(1, 0), sticky='ew'
@@ -114,8 +125,9 @@ class HourLabel(dk.PlusFrame):
         minutes = (diff.seconds // 60) % 60
         seconds = diff.seconds % 60
         strTime = f"{hours:02}:{minutes:02}:{seconds:02}"
-        self.durationEntry.delete(0, 'end')
-        self.durationEntry.insert(0, strTime)
+        # print("STRTIME", strTime, duration)
+        self.lastDurationText = strTime
+        self.durationText.set(strTime)
 
     def disableSelect(self):
         if self.active:
@@ -147,6 +159,7 @@ class HourLabel(dk.PlusFrame):
     def onPress(self, *args):
         # print('PRESS ARGS', args)
         if self.selectable and not self.active:
+            # print("SETTING")
             self.setActive()
             self.onClick(self, self.slotInfo)
 
@@ -169,6 +182,16 @@ class HourLabel(dk.PlusFrame):
     def setOnPress(self, func):
         # print('PRESSCLICK', func)
         self.onClick = func
+
+    def setOnClose(self, func):
+        self.onClose = func
+
+    def setOnResize(self, func):
+        self.onResize = func
+
+    def collapse(self, *args):
+        self.onClose(self)
+        self.onResize()
 
     def moveUp(self, event, *args):
         index = self.master.getGridIndex()
@@ -274,7 +297,12 @@ class HourLabel(dk.PlusFrame):
         if statusRender is True:
             # print("STATUS RENDER", self.iconWidth)
             if self.usesIconImage is False:
-                self.status.config(text='◕', image=None)
+                self.status.grid_forget()
+                self.statusIcon.grid(
+                    row=100, column=200, ipady=3, padx=(0, self.rightPad),
+                    sticky='ew'
+                )
+
                 self.status.update_idletasks()
                 self.iconWidth = self.status.winfo_width()
                 self.iconHeight = self.status.winfo_height()
@@ -282,7 +310,7 @@ class HourLabel(dk.PlusFrame):
             self.usesIconImage = True
 
             if self.iconWidth is None:
-                self.status.bind('<Configure>', self.onResizeStatus)
+                self.statusIcon.bind('<Configure>', self.onResizeStatus)
             else:
                 # print("RENDER IAMGE")
                 self.renderImage(
@@ -296,20 +324,15 @@ class HourLabel(dk.PlusFrame):
             # print("CLEAR IMAGE")
             # self.status.image.blank()
 
-            try:
-                self.status.image.blank()
-            except AttributeError:
-                pass
-
             #self.setStatusText(text=status, fg=labelColor)
             if self.usesIconImage:
-                self.status.config(
-                    image='', height=1, width=2,
-                    borderwidth=0, justify='left'
+                self.statusIcon.grid_forget()
+                self.status.grid(
+                    row=100, column=200, ipady=3, padx=(0, self.rightPad),
+                    sticky='ew'
                 )
-                self.status.image = None
 
-            self.status.bind('<Configure>', lambda *args: None)
+            self.statusIcon.bind('<Configure>', lambda *args: None)
             self.usesIconImage = False
 
     def onResizeStatus(self, event):
@@ -336,10 +359,9 @@ class HourLabel(dk.PlusFrame):
             seconds=secs, width=width, height=height, fill=color
         ))
 
-        self.status.image = image
-        self.status.width = width
-        self.status.height = height
-
+        self.statusIcon.image = image
+        self.statusIcon.width = width
+        self.statusIcon.height = height
 
         """
         # print(image.width(), image.height())
@@ -350,7 +372,7 @@ class HourLabel(dk.PlusFrame):
 
     def setImage(self, widget=None):
         if widget is None:
-            widget = self.status
+            widget = self.statusIcon
 
         #print(widget.seconds)
         if widget.winfo_exists():
@@ -361,14 +383,27 @@ class HourLabel(dk.PlusFrame):
                 #,bg='black'
                 )
 
-    def loadSlotInfo(self, slotInfo):
+    def loadSlotInfo(self, slotInfo, selectable=None):
+        if selectable is not None:
+            self.selectable = selectable
+
+        self.slotInfo = slotInfo
+        # print("SLOTINFO", slotInfo)
+        ID = None
+        if 'ID' in slotInfo:
+            ID = slotInfo['ID']
+
+        duration = int(float(slotInfo['duration']) * 3600)
+        # print("DURATION", slotInfo, duration)
+
         self.load(
-            name=slotInfo['name'],
-            duration=float(slotInfo['duration']) * 3600,
+            ID=ID, name=slotInfo['name'],
+            duration=duration,
             surplus=slotInfo['surplus']
         )
 
-    def load(self, name, duration, surplus):
+    def load(self, ID, name, duration, surplus):
+        self.ID = ID
         self.name = name
         self.duration = duration
         self.surplus = surplus
@@ -405,12 +440,24 @@ class HourLabel(dk.PlusFrame):
         self.status = Label(
             self.holdFrame, anchor='w', bg='white',
             width=2, fg=self.statusColor, borderwidth=0,
-            justify='left', font=self.statusFont
+            justify='center', font=self.statusFont
         )
         self.status.grid(
             row=100, column=200, ipady=3, padx=(0, self.rightPad),
             sticky='ew'
         )
+
+        self.statusIcon = Label(
+            self.holdFrame, anchor='w', bg='white',
+            width=2, fg=self.statusColor, borderwidth=0,
+            justify='center', font=self.statusFont
+        )
+        """
+        self.statusIcon.grid(
+            row=100, column=200, ipady=3, padx=(0, self.rightPad),
+            sticky='ew'
+        )
+        """
 
         self.editWrapper = Frame(self, bg='white')
         self.editBox = Frame(self.editWrapper, bg=self.statusColor)
@@ -439,14 +486,16 @@ class HourLabel(dk.PlusFrame):
         self.entLine = Frame(self.editWhite, bg='pink', height=2)
         self.entLine.grid(row=150, column=100, sticky='ew')
 
-        self.validator = self.register(self.validateDuration)
+        #self.validator = self.register(self.validateDuration)
         self.durationEntry = Entry(
             self.editWhite, background='white', relief='flat',
             font=self.font, fg='grey42', highlightcolor='white',
             selectbackground='grey32', width=10, highlightthickness=0,
-            validatecommand=(self.validator, "%P"),
+            #validatecommand=(self.validator, "%P"),
+            textvariable=self.durationText,
             validate="key"
         )
+        self.durationText.trace('w', self.validateDuration)
         self.durationEntry.grid(
             padx=(self.innerLeftPad, 0), pady=2, row=200, column=100,
             sticky='ew'
@@ -470,7 +519,7 @@ class HourLabel(dk.PlusFrame):
             text="▲", onRelease=self.moveUp
         )
         self.upBttn.grid(
-            padx=(15, 0), pady=(0, 0), row=100, column=560,
+            padx=(10, 0), pady=(0, 0), row=100, column=560,
             sticky='ns'
         )
 
@@ -483,6 +532,17 @@ class HourLabel(dk.PlusFrame):
         self.downBttn.grid(
             padx=(0, 6), pady=(0, 0), row=100, column=570,
             sticky='ns'
+        )
+
+        self.closeBttn = dk.Button(
+            self.options, font=self.closeFont, fg='grey32',
+            highlightcolor='white', bg='white',
+            hoverFg='#ff9b5d', pressFg='#f44034', justify='center',
+            text="✖", onRelease=self.collapse
+        )
+        self.closeBttn.grid(
+            padx=(40, 6), pady=(1, 1), row=100, column=600,
+            sticky='s'
         )
 
         self.midBuffer = Frame(self.options, bg='white', width=20)
@@ -519,8 +579,9 @@ class HourLabel(dk.PlusFrame):
 
     def onEdit(self, *args):
         rawName = self.nameEdit.get('1.0', 'end')
-        self.name = rawName.replace('\n', ' ')
+        self.name = rawName.replace('\n', ' ').strip()
         self.load(
+            ID=self.ID,
             name=self.name,
             duration=self.duration,
             surplus=self.surplus
@@ -532,7 +593,7 @@ class HourLabel(dk.PlusFrame):
             'name': name,
             'duration': self.duration,
             'surplus': self.surplus,
-            'ID': self.slotInfo['ID']
+            'ID': self.ID
         })
         """
 
@@ -563,24 +624,32 @@ class HourLabel(dk.PlusFrame):
                 hoverFg='#ff9b5d', pressFg='#f44034', text='—'
             )
 
-    def validateDuration(self, entryInput):
+    def validateDuration(self, nm, idx, mode):
+        entryInput = self.durationText.get()
         matches = re.match(
             "^([0-9]{0,2}):([0-9]{0,2}):([0-9]{0,2})$",
             entryInput
         )
 
+        valid = True
         if matches is None:
-            return False
+            valid = False
+        else:
+            groups = matches.groups()
+            hours, minutes, seconds = [
+                0 if group == '' else int(group) for group in groups
+            ]
 
-        groups = matches.groups()
-        hours, minutes, seconds = [
-            0 if group == '' else int(group) for group in groups
-        ]
+            #print("GROUS", groups)
+            if (minutes >= 60) or (seconds >= 60):
+                valid = False
 
-        #print("GROUS", groups)
-        duration = hours * 3600 + minutes * 60 + seconds
-        self.duration = duration
-        if duration >= 20 * 3600 or duration == 0:
-            return False
+            duration = hours * 3600 + minutes * 60 + seconds
+            self.duration = duration
+            if duration >= 20 * 3600 or duration == 0:
+                valid = False
 
-        return True
+        if not valid:
+            self.durationText.set(self.lastDurationText)
+        else:
+            self.lastDurationText = entryInput

@@ -13,6 +13,7 @@ class InfoBox(Frame):
     def __init__(self, master, cmdWriter):
         Frame.__init__(self, master)
         self.cmdWriter = cmdWriter
+        self.lastActiveID = None
         self.activeSlot = None
         self.hideIcon = None
 
@@ -115,21 +116,34 @@ class InfoBox(Frame):
         self.populate(*args, **kwargs)
         self.update_idletasks()
 
-    def onSlotPress(self, hourLabel, slotInfo):
+    def setActive(self, hourLabel, slotInfo):
         if self.activeSlot == HourLabel:
             print("SAME SLOT PRESS")
             return
 
         if self.activeSlot is not None:
+            # print(hourLabel.ID, "ACTIVE DEATIVE")
             self.activeSlot.makeInactive()
             #print("MAKE INACTIVE")
 
         self.hourList.update()
+        self.lastActiveID = hourLabel.ID
         self.activeSlot = hourLabel
         self.activeSlot.setActive()
 
-    def populate(self, day, lock=False):
+    def setInactive(self, hourLabel):
+        self.hourList.update()
+        self.activeSlot = hourLabel
+        self.activeSlot.makeInactive()
         self.activeSlot = None
+
+    def populate(self, day, lock=False):
+        if day is None:
+            if self.lockDay is not None:
+                day = self.lockDay
+            else:
+                return
+
         self.gridHourList(show=True)
         self.imageCache = []
         
@@ -156,39 +170,55 @@ class InfoBox(Frame):
                 debtText = ''
                 
             self.debtLbl.config(text=debtStr, fg=debtColor, anchor='n')
-            self.hourList.wipe()
+            self.hourList.forgetAll()
 
             slots = day.getSlots()
             for k in range(len(slots)):
+                listItem, isNew = self.hourList.makeOrAcquire(k)
+                # print("LISTITEM", listItem, isNew)
                 slot = slots[k]
-                element = self.hourList.makeWidLbl()
-                #print("EDITABEL", day.editable)
-                slotFrame = HourLabel.HourLabel(
-                    element, selectable=day.editable,
-                    slotInfo=slot, cmdWriter=self.cmdWriter,
-                    dayRef=day
-                )
 
-                slotFrame.setOnPress(self.onSlotPress)
-                
-                if self.lblWidth is None:
-                    # print("LBLASD")
-                    slotFrame.nameLabel.update_idletasks()
-                    # self.lblWidth = frame.winfo_width()
-                    self.lblWidth = slotFrame.nameLabel.winfo_width()
-                    # self.comments.config(width=self.lblWidth)
-                    print("LBLWIDTH", self.lblWidth)
+                if not isNew:
+                    listItem.remember()
+                    listItem.frame.loadSlotInfo(
+                        slot, selectable=day.editable
+                    )
+                else:
+                    #print("EDITABEL", day.editable)
+                    slotFrame = HourLabel.HourLabel(
+                        listItem, selectable=day.editable,
+                        slotInfo=slot, cmdWriter=self.cmdWriter,
+                        dayRef=day
+                    )
 
-                slotFrame.setWrapLength(self.lblWidth)
-                element.frame = slotFrame
+                    slotFrame.setOnResize(self.setListUpdate)
+                    slotFrame.setOnClose(self.setInactive)
+                    slotFrame.setOnPress(self.setActive)
 
-                if self.hourListWidth is None:
-                    self.update_idletasks()
+                    if self.lblWidth is None:
+                        # print("LBLASD")
+                        slotFrame.nameLabel.update_idletasks()
+                        # self.lblWidth = frame.winfo_width()
+                        self.lblWidth = slotFrame.nameLabel.winfo_width()
+                        # self.comments.config(width=self.lblWidth)
+                        print("LBLWIDTH", self.lblWidth)
 
-                width = self.winfo_width()
-                if width > 1:
-                    #print('LABEL', width)
-                    self.hourListWidth = width
+                    slotFrame.setWrapLength(self.lblWidth)
+                    listItem.frame = slotFrame
+
+                    if self.hourListWidth is None:
+                        self.update_idletasks()
+
+                    width = self.winfo_width()
+                    if width > 1:
+                        #print('LABEL', width)
+                        self.hourListWidth = width
+
+                if day.editable and self.lastActiveID == slot['ID']:
+                    # print("MATCHES", listItem.frame)
+                    self.activeSlot = listItem.frame
+                    self.activeSlot.setActive()
+                    # listItem.frame.onPress()
 
             """
             if not self.hourListUpdated:
@@ -198,10 +228,16 @@ class InfoBox(Frame):
                 self.hourList.update()
             """
 
+            if self.activeSlot is not None:
+                if self.activeSlot.ID != self.lastActiveID:
+                    self.activeSlot.makeInactive()
+
             self.hourList.update()
             self.comments.delete('0.0', END)
             self.comments.insert(END, '\n'.join(day.reasons))
 
+    def setListUpdate(self):
+        self.hourList.update()
 
 """
 python class should define single icon, pass from frame

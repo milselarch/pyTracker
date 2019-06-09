@@ -345,12 +345,14 @@ class histGraph(Frame):
         return(day)
 
     def onCnvLeave(self,event):
-        if platform.system() == "Windows":
-            self.onMasterHover(None)
+        self.onMasterHover(None)
 
     def onCnvEnter(self, event):
+        self.updateDayDisplay(event)
+        """
         if platform.system() == "Windows":
             self.updateDayDisplay(event)
+        """
 
     def updateDayDisplay(self, event):
         self.updatable = False

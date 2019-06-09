@@ -199,9 +199,9 @@ class DataApp(dk.PlusFrame):
         self.infoBox.populate(day)
         #self.infoBox.lbl1 =
 
-    def onCnvPress(self,day):
-        print(day != None)
-        self.infoBox.populate(day,lock=True)
+    def onCnvPress(self, day):
+        # print(day != None)
+        self.infoBox.populate(day, lock=True)
         #print('PRESS',day)
 
     def isParentOrEqual(self,parent,widget):
