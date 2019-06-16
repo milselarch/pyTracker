@@ -19,13 +19,55 @@ import datetime
 
 Datetime = datetime.datetime
 
+
+class TimeSlot(object):
+    def __init__(
+        self, parentDay, name, duration, surplus,
+        ID=None, ordering=None, stamp=None
+    ):
+        assert isinstance(parentDay, Day)
+        self.day = parentDay
+        self.name = name
+        self.duration = duration
+        self.surplus = surplus
+        self.ordering = ordering
+        self.stamp = stamp
+        self.ID = ID
+
+    def __getitem__(self, item):
+        if item == 'name':
+            return self.name
+        elif item == 'duration':
+            return self.duration
+        elif item == 'surplus':
+            return self.surplus
+        elif item == 'ordering':
+            return self.ordering
+        elif item == 'stamp':
+            return  self.stamp
+        elif item == 'ID':
+            return self.ID
+        else:
+            raise KeyError(f'INVALID SLOT ITEM: {item}')
+
+    def isDental(self, name=None):
+        if name is None:
+            name = self.name
+
+        return self.day.isDentalName(name)
+
+
 class Day(object):
     records = {}
 
     def __init__(
-            self, date, timeSlots, reasons, valid,
-            debt=0, fake=False, editable=False, ID=None
+            self, date, reasons, valid,
+            debt=0, fake=False, editable=False, ID=None,
+            timeSlots=None
         ):
+        if timeSlots is None:
+            timeSlots = []
+
         self.ID = ID
         self.date = date
         self.editable = editable
@@ -33,7 +75,10 @@ class Day(object):
         self.reasons = reasons
         self.valid = valid
         self.fake = fake
-        
+
+        self.nextDay = None
+        self.previousDay = None
+
         self.debt = debt
         self.dental = None
         #print(date,self.getValid())
@@ -45,6 +90,11 @@ class Day(object):
         self.datetime = datetime.datetime(yy, mm, dd)
         type(self).records[self.datetime] = self
         """
+
+    def addRawSlot(self, rawSlot):
+        self.timeSlots.append(TimeSlot(
+            parentDay=self, **rawSlot
+        ))
 
     def getDatetime(self):
         pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
@@ -60,6 +110,7 @@ class Day(object):
 
     def encode(self):
         return {
+            'ID': self.ID,
             'date': self.date,
             'timeSlots': self.timeSlots,
             'reasons': self.reasons,
@@ -72,6 +123,9 @@ class Day(object):
             slot['surplus'] * slot['duration']
             for slot in self.timeSlots
             ])
+
+    def slotAdd(self, slot):
+        self.timeSlots.append(slot)
 
     @staticmethod
     def isDentalSlot(slot):
@@ -286,6 +340,11 @@ class History(object):
         # chunk this wth the data
         slots, i = [], 0
         #print(debt)
+
+        day = Day(
+            date, reasons, valid,
+            debt=debt, fake=fake
+        )
         
         while i < len(rawSlots):
             rawSlot = rawSlots[i]
@@ -351,17 +410,13 @@ class History(object):
                 slot['surplus'] = 0
                 
             i += 1
-            slots.append(slot)
+            day.addRawSlot(slot)
 
         """
         slots.append(
             {'name': 'test', 'duration': 1214/3600, 'surplus': 1}
             )
         """
-        day = Day(
-            date, slots, reasons, valid,
-            debt=debt, fake=fake
-        )
 
         return(day)
 
@@ -483,11 +538,21 @@ class History(object):
                 ORDER BY ordering, stamp, ID
             """, (epochDays,))
 
+            rawDate = Datetime.fromtimestamp(epochDays * 24 * 3600)
+            dateString = self.stringFromDate(rawDate)
             rawSlots = self.cursor.fetchall()
             timeSlots = []
 
+            day = Day(
+                editable=True,
+                date=dateString,
+                reasons=[comment],
+                valid=dayStatus,
+                debt=None
+            )
+
             for rawSlot in rawSlots:
-                timeSlots.append({
+                day.addRawSlot({
                     'stamp': rawSlot[0],
                     'name': rawSlot[1],
                     'duration': rawSlot[2] / 3600,
@@ -495,17 +560,6 @@ class History(object):
                     'ID': rawSlot[4],
                     'ordering': rawSlot[5]
                 })
-
-            rawDate = Datetime.fromtimestamp(epochDays * 24 * 3600)
-            dateString = self.stringFromDate(rawDate)
-            day = Day(
-                editable=True,
-                date=dateString,
-                timeSlots=timeSlots,
-                reasons=[comment],
-                valid=dayStatus,
-                debt=None
-            )
 
             self.mapping[day.date] = day
             days.append(day)

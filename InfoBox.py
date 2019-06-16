@@ -1,12 +1,16 @@
 from tkinter import *
 from tkinter import ttk
 import platform
+import time
 
 import HourLabel as HourLabel
 
 import importlib
 dk = importlib.__import__('dkinter')
 render = importlib.__import__('renderer')
+history = importlib.__import__('history parser')
+CmdTypes = importlib.__import__('CmdTypes')
+Q_TYPES = CmdTypes.CmdTypes()
 
 
 class InfoBox(Frame):
@@ -19,6 +23,7 @@ class InfoBox(Frame):
 
         self.hourListWidth = None
         self.hourListUpdated = False
+        self.currentDay = None
         self.lockDay = None
         self.date = None
         self.lblWidth = None
@@ -58,7 +63,7 @@ class InfoBox(Frame):
 
     def make(self):
         self.header = Frame(self, bg='white')
-        self.header.grid(row=0, column=100, sticky='w', padx=(10, 0))
+        self.header.grid(row=0, column=100, sticky='ew', padx=(10, 0))
         self.dateLbl = Label(
             self.header, text='27-7-2016', fg='grey42'
             , bg='white', font=self.datefont
@@ -69,6 +74,17 @@ class InfoBox(Frame):
             , bg='white', font=('Anson',12)
             )
         self.debtLbl.grid(row=0, column=200, sticky='w', padx=(10, 0))
+
+        self.midBuffer = Frame(self)
+        self.midBuffer.grid(row=0, column=250, sticky='ew')
+        self.header.columnconfigure(250, weight=1)
+
+        self.addBttn = dk.Button(
+            self.header, text='✛', fg='grey42', bg='white',
+            font=self.datefont, hoverFg='#95b3ef', pressFg='#417aeb',
+            onRelease=self.makeNewSlot
+        )
+        self.addBttn.grid(row=0, column=300, sticky='e', padx=(0, 40))
         
         self.hourList = dk.WidgetList(self)
         #self.slotEditor = SlotEditor(self)
@@ -113,8 +129,27 @@ class InfoBox(Frame):
 
     def forcePopulate(self,*args,**kwargs):
         self.date = None
+        self.activeSlot = None
+        self.lastActiveID = None
         self.populate(*args, **kwargs)
         self.update_idletasks()
+
+    def slotRegister(self):
+        stamp = int(time.time())
+        slot = history.TimeSlot(
+            parentDay=self.currentDay, name="test",
+            duration=3600, surplus=1, stamp=stamp,
+            ordering=stamp
+        )
+
+        self.currentDay.addDay(slot)
+
+        """
+        self.cmdWriter.put({
+            'cmd': Q_TYPES.CREATE_SLOT, 'day': self.currentDay,
+            'callback': self.slotOnAdd
+        })
+        """
 
     def setActive(self, hourLabel, slotInfo):
         if self.activeSlot == HourLabel:
@@ -142,7 +177,7 @@ class InfoBox(Frame):
             if self.lockDay is not None:
                 day = self.lockDay
             else:
-                return
+                raise ValueError("GOT NO DAY")
 
         self.gridHourList(show=True)
         self.imageCache = []
@@ -152,6 +187,7 @@ class InfoBox(Frame):
         elif lock == True:
             self.lockDay = day
 
+        self.currentDay = day
         #if self.lockDay == None and self.day
                 
         if day.date != self.date:
@@ -174,45 +210,8 @@ class InfoBox(Frame):
 
             slots = day.getSlots()
             for k in range(len(slots)):
-                listItem, isNew = self.hourList.makeOrAcquire(k)
-                # print("LISTITEM", listItem, isNew)
                 slot = slots[k]
-
-                if not isNew:
-                    listItem.remember()
-                    listItem.frame.loadSlotInfo(
-                        slot, selectable=day.editable
-                    )
-                else:
-                    #print("EDITABEL", day.editable)
-                    slotFrame = HourLabel.HourLabel(
-                        listItem, selectable=day.editable,
-                        slotInfo=slot, cmdWriter=self.cmdWriter,
-                        dayRef=day
-                    )
-
-                    slotFrame.setOnResize(self.setListUpdate)
-                    slotFrame.setOnClose(self.setInactive)
-                    slotFrame.setOnPress(self.setActive)
-
-                    if self.lblWidth is None:
-                        # print("LBLASD")
-                        slotFrame.nameLabel.update_idletasks()
-                        # self.lblWidth = frame.winfo_width()
-                        self.lblWidth = slotFrame.nameLabel.winfo_width()
-                        # self.comments.config(width=self.lblWidth)
-                        print("LBLWIDTH", self.lblWidth)
-
-                    slotFrame.setWrapLength(self.lblWidth)
-                    listItem.frame = slotFrame
-
-                    if self.hourListWidth is None:
-                        self.update_idletasks()
-
-                    width = self.winfo_width()
-                    if width > 1:
-                        #print('LABEL', width)
-                        self.hourListWidth = width
+                listItem = self.loadSlot(k, day, slot)
 
                 if day.editable and self.lastActiveID == slot['ID']:
                     # print("MATCHES", listItem.frame)
@@ -235,6 +234,46 @@ class InfoBox(Frame):
             self.hourList.update()
             self.comments.delete('0.0', END)
             self.comments.insert(END, '\n'.join(day.reasons))
+
+    def loadSlot(self, index, day, slot):
+        listItem, isNew = self.hourList.makeOrAcquire(index)
+        # print("LISTITEM", listItem, isNew)
+
+        if not isNew:
+            listItem.remember()
+            listItem.frame.loadSlotInfo(
+                slot, selectable=day.editable
+            )
+        else:
+            # print("EDITABEL", day.editable)
+            slotFrame = HourLabel.HourLabel(
+                listItem, selectable=day.editable,
+                slotInfo=slot, cmdWriter=self.cmdWriter
+            )
+
+            slotFrame.setOnResize(self.setListUpdate)
+            slotFrame.setOnClose(self.setInactive)
+            slotFrame.setOnPress(self.setActive)
+
+            if self.lblWidth is None:
+                # print("LBLASD")
+                slotFrame.nameLabel.update_idletasks()
+                # self.lblWidth = frame.winfo_width()
+                self.lblWidth = slotFrame.nameLabel.winfo_width()
+                # self.comments.config(width=self.lblWidth)
+                print("LBLWIDTH", self.lblWidth)
+
+            slotFrame.setWrapLength(self.lblWidth)
+            listItem.frame = slotFrame
+
+            if self.hourListWidth is None:
+                self.update_idletasks()
+                width = self.winfo_width()
+
+                if self.winfo_width() > 1:
+                    self.hourListWidth = width
+
+        return listItem
 
     def setListUpdate(self):
         self.hourList.update()

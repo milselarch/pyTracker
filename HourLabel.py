@@ -17,7 +17,7 @@ class HourLabel(dk.PlusFrame):
     labelIndex = 0
 
     def __init__(
-        self, master, dayRef, cmdWriter,
+        self, master, cmdWriter,
         selectable, slotInfo, *args, **kwargs
     ):
         dk.PlusFrame.__init__(self, master)
@@ -26,7 +26,6 @@ class HourLabel(dk.PlusFrame):
         self.ID = __class__.labelIndex
         self.cmdWriter = cmdWriter
         self.master = master
-        self.dayRef = dayRef
 
         self.active = False
         self.hovering = False
@@ -390,7 +389,7 @@ class HourLabel(dk.PlusFrame):
         self.slotInfo = slotInfo
         # print("SLOTINFO", slotInfo)
         ID = None
-        if 'ID' in slotInfo:
+        if slotInfo.ID is not None:
             ID = slotInfo['ID']
 
         duration = int(float(slotInfo['duration']) * 3600)
@@ -399,10 +398,13 @@ class HourLabel(dk.PlusFrame):
         self.load(
             ID=ID, name=slotInfo['name'],
             duration=duration,
-            surplus=slotInfo['surplus']
+            surplus=slotInfo['surplus'],
+            isDental=slotInfo.isDental()
         )
 
-    def load(self, ID, name, duration, surplus):
+    def load(
+        self, ID, name, duration, surplus, isDental=False
+    ):
         self.ID = ID
         self.name = name
         self.duration = duration
@@ -415,7 +417,7 @@ class HourLabel(dk.PlusFrame):
         self.setSurplus(surplus=self.surplus)
         self.statusLoad(
             name=name, hours=duration / 3600, surplus=surplus,
-            isDental=self.dayRef.isDentalName(name)
+            isDental=isDental
         )
 
         self.loadHoverUI()
@@ -584,7 +586,8 @@ class HourLabel(dk.PlusFrame):
             ID=self.ID,
             name=self.name,
             duration=self.duration,
-            surplus=self.surplus
+            surplus=self.surplus,
+            isDental=self.slotInfo.isDental(self.name)
         )
 
         """
