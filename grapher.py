@@ -229,37 +229,34 @@ class histGraph(Frame):
         colour = rgbToHex(tuple(colours))
         return(colour)
 
-    def makeDayLabel(self,day,pastX,dayWidth=5):
+    def makeDayLabel(self, day, pastX, dayWidth=5):
         #day = copy.deepcopy(dayData)
         date = day.date
         #print('INDEX DAY',days.index(day),k,date)
-        dayWidth = 2*(self.dayWidth//2)+1
-        monthYear = date[date.index('-')+1:]
+        dayWidth = 2 * (self.dayWidth // 2) + 1
+        monthYear = date[date.index('-') + 1:]
         index = self.days.index(day)
         hours = day.getHours()
 
         #print('INDEX DAY',index,k,date)
+        barTop = self.baseLine - self.dateLblHeight * self.hourHeight
             
-        self.canvas.create_text(
-            (pastX+(0.5*dayWidth)//1
-             ,self.baseLine-self.dateLblHeight*self.hourHeight
-             -self.dateLblBuffer
+        self.canvas.create_text((
+            pastX + (0.5 * dayWidth) // 1,
+            barTop - self.dateLblBuffer
+            ),
+            text=monthYear, fill='grey32',
+            font=('Anson', 15), tags=('date label',),
+            anchor='s'
             )
-            ,text=monthYear, fill='grey32'
-            ,font=('Anson', 15), tags=('date label',)
-            ,anchor='s'
-            )
-        self.canvas.create_line(
-            (pastX+(0.5*dayWidth)//1
-             ,self.baseLine-self.dateLblHeight*self.hourHeight
-             ,pastX+(0.5*dayWidth)//1
-             ,self.baseLine-max(
-                 hours*self.hourHeight
-                 ,self.dateLblBuffer
-                 )
-             -self.dateLblSep
-            )
-            ,fill='grey82', tags=('date label',)
+        self.canvas.create_line((
+            pastX + (0.5 * dayWidth) // 1,
+            barTop,
+            pastX + (0.5 * dayWidth) // 1,
+            self.baseLine - self.dateLblSep -
+            max(hours * self.hourHeight, self.dateLblBuffer)
+            ),
+            fill='grey82', tags=('date label',)
             )
 
     def makeDayTag(self,date):
@@ -268,7 +265,8 @@ class histGraph(Frame):
     def drawNormalSlots(self,day,pastX,dayWidth):
         #print(pastX,dayWidth)
         hours = day.getHours()
-        socialised = day.getSocialisedTime()
+        socialised = day.getSocialisedHours()
+        # print("HOURS", hours)
         #hours -= walks
 
         if day.getValid() == True:
@@ -276,12 +274,11 @@ class histGraph(Frame):
         else:
             fill = '#e84444' #'#f65050'
 
-        height = hours*self.hourHeight
+        zeroHeight = 0
+        height = hours * self.hourHeight
         # when hours/hourHeight == 0
         if self.zeroHeight < 1:
-            zeroHeight = self.zeroHeight*self.hourHeight
-        else:
-            zeroHeight = 0
+            zeroHeight = self.zeroHeight * self.hourHeight
 
         height = max(height, zeroHeight)
         dateTag = self.makeDayTag(day.date)
@@ -553,6 +550,8 @@ class to pyTracker instance. frame class could call master
 (which would be pyTracker) method to add icon, and the method
 would redirect to menubar
 """
+
+
 class RefreshMenuIcon(dk.Button):
     def __init__(self, origin, pyTracker):
         """
@@ -610,7 +609,8 @@ def test(step=0.01,top=15):
             c[cll] = round(length,7)
 
     return(c)
-		
+
+
 if __name__ == '__main__':
     """
     [0.0, 0.88598, 1.68069, 2.40119, 3.06017, 3.66731,

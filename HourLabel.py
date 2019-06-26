@@ -266,6 +266,7 @@ class HourLabel(dk.PlusFrame):
             # "◙◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪△▲"
             # "◙◎◉◍▢▣◫▥▤▦▩◁◀▽▼▷▶△▲"
             statusIcons = "◙◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪▲▼"
+            # print("HOURS", hours)
             status = statusIcons[int(hours) - 1]
         elif hours == 1:
             status = '●'
@@ -392,7 +393,7 @@ class HourLabel(dk.PlusFrame):
         if slotInfo.ID is not None:
             ID = slotInfo['ID']
 
-        duration = int(float(slotInfo['duration']) * 3600)
+        duration = int(float(slotInfo.duration))
         # print("DURATION", slotInfo, duration)
 
         self.load(
@@ -554,7 +555,7 @@ class HourLabel(dk.PlusFrame):
             self.options, font=self.font, fg='grey32',
             highlightcolor='white', bg='white',
             hoverFg='#ff9b5d', pressFg='#f44034',
-            text="Delete"  # , onRelease = self.onRefresh
+            text="Delete", onRelease=self.onDelete
         )
         self.deleteBttn.grid(padx=(0, 5), row=100, column=300)
 
@@ -578,6 +579,17 @@ class HourLabel(dk.PlusFrame):
         self.editWrapper.columnconfigure(100, weight=1)
         self.editBox.columnconfigure(100, weight=1)
         self.editWhite.columnconfigure(100, weight=1)
+
+    def onDelete(self, *args):
+        assert self.ID is not None
+        self.master.forget()
+        self.slotInfo.delete()
+
+        self.cmdWriter({
+            'cmd': Q_TYPES.DELETE_SLOT,
+            'ID': self.ID
+        })
+
 
     def onEdit(self, *args):
         rawName = self.nameEdit.get('1.0', 'end')

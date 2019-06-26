@@ -2,8 +2,11 @@ import copy
 import threading
 import datetime
 import sqlite3
+import config
 import time
 import re
+
+conf = config.config()
 
 """
 v0-20:
@@ -23,8 +26,12 @@ Datetime = datetime.datetime
 class TimeSlot(object):
     def __init__(
         self, parentDay, name, duration, surplus,
-        ID=None, ordering=None, stamp=None
+        ID=None, ordering=None, stamp=None,
+        durationAsHours=False, bind=False
     ):
+        if durationAsHours:
+            duration *= 3600
+
         assert isinstance(parentDay, Day)
         self.day = parentDay
         self.name = name
@@ -33,6 +40,19 @@ class TimeSlot(object):
         self.ordering = ordering
         self.stamp = stamp
         self.ID = ID
+
+        if bind:
+            self.day.slotAdd(self)
+
+    def getDuration(self, seconds=True):
+        # print("DURATION-SLOT", self.duration)
+        if not seconds:
+            return self.duration / 3600
+
+        return self.duration
+
+    def delete(self):
+        self.day.remove(self.ID)
 
     def __getitem__(self, item):
         if item == 'name':
@@ -44,7 +64,7 @@ class TimeSlot(object):
         elif item == 'ordering':
             return self.ordering
         elif item == 'stamp':
-            return  self.stamp
+            return self.stamp
         elif item == 'ID':
             return self.ID
         else:
@@ -81,7 +101,7 @@ class Day(object):
 
         self.debt = debt
         self.dental = None
-        #print(date,self.getValid())
+        # print(date,self.getValid())
 
         """
         pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
@@ -91,9 +111,19 @@ class Day(object):
         type(self).records[self.datetime] = self
         """
 
+    def __len__(self):
+        return len(self.timeSlots)
+
     def addRawSlot(self, rawSlot):
-        self.timeSlots.append(TimeSlot(
+        self.slotAdd(TimeSlot(
             parentDay=self, **rawSlot
+        ))
+
+    def remove(self, ID):
+        assert ID is not None
+        self.timeSlots = list(filter(
+            lambda slot: slot.ID != ID,
+            self.timeSlots
         ))
 
     def getDatetime(self):
@@ -118,13 +148,23 @@ class Day(object):
             'debt': self.debt
             }
 
-    def getSurplus(self):
+    def getDebt(self, secomds=True):
+        if secomds is True:
+            return self.debt
+
+        return self.debt / 3600
+
+    def getDebtHours(self):
+        return self.getDebt(False)
+
+    def getSurplus(self, seconds=True):
         return sum([
-            slot['surplus'] * slot['duration']
+            slot.surplus * slot.getDuration(seconds=seconds)
             for slot in self.timeSlots
             ])
 
     def slotAdd(self, slot):
+        assert slot not in self.timeSlots
         self.timeSlots.append(slot)
 
     @staticmethod
@@ -134,24 +174,27 @@ class Day(object):
     @staticmethod
     def isDentalName(name):
         regexFlags = "([BWF])?" * 3
-        pattern = re.compile('dental care: %s(?:\s.*)?$' % regexFlags)
+        pattern = re.compile('dental care: %s(?: .*)?$' % regexFlags)
         regex = pattern.match(name)
-        if regex == None: return False  # no match
-        return True
+        return regex is not None
 
-    def getSocialisedTime(self):
+    def getSocialisedTime(self, seconds=True):
+        duration = self.getSocialisedHours()
+        return duration if seconds else duration / 3600
+
+    def getSocialisedHours(self):
         duration = 0
 
         for slot in self.timeSlots:
             if self.isDentalSlot(slot):
-                duration += slot['duration']
+                duration += slot.getDuration(seconds=False)
 
         duration += self.getSlotsHourCount('walk', 'socialised')
         return duration
 
     def getDental(self, sessions):
         regexFlags = "([BWF])?" * 3
-        pattern = re.compile('dental care: %s(?:\s.*)?$' % regexFlags)
+        pattern = re.compile('dental care: %s(?: .*)?$' % regexFlags)
 
         for slot in self.timeSlots:
             regex = pattern.match(slot['name'])
@@ -185,15 +228,19 @@ class Day(object):
         return True
 
     def getHours(self):
-        return sum([slot['duration'] for slot in self.timeSlots])
+        return sum([
+            slot.getDuration(seconds=False)
+            for slot in self.timeSlots
+        ])
 
     def getSlotsHourCount(self, *slotNames):
         hours = 0
 
         for name in slotNames:
             hours += sum([
-                slot['duration'] for slot in self.timeSlots
-                if slot['name'] == name
+                slot.getDuration(seconds=False)
+                for slot in self.timeSlots
+                if slot.name == name
                 ])
 
         return hours
@@ -202,7 +249,7 @@ class Day(object):
         valid = self.valid
         hours = self.getHours()
         socialised = 'socialised' in [
-            slot['name'] for slot in self.getSlots(0.5)
+            slot.name for slot in self.getSlots(0.5, False)
             ] or self.isDentalValid()
         
         if valid == 'F':
@@ -214,13 +261,13 @@ class Day(object):
         valid &= (hours >= 3)
         return valid
 
-    def getSlots(self,duration=None):
-        if duration == None:
+    def getSlots(self, duration=None, seconds=True):
+        if duration is None:
             return [slot for slot in self.timeSlots]
         else:
             return [
                 slot for slot in self.timeSlots
-                if (slot['duration'] == duration)
+                if (slot.getDuration(seconds) == duration)
                 ]
 
 
@@ -410,6 +457,7 @@ class History(object):
                 slot['surplus'] = 0
                 
             i += 1
+            slot['durationAsHours'] = True
             day.addRawSlot(slot)
 
         """
@@ -555,7 +603,7 @@ class History(object):
                 day.addRawSlot({
                     'stamp': rawSlot[0],
                     'name': rawSlot[1],
-                    'duration': rawSlot[2] / 3600,
+                    'duration': rawSlot[2],
                     'surplus': rawSlot[3],
                     'ID': rawSlot[4],
                     'ordering': rawSlot[5]
@@ -568,6 +616,40 @@ class History(object):
         days = self.fillDebt(days)
         self.days = days
         return days
+
+    def slotMake(
+        self, epochDays, stamp, ordering, title,
+        duration, surplus, saved=True
+    ):
+        self.cursor.execute("""
+            INSERT INTO timeslots (
+                epochDays, stamp, origin, title, duration,
+                surplus, saved, ordering
+            ) VALUES (
+                ?, ?, ?, ?, ?, ?, ?, ?
+            )
+        """, (
+            epochDays, stamp, conf["ID"], title,
+            duration, surplus, saved, ordering
+        ))
+
+        self.database.commit()
+
+        self.cursor.execute("""
+            SELECT ID FROM timeslots
+            WHERE stamp = ?
+            LIMIT 1
+        """, (stamp,))
+
+        ID = self.cursor.fetchone()[0]
+        return ID
+
+    def slotDelete(self, ID):
+        self.cursor.execute("""
+            DELETE FROM timeslots WHERE ID = ?
+        """, (ID,))
+
+        self.database.commit()
 
     def slotEdit(self, ID, name, duration, surplus):
         self.cursor.execute("""

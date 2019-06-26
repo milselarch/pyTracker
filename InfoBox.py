@@ -17,16 +17,17 @@ class InfoBox(Frame):
     def __init__(self, master, cmdWriter):
         Frame.__init__(self, master)
         self.cmdWriter = cmdWriter
-        self.lastActiveID = None
-        self.activeSlot = None
         self.hideIcon = None
 
         self.hourListWidth = None
         self.hourListUpdated = False
-        self.currentDay = None
-        self.lockDay = None
-        self.date = None
         self.lblWidth = None
+
+        self.date = None
+        self.lockDay = None
+        self.currentDay = None
+        self.lastActiveID = None
+        self.activeSlot = None
 
         self.datefont = ("Ubuntu", 16)
         self.commentsFont = ('Ubuntu', 14)
@@ -82,9 +83,9 @@ class InfoBox(Frame):
         self.addBttn = dk.Button(
             self.header, text='✛', fg='grey42', bg='white',
             font=self.datefont, hoverFg='#95b3ef', pressFg='#417aeb',
-            onRelease=self.makeNewSlot
-        )
-        self.addBttn.grid(row=0, column=300, sticky='e', padx=(0, 40))
+            onRelease=self.slotRegister
+            )
+        self.enableAddButton(True)
         
         self.hourList = dk.WidgetList(self)
         #self.slotEditor = SlotEditor(self)
@@ -127,22 +128,63 @@ class InfoBox(Frame):
             row=300,column=100, pady=(14, 0), sticky='ew'
             )
 
+    def enableAddButton(self, enable=True):
+        if enable:
+            self.addBttn.grid(
+                row=0, column=300, sticky='e', padx=(0, 40)
+            )
+        else:
+            self.addBttn.grid_forget()
+
     def forcePopulate(self,*args,**kwargs):
         self.date = None
         self.activeSlot = None
         self.lastActiveID = None
+        self.currentDay = None
+
         self.populate(*args, **kwargs)
         self.update_idletasks()
 
-    def slotRegister(self):
+    def slotRegister(self, event):
+        """
+        epochDays, stamp, origin, title, duration,
+        surplus, saved, ordering
+        day, stamp, title, duration,
+        surplus, saved, ordering
+        :param event:
+        :return:
+        """
+
         stamp = int(time.time())
+
+        self.cmdWriter({
+            'cmd': Q_TYPES.CREATE_SLOT, 'callback': self.slotOnAdded,
+            'day': self.currentDay, 'stamp': stamp, 'title': 'test',
+            'duration': 3600, 'surplus': 0, 'saved': False,
+            'ordering': stamp
+        })
+
+    def slotOnAdded(self, data):
+        ID = data['payload']
+        request = data['request']
+        day = request['day']
+        stamp = request['stamp']
+        title = request['title']
+        surplus = request['surplus']
+        duration = request['duration']
+
         slot = history.TimeSlot(
-            parentDay=self.currentDay, name="test",
-            duration=3600, surplus=1, stamp=stamp,
-            ordering=stamp
+            ID=ID, parentDay=day, name=title,
+            duration=duration, surplus=surplus, stamp=stamp,
+            ordering=stamp, bind=True
         )
 
-        self.currentDay.addDay(slot)
+        if self.currentDay != day:
+            return
+
+        # self.currentDay.addDay(slot)
+        length = len(self.currentDay)
+        self.slotLoad(length, self.currentDay, slot)
 
         """
         self.cmdWriter.put({
@@ -166,9 +208,12 @@ class InfoBox(Frame):
         self.activeSlot = hourLabel
         self.activeSlot.setActive()
 
-    def setInactive(self, hourLabel):
+    def setInactive(self, hourLabel=None):
+        if hourLabel is None:
+            hourLabel = self.activeSlot
+
+        assert hourLabel == self.activeSlot
         self.hourList.update()
-        self.activeSlot = hourLabel
         self.activeSlot.makeInactive()
         self.activeSlot = None
 
@@ -177,7 +222,8 @@ class InfoBox(Frame):
             if self.lockDay is not None:
                 day = self.lockDay
             else:
-                raise ValueError("GOT NO DAY")
+                return
+                #raise ValueError("GOT NO DAY")
 
         self.gridHourList(show=True)
         self.imageCache = []
@@ -193,7 +239,7 @@ class InfoBox(Frame):
         if day.date != self.date:
             self.date = day.date
             self.dateLbl.config(text=day.date.replace('-', '/'))
-            debtStr = str(round(day.debt, 2))
+            debtStr = str(round(day.getDebtHours(), 2))
 
             if day.debt > 0:
                 debtText = '+' + debtStr
@@ -211,21 +257,13 @@ class InfoBox(Frame):
             slots = day.getSlots()
             for k in range(len(slots)):
                 slot = slots[k]
-                listItem = self.loadSlot(k, day, slot)
+                listItem = self.slotLoad(k, day, slot)
 
                 if day.editable and self.lastActiveID == slot['ID']:
                     # print("MATCHES", listItem.frame)
                     self.activeSlot = listItem.frame
                     self.activeSlot.setActive()
                     # listItem.frame.onPress()
-
-            """
-            if not self.hourListUpdated:
-                # can't do this as hourList update 
-                # will update scroll height too
-                self.hourListUpdated = True
-                self.hourList.update()
-            """
 
             if self.activeSlot is not None:
                 if self.activeSlot.ID != self.lastActiveID:
@@ -235,16 +273,13 @@ class InfoBox(Frame):
             self.comments.delete('0.0', END)
             self.comments.insert(END, '\n'.join(day.reasons))
 
-    def loadSlot(self, index, day, slot):
+        self.enableAddButton(enable=day.editable)
+
+    def slotLoad(self, index, day, slot):
         listItem, isNew = self.hourList.makeOrAcquire(index)
         # print("LISTITEM", listItem, isNew)
 
-        if not isNew:
-            listItem.remember()
-            listItem.frame.loadSlotInfo(
-                slot, selectable=day.editable
-            )
-        else:
+        if isNew or not hasattr(listItem, 'frame'):
             # print("EDITABEL", day.editable)
             slotFrame = HourLabel.HourLabel(
                 listItem, selectable=day.editable,
@@ -272,6 +307,12 @@ class InfoBox(Frame):
 
                 if self.winfo_width() > 1:
                     self.hourListWidth = width
+
+        else:
+            listItem.remember()
+            listItem.frame.loadSlotInfo(
+                slot, selectable=day.editable
+            )
 
         return listItem
 

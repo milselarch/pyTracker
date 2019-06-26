@@ -92,6 +92,26 @@ class ThreadedHist(threading.Thread):
                     ID, name, duration, surplus
                 )
 
+            elif cmd == Q_TYPES.CREATE_SLOT:
+                day = request['day']
+                epochDays = day.getEpochDays()
+                stamp = request['stamp']
+                ordering = request['ordering']
+                title = request['title']
+                duration = request['duration']
+                surplus = request['surplus']
+                saved = request['saved']
+                ID = self.txtHistory.slotMake(
+                    epochDays, stamp, ordering, title,
+                    duration, surplus, saved
+                )
+
+                payload = ID
+
+            elif cmd == Q_TYPES.DELETE_SLOT:
+                ID = request['ID']
+                self.txtHistory.slotDelete(ID)
+
             else:
                 error = True
 

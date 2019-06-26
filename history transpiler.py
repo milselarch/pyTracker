@@ -85,9 +85,9 @@ def transpile(src, dest):
         ))
 
         for timeSlot in day.timeSlots:
-            slotName = timeSlot['name']
-            duration = timeSlot['duration'] * 3600
-            surplus = timeSlot['surplus']
+            slotName = timeSlot.name
+            duration = timeSlot.getDuration()
+            surplus = timeSlot.surplus
             slotstamp = timestamp + timePassed
             maxDuration = max(timePassed, maxDuration)
             assert timePassed < 3600 * 24
