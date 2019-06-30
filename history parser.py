@@ -33,6 +33,7 @@ class TimeSlot(object):
             duration *= 3600
 
         assert isinstance(parentDay, Day)
+        self.callbacks = []
         self.day = parentDay
         self.name = name
         self.duration = duration
@@ -43,6 +44,19 @@ class TimeSlot(object):
 
         if bind:
             self.day.slotAdd(self)
+
+    def setName(self, name):
+        self.name = name
+    def setDuration(self, duration):
+        self.duration = duration
+    def setSurplus(self, surplus):
+        self.surplus = surplus
+    def setOrdering(self, ordering):
+        self.ordering = ordering
+
+    def triggerCallback(self):
+        for callback in self.callbacks:
+            callback(self)
 
     def getDuration(self, seconds=True):
         # print("DURATION-SLOT", self.duration)

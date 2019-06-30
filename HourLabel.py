@@ -199,9 +199,13 @@ class HourLabel(dk.PlusFrame):
         if index > 0:
             # print("UPINDEX", index)
             prevWidget = self.master.getWidgetByGridIndex(index - 1)
-            prevOrdering = prevWidget.hourLabel.slotInfo['ordering']
+            prevSlotInfo = prevWidget.hourLabel.slotInfo
+            prevOrdering = prevSlotInfo['ordering']
             ordering = self.slotInfo['ordering']
             assert ordering != prevOrdering
+
+            prevSlotInfo.setOrdering(ordering)
+            self.slotInfo.setOrdering(prevOrdering)
             self.master.moveUp(self)
 
             self.cmdWriter({
@@ -217,9 +221,13 @@ class HourLabel(dk.PlusFrame):
         if index < widgetCount - 1:
             # print("DOWN INDEX", index, widgetCount)
             nextWidget = self.master.getWidgetByGridIndex(index + 1)
+            nextSlotInfo = nextWidget.hourLabel.slotInfo
             nextOrdering = nextWidget.hourLabel.slotInfo['ordering']
             ordering = self.slotInfo['ordering']
             assert ordering != nextOrdering
+
+            nextSlotInfo.setOrdering(ordering)
+            self.slotInfo.setOrdering(nextOrdering)
             self.master.moveDown(self)
 
             self.cmdWriter({
@@ -299,7 +307,8 @@ class HourLabel(dk.PlusFrame):
             if self.usesIconImage is False:
                 self.status.grid_forget()
                 self.statusIcon.grid(
-                    row=100, column=200, ipady=3, padx=(0, self.rightPad),
+                    row=100, column=200, ipady=3,
+                    padx=(0, self.rightPad),
                     sticky='ew'
                 )
 
@@ -602,15 +611,17 @@ class HourLabel(dk.PlusFrame):
             isDental=self.slotInfo.isDental(self.name)
         )
 
-        """
+        self.slotInfo.setName(self.name)
+        self.slotInfo.setDuration(self.duration)
+        self.slotInfo.setSurplus(self.surplus)
+
         self.cmdWriter({
             'cmd': Q_TYPES.EDIT_SLOT,
-            'name': name,
+            'name': self.name,
             'duration': self.duration,
             'surplus': self.surplus,
             'ID': self.ID
         })
-        """
 
     def onSurplusToggle(self, *args):
         allowedValues = (-1, 0, 1)

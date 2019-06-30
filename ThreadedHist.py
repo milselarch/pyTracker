@@ -112,6 +112,15 @@ class ThreadedHist(threading.Thread):
                 ID = request['ID']
                 self.txtHistory.slotDelete(ID)
 
+            elif cmd == Q_TYPES.EDIT_SLOT:
+                ID = request['ID']
+                name = request['name']
+                duration = request['duration']
+                surplus = request['surplus']
+                self.txtHistory.slotEdit(
+                    ID, name, duration, surplus
+                )
+
             else:
                 error = True
 
