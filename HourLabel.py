@@ -193,12 +193,16 @@ class HourLabel(dk.PlusFrame):
         self.onResize()
 
     def moveUp(self, event, *args):
-        index = self.master.getGridIndex()
+        index = self.master.getGridIndex(showForgotten=False)
+        print("INDEX", index)
         # widgetCount = self.master.getWigetCount()
 
         if index > 0:
             # print("UPINDEX", index)
-            prevWidget = self.master.getWidgetByGridIndex(index - 1)
+            prevWidget = self.master.getWidgetByGridIndex(
+                index - 1, showForgotten=False
+            )
+
             prevSlotInfo = prevWidget.hourLabel.slotInfo
             prevOrdering = prevSlotInfo['ordering']
             ordering = self.slotInfo['ordering']
@@ -215,12 +219,16 @@ class HourLabel(dk.PlusFrame):
             })
 
     def moveDown(self, event, *args):
-        index = self.master.getGridIndex()
-        widgetCount = self.master.getWigetCount()
+        index = self.master.getGridIndex(showForgotten=False)
+        widgetCount = self.master.getWigetCount(showForgotten=False)
+        print("INDEX", index)
 
         if index < widgetCount - 1:
             # print("DOWN INDEX", index, widgetCount)
-            nextWidget = self.master.getWidgetByGridIndex(index + 1)
+            nextWidget = self.master.getWidgetByGridIndex(
+                index + 1, showForgotten=False
+            )
+
             nextSlotInfo = nextWidget.hourLabel.slotInfo
             nextOrdering = nextWidget.hourLabel.slotInfo['ordering']
             ordering = self.slotInfo['ordering']

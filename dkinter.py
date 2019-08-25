@@ -487,9 +487,10 @@ class WidgetList(PlusFrame):
         self.widHolder.config(width=width)
 
     def moveUp(self, widLabel):
-        rowMapping = self.WidLabel.getRowMap()
+        rowMapping = self.WidLabel.getRowMap(showForgotten=False)
         row = widLabel.grid_info()['row']
         sortedRowList = sorted(list(rowMapping))
+        print("LENASD", len(sortedRowList))
         listItemIndex = sortedRowList.index(row)
 
         if listItemIndex != 0:
@@ -510,10 +511,11 @@ class WidgetList(PlusFrame):
             return False
 
     def moveDown(self, widLabel):
-        rowMapping = self.WidLabel.getRowMap()
+        rowMapping = self.WidLabel.getRowMap(showForgotten=False)
         row = widLabel.grid_info()['row']
         sortedRowList = sorted(list(rowMapping))
         listItemIndex = sortedRowList.index(row)
+        print("LENASD", len(sortedRowList))
 
         if listItemIndex != len(sortedRowList)-1:
             prevListItemRow = sortedRowList[listItemIndex + 1]
@@ -792,15 +794,15 @@ class WidLabelMaker(object):
             def moveDown(self, *args):
                 return self.onMoveDown(self)
 
-            def getWidgetByGridIndex(self, index):
-                rowMap = WidLabel.getRowMap()
+            def getWidgetByGridIndex(self, index, showForgotten=True):
+                rowMap = WidLabel.getRowMap(showForgotten)
                 rowList = sorted(rowMap)
                 #print("ROWLOIS", rowList)
                 widget = rowMap[rowList[index]]
                 return widget
 
-            def getGridIndex(self):
-                rowMap = WidLabel.getRowMap()
+            def getGridIndex(self, showForgotten=True):
+                rowMap = WidLabel.getRowMap(showForgotten)
                 rowList = sorted(rowMap)
                 row = self.grid_info()['row']
                 return rowList.index(row)
@@ -813,18 +815,19 @@ class WidLabelMaker(object):
                     return self.lastGridInfo['row']
 
             @staticmethod
-            def getWigetCount():
-                return len(WidLabel.getRowMap())
+            def getWigetCount(showForgotten=True):
+                return len(WidLabel.getRowMap(showForgotten))
 
             @staticmethod
-            def getRowMap():
+            def getRowMap(showForgotten=True):
                 idList = WidLabel.acqWidgetList()
                 rowMapping = {}
 
                 for ID in idList:
                     widget = WidLabel.acquire(ID)
-                    row = widget.getIntendedRow()
-                    rowMapping[row] = widget
+                    if not widget.forgotten or showForgotten:
+                        row = widget.getIntendedRow()
+                        rowMapping[row] = widget
 
                 return rowMapping
 
