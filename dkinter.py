@@ -583,68 +583,9 @@ class WidgetList(PlusFrame):
     def passiveUpdate(self):
         self.setCnvHeight(passive=True)
         self.setScrollRegion(passive=True)
-
-    def onPress(self,event):
-        #print('widLIST ONPRESS TRIGGER')
-        holdFrame = event.widget.winfo_parent()
-        holdFrame = self._nametowidget(holdFrame)
-        widFrame = holdFrame.winfo_parent()
-        widFrame = self._nametowidget(widFrame)
-
-        item = WidLabel.exists(widFrame)
-        if item == False: return(None)
-        
-        self.pressed = True
         
     def onRelease(self,event):
         self.pressed = False
-
-    def onHover(self,event):
-        if self.pressed == False:
-            #print(event.widget)
-            widFrame = event.widget.winfo_parent()
-            widFrame = self._nametowidget(widFrame)
-
-            item = self.WidLabel.exists(widFrame)
-            if item == False: return(None)
-
-            widLabel = self.widgets[widPair]['widLabel']
-            #print('WIDIING',widPair)
-            widLabel = self._nametowidget(widLabel)
-            text = widLabel.cget('text')
-            if '>' not in text:
-                text='> '+text
-                
-            widLabel.config(text=text)
-            self.update_idletasks()
-
-    def onLeave(self,event):
-        if self.pressed == False:
-            widFrame = event.widget.winfo_parent()
-            widFrame = self._nametowidget(widFrame)
-
-            item = self.WidLabel.exists(widFrame)
-            if item == False: return(None)
-
-            widLabel = self.widgets[widPair]['widLabel']
-            widLabel = self._nametowidget(widLabel)
-            text = widLabel.cget('text')
-
-            while '>' in text:
-                ###############################
-                # PEP-2
-                ###############################
-                # ValueError when you click too fast
-                # might occur. Therefore i'm now using using
-                # safe '>' removal
-                # REVISION: ValueError only occured with long
-                # blocking print calls. Probably redundant 
-                # under typical use
-                ###############################
-                text=text[text.index('>')+1:]
-                                
-            widLabel.config(text=text.lstrip())
-            self.update_idletasks()
         
     def onMouseWheel(self,event):
         # event.delta equantion is not cross-platform
@@ -668,8 +609,8 @@ class WidgetList(PlusFrame):
         self.canvasFrame.bind('<Configure>',self.setCnvHeight)
         
         self.widHolderCnv = Canvas(
-            self.canvasFrame,bd=0,highlightthickness=0
-            ,bg='grey82'
+            self.canvasFrame, bd=0, highlightthickness=0,
+            bg='grey82'
             )
         self.widHolderCnv.grid(row=100,column=100)
         self.widHolderFrm = Frame(self.widHolderCnv,bg='grey82')
