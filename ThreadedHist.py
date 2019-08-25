@@ -4,7 +4,7 @@ import time
 import importlib
 txtHistory = importlib.__import__('history parser')
 CmdTypes = importlib.__import__('CmdTypes')
-Q_TYPES = CmdTypes.CmdTypes()
+Q_TYPES = CmdTypes.CmdTypes
 
 
 class ThreadedHist(threading.Thread):

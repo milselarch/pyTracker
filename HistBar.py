@@ -4,10 +4,22 @@ class HistBar(object):
     def __init__(
         self, grapher, days, day
     ):
+        self.maxPropagations = 100
         self.grapher = grapher
         self.canvas = grapher.canvas
         self.days = days
+
         self.day = day
+        self.day.addCallback(self.onDayEdit)
+        self.identifier = None
+        self.makeDayIdentifier()
+
+        self.factor = grapher.factor
+
+        self.cHours = None
+        self.cTotal = None
+        self.prevHistBar = None
+        self.nextHistBar = None
 
         self.baseLine = grapher.baseLine
         self.dateLblHeight = grapher.dateLblHeight
@@ -15,6 +27,46 @@ class HistBar(object):
         self.dateLblBuffer = grapher.dateLblBuffer
         self.dateLblSep = grapher.dateLblSep
         self.zeroHeight = grapher.zeroHeight
+
+    def setNext(self, histbar):
+        self.nextHistBar = histbar
+
+    def setPrev(self, histbar):
+        self.prevHistBar = histbar
+
+    def onDayEdit(self, day, slot, changeType):
+        assert self.day is day
+        self.refresh(True)
+
+    def refresh(self, resetCarries=False):
+        self.wipeRenders()
+        if resetCarries:
+            self.resetAllCarries()
+
+        self.render()
+
+    def resetCarries(self):
+        self.cHours = None
+
+    def resetAllCarries(self):
+        propagations = 0
+        histbar = self
+
+        while histbar.nextHistBar is not None:
+            histbar.resetCarries()
+            histbar.refresh()
+            histbar = histbar.nextHistBar
+            propagations += 1
+
+            if propagations > self.maxPropagations:
+                break
+
+    def wrap(self, *tags):
+        # print(tags)
+        if len(tags) == 1 and type(tags[0]) in (list, tuple):
+            tags = tags[0]
+            
+        return (self.identifier,) + tags
 
     def makeDayLabel(self, day, pastX):
         # day = copy.deepcopy(dayData)
@@ -33,7 +85,7 @@ class HistBar(object):
             barTop - self.dateLblBuffer
         ),
             text=monthYear, fill='grey32',
-            font=('Anson', 15), tags=('date label',),
+            font=('Anson', 15), tags=self.wrap('date label'),
             anchor='s'
         )
         self.canvas.create_line((
@@ -43,14 +95,64 @@ class HistBar(object):
             self.baseLine - self.dateLblSep -
             max(hours * self.hourHeight, self.dateLblBuffer)
         ),
-            fill='grey82', tags=('date label',)
+            fill='grey82', tags=self.wrap('date label')
         )
+
+    def getDebtCoords(self):
+        dd = 2 * (self.dayWidth // 2) + 1
+        scaleFactor = self.baseLine / self.grapher.maxDebt
+        pastX = self.getPastX()
+
+        return [
+            pastX + dd,
+            self.baseLine - self.day.getDebt() * scaleFactor +
+            self.grapher.botSep / 2
+        ]
+
+    def drawDebtLines(self):
+        assert self.prevHistBar is not None
+        currentDebtCoords = self.getDebtCoords()
+        previousDebtCoords = self.prevHistBar.getDebtCoords()
+        coords = previousDebtCoords + currentDebtCoords
+
+        # print(debtCoords[::2]
+        self.canvas.create_line(
+            coords,
+            fill='grey32',
+            # self.getColour((maxDebt-abs(day.getDebt()))/20),
+            width=3,
+            # joinstyle='round',
+            # smooth=True,
+            stipple='gray25',
+            tags=self.wrap('debt_line',)
+        )
+        self.canvas.create_line(
+            coords,
+            fill='grey32',
+            # self.getColour((maxDebt-abs(day.getDebt()))/20),
+            width=3,
+            # joinstyle='round',
+            # smooth=True,
+            stipple='gray75',
+            tags=self.wrap('debt_line2',)
+        )
+
+        # self.canvas.tag_lower('white_gap')
+        self.canvas.tag_lower('debt_line2')
+
+    def wipeRenders(self):
+        assert self.identifier is not None
+        self.canvas.delete(self.identifier)
+
+    def getPastX(self):
+        dayIndex = self.days.index(self.day)
+        dayWidth = self.grapher.dayWidth
+        pastX = self.grapher.leftOffset + dayIndex * dayWidth
+        return pastX
 
     def render(self, pastX=None):
         if pastX is None:
-            dayIndex = self.days.index(self.day)
-            dayWidth = self.grapher.dayWidth
-            pastX = self.grapher.leftOffset + dayIndex * dayWidth
+            pastX = self.getPastX()
 
         date = self.day.date
         monthYear = date[date.index('-') + 1:]
@@ -60,9 +162,93 @@ class HistBar(object):
             self.makeDayLabel(self.day, pastX)
 
         self.drawNormalSlots(self.day, pastX, self.dayWidth)
+        self.drawCummulative(pastX)
+
+        if self.prevHistBar is not None:
+            self.drawDebtLines()
+
+    def getCTotal(self):
+        if self.cTotal is None:
+            if self.prevHistBar is not None:
+                histbar, propagateHists = self.prevHistBar, []
+
+                while histbar.cTotal is None:
+                    # collect all histbars with unfilled cHours
+                    propagateHists.append(histbar)
+                    histbar = histbar.prevHistBar
+                for histbar in reversed(propagateHists):
+                    # propagate the filling of all cHour
+                    histbar.getCTotal()
+
+                assert self.prevHistBar.cTotal is not None
+                prevCTotal = self.prevHistBar.getCTotal()
+                hoursToday = self.day.getHours()
+                self.cTotal = prevCTotal * self.factor + 1
+                # input(f"INDEX {index} {self.cTotal}")
+
+            elif self.day.getValid() is not None:
+                # this is the first day and is valid
+                self.cTotal = 1
+            else:
+                # this is the first day
+                self.cTotal = 0
+
+        assert self.cTotal is not None
+        return self.cTotal
+
+    def getCHours(self):
+        # print('CHOURS NOW', self.cHours, self.day.date)
+        if self.cHours is None:
+            if self.prevHistBar is not None:
+                histbar, propagateHists = self.prevHistBar, []
+
+                while histbar.cHours is None:
+                    # collect all histbars with unfilled cHours
+                    propagateHists.append(histbar)
+                    histbar = histbar.prevHistBar
+                for histbar in reversed(propagateHists):
+                    # propagate the filling of all cHour
+                    histbar.getCHours()
+
+                assert self.prevHistBar.cHours is not None
+                prevCHours = self.prevHistBar.getCHours()
+                self.cHours = (
+                    self.factor * prevCHours +
+                    self.day.getHours()
+                )
+
+            elif self.day.getValid() is not None:
+                # this is the first day and is valid
+                self.cHours = self.day.getHours()
+            else:
+                # this is the first day
+                self.cHours = 0
+
+        assert self.cHours is not None
+        return self.cHours
+
+    def drawCummulative(self, pastX):
+        cLength = self.getCHours() / self.getCTotal()
+        cFill = self.grapher.getColour(cLength)
+        dayWidth = 2 * (self.dayWidth // 2) + 1
+
+        self.canvas.create_rectangle(
+            pastX,
+            self.baseLine + self.grapher.botSep,
+            pastX + dayWidth,
+            self.baseLine + self.grapher.cHourHeight * cLength +
+            self.grapher.botSep,
+            tags=self.wrap(),
+            fill=cFill,
+            width=0
+            )
 
     def makeDayTag(self, date):
         return f'date:{date}'
+
+    def makeDayIdentifier(self):
+        self.identifier = f'DAY-{self.day.date}'
+        return self.identifier
 
     def drawNormalSlots(self, day, pastX, dayWidth):
         # print(pastX,dayWidth)
@@ -74,6 +260,7 @@ class HistBar(object):
         if day.getValid() == True:
             fill = '#417aeb'
         else:
+            # print("INVAIDDD")
             fill = '#e84444'  # '#f65050'
 
         zeroHeight = 0
@@ -92,7 +279,7 @@ class HistBar(object):
             , self.baseLine - height
             , fill=fill
             , width=0
-            , tags=(dateTag, 'normal')
+            , tags=self.wrap(dateTag, 'normal')
         )
 
         # self.canvas.tag_bind(rect, '<ButtonPress-1>', self.onCnvEnter)
@@ -110,7 +297,7 @@ class HistBar(object):
                 , self.baseLine - hours * self.hourHeight
                 , fill=wfill
                 , width=0
-                , tags=(dateTag, 'socialised')
+                , tags=self.wrap(dateTag, 'socialised')
             )
 
             """

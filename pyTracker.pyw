@@ -18,7 +18,7 @@ InfoBox = importlib.__import__('InfoBox')
 MenuBar = importlib.__import__('menubar')
 LoadingIcon = importlib.__import__('LoadingIcon')
 ThreadHist = importlib.__import__('ThreadedHist')
-QTYPES = CmdTypes.CmdTypes()
+QTYPES = CmdTypes.CmdTypes
 
 
 class DataApp(dk.PlusFrame):

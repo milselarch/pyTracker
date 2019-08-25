@@ -1,6 +1,8 @@
 import copy
 import threading
 import datetime
+from mTypes import FrozenDict
+import mTypes
 import sqlite3
 import config
 import time
@@ -45,18 +47,45 @@ class TimeSlot(object):
         if bind:
             self.day.slotAdd(self)
 
+    def toDict(self):
+        return {
+            'name': self.name,
+            'duration': self.duration,
+            'surplus': self.surplus,
+            'ordering': self.ordering,
+            'stamp': self.stamp,
+            'ID': self.ID
+        }
+
     def setName(self, name):
         self.name = name
+        self.triggerCallback('name')
+
     def setDuration(self, duration):
         self.duration = duration
+        self.triggerCallback('duration')
+
     def setSurplus(self, surplus):
+        print("SURCHANGE-P", self.day.getHours())
         self.surplus = surplus
+        print("SURCHANGE-A", self.day.getHours())
+        self.triggerCallback('surplus')
+
     def setOrdering(self, ordering):
         self.ordering = ordering
+        self.triggerCallback('ordering')
 
-    def triggerCallback(self):
+    def triggerCallback(self, itemName):
         for callback in self.callbacks:
-            callback(self)
+            callback(self, itemName)
+
+    def addCallback(self, newCallback, check=True):
+        assert check and not (newCallback in self.callbacks)
+        self.callbacks.append(newCallback)
+
+    def removeCallback(self, callback, check=True):
+        assert check and (callback in self.callbacks)
+        self.callbacks.remove(callback)
 
     def getDuration(self, seconds=True):
         # print("DURATION-SLOT", self.duration)
@@ -92,7 +121,9 @@ class TimeSlot(object):
 
 
 class Day(object):
-    records = {}
+    RECORDS = {}
+    FLAGS = mTypes.Enum('B', 'W', 'F')
+    FLAG_DEPLETES = {FLAGS.B: 2, FLAGS.W: 2, FLAGS.F: 1}
 
     def __init__(
             self, date, reasons, valid,
@@ -110,8 +141,11 @@ class Day(object):
         self.valid = valid
         self.fake = fake
 
+        self.callbacks = []
+        self.dentalSessions = None
+
         self.nextDay = None
-        self.previousDay = None
+        self.prevDay = None
 
         self.debt = debt
         self.dental = None
@@ -122,7 +156,7 @@ class Day(object):
         groups = pattern.match(date).groups()
         dd, mm, yy = [int(value) for value in groups]
         self.datetime = datetime.datetime(yy, mm, dd)
-        type(self).records[self.datetime] = self
+        type(self).RECORDS[self.datetime] = self
         """
 
     def __len__(self):
@@ -132,6 +166,15 @@ class Day(object):
         self.slotAdd(TimeSlot(
             parentDay=self, **rawSlot
         ))
+
+    def getIndex(self):
+        index, day = 0, self
+
+        while day.prevDay is not None:
+            day = day.prevDay
+            index += 1
+
+        return index
 
     def remove(self, ID):
         assert ID is not None
@@ -159,14 +202,8 @@ class Day(object):
             'timeSlots': self.timeSlots,
             'reasons': self.reasons,
             'valid': self.valid,
-            'debt': self.debt
+            'debt': self.getDebt()
             }
-
-    def getDebt(self, secomds=True):
-        if secomds is True:
-            return self.debt
-
-        return self.debt / 3600
 
     def getDebtHours(self):
         return self.getDebt(False)
@@ -180,10 +217,37 @@ class Day(object):
     def slotAdd(self, slot):
         assert slot not in self.timeSlots
         self.timeSlots.append(slot)
+        slot.addCallback(self.onSlotChange)
+
+    def resetCarries(self):
+        self.dentalSessions = None
+        self.debt = None
+
+    def resetAllCarries(self):
+        day = self
+        while day.nextDay is not None:
+            day.resetCarries()
+            day = day.nextDay
+
+    def onSlotChange(self, slot, changeType):
+        for callback in self.callbacks:
+            self.resetAllCarries()
+            callback(self, slot, changeType)
+
+    def addCallback(self, newCallback, check=True):
+        assert check and not (newCallback in self.callbacks)
+        self.callbacks.append(newCallback)
+
+    def removeCallback(self, callback, check=True):
+        assert check and (callback in self.callbacks)
+        self.callbacks.remove(callback)
 
     @staticmethod
     def isDentalSlot(slot):
-        return Day.isDentalName(slot['name'])
+        return (
+            Day.isDentalName(slot['name']) and
+            slot.surplus == 1
+        )
 
     @staticmethod
     def isDentalName(name):
@@ -206,37 +270,83 @@ class Day(object):
         duration += self.getSlotsHourCount('walk', 'socialised')
         return duration
 
-    def getDental(self, sessions):
-        regexFlags = "([BWF])?" * 3
-        pattern = re.compile('dental care: %s(?: .*)?$' % regexFlags)
-
-        for slot in self.timeSlots:
-            regex = pattern.match(slot['name'])
-            if regex == None: continue # no match
-            matches = regex.groups()
-            #print(matches)
-
-            for flag in matches:
-                if flag in sessions:
-                    sessions[flag] += 1
-
-        #print("SASS", sessions)
-        self.assignDental(sessions)
-        sessions["B"] = max([-2, sessions["B"] - 2])
-        sessions["W"] = max([-2, sessions["W"] - 2])
-        sessions["F"] = max([-1, sessions["F"] - 1])
-        return sessions
-
-    def assignDental(self, sessions):
+    def _assignDental(self, sessions):
         #print(self.date, sessions)
         self.dental = copy.deepcopy(sessions)
 
-    def isDentalValid(self):
-        if self.dental == None:
-            return False
+    def getDebt(self, seconds=True):
+        if self.debt is None:
+            if self.prevDay is not None:
+                day, propagateDays = self.prevDay, []
 
-        for flag in self.dental:
-            if self.dental[flag] < 0:
+                while day.debt is None:
+                    # collect all days with unfilled debt
+                    propagateDays.append(day)
+                    day = day.prevDay
+                for day in reversed(propagateDays):
+                    # propagate the filling of all debts
+                    day.getDebt()
+
+                assert self.prevDay.debt is not None
+                prevDebt = self.prevDay.getDebt()
+                self.debt = prevDebt + self.getSurplus()
+            else:
+                # first day's debt is surplus
+                self.debt = self.getSurplus()
+
+        assert self.debt is not None
+        return self.debt if seconds else self.debt / 3600
+
+    def getDental(self):
+        if self.dentalSessions is None:
+            session = FrozenDict(_freeze=False)
+            session.loadTemplate(self.FLAGS, default=0)
+            pattern = re.compile(
+                "dental care: ([BWF])?([BWF])?([BWF])?(?: .*)?$"
+            )
+
+            for slot in self.timeSlots:
+                regex = pattern.match(slot['name'])
+                if regex is None:
+                    continue
+
+                matches = regex.groups()
+                # print(matches)
+
+                for flag in matches:
+                    if flag in session:
+                        session[flag] += 1
+
+            if self.prevDay is not None:
+                day, propagateDays = self.prevDay, []
+
+                while day.dentalSessions is None:
+                    # collect all days with unfilled debt
+                    propagateDays.append(day)
+                    day = day.prevDay
+                for day in reversed(propagateDays):
+                    # propagate the filling of all debts
+                    day.getDental()
+
+                prevsess = self.prevDay.dentalSessions
+                assert prevsess is not None
+                for flag in session:
+                    carry = prevsess[flag] - self.FLAG_DEPLETES[flag]
+                    session[flag] += max(carry, 0)
+
+                session.freeze()
+
+            self.dentalSessions = session
+
+        assert self.dentalSessions is not None
+        return self.dentalSessions
+
+    def isDentalValid(self):
+        dental = self.getDental()
+        print(self.date, dental)
+
+        for flag in dental:
+            if dental[flag] < self.FLAG_DEPLETES[flag]:
                 return False
 
         return True
@@ -265,7 +375,8 @@ class Day(object):
         socialised = 'socialised' in [
             slot.name for slot in self.getSlots(0.5, False)
             ] or self.isDentalValid()
-        
+
+        # print("VALID SIGN", valid, hours, socialised)
         if valid == 'F':
             valid = (hours >= 6) and socialised
         elif valid == 'C':
@@ -550,9 +661,26 @@ class History(object):
                     daysBetween -= 1
                     extraDays += 1
 
+        prevDay = None
+        for i in range(len(patchedDays)):
+            currentDay = patchedDays[i]
+            nextDay = None
+
+            if i < len(patchedDays) - 1:
+                nextDay = patchedDays[i + 1]
+                currentDay.nextDay = nextDay
+
+            if prevDay is not None:
+                currentDay.prevDay = prevDay
+
+            prevDay = currentDay
+
         return patchedDays
 
     def fillDebt(self, days):
+        pass
+
+    def _fillDebt(self, days):
         dentalSessions = {'B': 0, 'F': 0, 'W': 0}
         prevDebt = 0
 
@@ -627,7 +755,7 @@ class History(object):
             days.append(day)
 
         days = self.patchDays(days)
-        days = self.fillDebt(days)
+        # days = self.fillDebt(days)
         self.days = days
         return days
 
@@ -770,7 +898,7 @@ class History(object):
             prevDebt = debt
 
         days = self.patchDays(days[::-1])
-        days = self.fillDebt(days)
+        # days = self.fillDebt(days)
         self.days = days
 
         if output:

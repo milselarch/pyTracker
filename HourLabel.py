@@ -10,7 +10,7 @@ import importlib
 dk = importlib.__import__('dkinter')
 render = importlib.__import__('renderer')
 CmdTypes = importlib.__import__('CmdTypes')
-Q_TYPES = CmdTypes.CmdTypes()
+Q_TYPES = CmdTypes.CmdTypes
 
 
 class HourLabel(dk.PlusFrame):

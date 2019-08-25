@@ -6,7 +6,7 @@ import platform
 import importlib
 import CmdTypes
 import HistBar
-QTYPES = CmdTypes.CmdTypes()
+QTYPES = CmdTypes.CmdTypes
 
 dk = importlib.__import__('dkinter')
 #txtHistory = importlib.__import__('history parser 0-02')
@@ -49,6 +49,8 @@ class histGraph(Frame):
 
         self.factor = 0.88
         self.cTotal = 1
+
+        self.maxDebt = None
         self.days = None
 
         self.begin = 0
@@ -125,7 +127,7 @@ class histGraph(Frame):
             command=self.xview
             )
 
-    def xview(self,*args,**kwargs):
+    def xview(self, *args, **kwargs):
         """
         grapher 0-13 update:
         ----------------------------
@@ -336,118 +338,52 @@ class histGraph(Frame):
         cTotal = (1-self.factor**(k+1))/(1-self.factor)
         return(cTotal)
 
-    def drawDebtLines(self,debtCoords):
-        self.canvas.create_rectangle(
-            (
+    def drawDebtGap(self):
+        coords = (
             self.leftOffset,
             self.baseLine,
             self.scrollWidth,
-            self.baseLine+self.botSep
-            )
-
-            ,fill='white'
-            ,width=0
-            ,tags=('white_gap',)
+            self.baseLine + self.botSep
         )
 
-        #print(debtCoords[::2]
-        self.canvas.create_line(
-            debtCoords
-            ,fill='grey32'
-            #self.getColour((maxDebt-abs(day.debt))/20)
-            ,width=3
-            #,joinstyle='round'
-            #,smooth=True
-            ,stipple='gray25'
-            ,tags=('debt_line',)
-            )
-        self.canvas.create_line(
-            debtCoords
-            ,fill='grey32'
-            #self.getColour((maxDebt-abs(day.debt))/20)
-            ,width=3
-            #,joinstyle='round'
-            #,smooth=True
-            ,stipple='gray75'
-            ,tags=('debt_line2',)
-            )
+        self.canvas.create_rectangle(
+            coords, fill='white', width=0,
+            tags=('white_gap',)
+        )
 
-        #self.canvas.tag_lower('white_gap')
-        self.canvas.tag_lower('debt_line2')
+    def getMaxDebt(self):
+        self.maxDebt = max([
+            abs(day.getDebt()) for day in self.days
+        ])
     
     def makeSlots(self, days):
         del self.histBars[:]
-
         self.days = days
-        cTotal, cHours = 0, 0
         pastX = self.leftOffset
+        self.getMaxDebt()
 
-        pastDebt = 0
-        debtStarted = False
-        maxDebt = max([abs(day.debt) for day in self.days])
-        debtCoords = []
-        print(maxDebt)
-
-        scaleFactor = self.baseLine / maxDebt
-        print("SCALE FACTER", scaleFactor)
-        
+        prevHist = None
         for k in range(len(self.days)):
-            cTotal += self.factor**k
             day = self.days[k]
 
             histbar = HistBar.HistBar(self, self.days, day)
+            if prevHist is not None:
+                prevHist.setNext(histbar)
+                histbar.setPrev(prevHist)
+
             histbar.render()
-
             self.histBars.append(histbar)
-            # print('SLOT K',day)
 
-            hours = day.getHours()
-            if day.getValid() is not None:
-                cHours += hours
-
-            self.drawCummulative(cHours,cTotal,pastX)
-            # print(cHours/cTotal)
-            # self.drawDebt(maxDebt,day.debt,pastX)
-            # self.drawCummulative(cHours,cTotal,pastX)
-
-            if debtStarted:
-                dd = 2 * (self.dayWidth // 2) + 1
-                # print(day.debt)
-                debtCoords += [
-                    pastX + dd,
-                    self.baseLine - day.debt * scaleFactor +
-                    self.botSep/2
-                    ]
-
-            #print(day.debt)
-            #print(cHours/cTotal)
-            cHours *= self.factor
             pastX += self.dayWidth
-            if day.debt != 0:
-                debtStarted = True
-            
-            pastDebt = day.debt
-
-        """
-        self.canvas.create_line(
-            debtCoords
-            ,fill='white'
-            ,width=10
-            ,tags=('white_sep',)
-        )
-        """
+            prevHist = histbar
 
         self.scrollWidth = pastX + self.rightOffset
-        self.drawDebtLines(debtCoords)    
+        self.drawDebtGap()
         self.drawQuotaLines()
         
         self.canvas.tag_raise('date label')
-        print(self.scrollWidth)
-        self.canvas.config(
-            scrollregion = (
-                0,0,max(self.scrollWidth,self.width),1
-                )
-            )
+        graphWidth = max(self.scrollWidth, self.width)
+        self.canvas.config(scrollregion=(0, 0, graphWidth, 1))
         self.canvas.xview('moveto', 1)
 
 

@@ -10,7 +10,7 @@ dk = importlib.__import__('dkinter')
 render = importlib.__import__('renderer')
 history = importlib.__import__('history parser')
 CmdTypes = importlib.__import__('CmdTypes')
-Q_TYPES = CmdTypes.CmdTypes()
+Q_TYPES = CmdTypes.CmdTypes
 
 
 class InfoBox(Frame):
@@ -241,10 +241,10 @@ class InfoBox(Frame):
             self.dateLbl.config(text=day.date.replace('-', '/'))
             debtStr = str(round(day.getDebtHours(), 2))
 
-            if day.debt > 0:
+            if day.getDebt() > 0:
                 debtText = '+' + debtStr
                 debtColor = '#f44034'
-            elif day.debt < 0:
+            elif day.getDebt() < 0:
                 debtText = debtStr
                 debtColor = '#3d71ff'
             else:
