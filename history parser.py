@@ -96,6 +96,7 @@ class TimeSlot(object):
 
     def delete(self):
         self.day.remove(self.ID)
+        self.triggerCallback('deletion')
 
     def __getitem__(self, item):
         if item == 'name':
@@ -507,7 +508,7 @@ class History(object):
 
     def getDay(
             self, rawSlots, date, valid, reasons,
-            debt=None, fake=False
+            debt=None, fake=False, editable=False
         ):
         # chunk this wth the data
         slots, i = [], 0
@@ -515,7 +516,7 @@ class History(object):
 
         day = Day(
             date, reasons, valid,
-            debt=debt, fake=fake
+            debt=debt, fake=fake, editable=editable
         )
         
         while i < len(rawSlots):
@@ -611,6 +612,7 @@ class History(object):
         todayStringDate = self.stringFromDate(Datetime.now())
         lastDay = days[-1]
         today = self.getDay(
+            editable=lastDay.editable,
             date=todayStringDate,
             rawSlots=[],
             reasons=[],
@@ -645,6 +647,7 @@ class History(object):
                     newDate = date + datetime.timedelta(days=extraDays)
                     newDateString = self.stringFromDate(newDate)
                     newDay = self.getDay(
+                        editable=day.editable,
                         date=newDateString,
                         rawSlots=[],
                         reasons=[],
@@ -656,7 +659,7 @@ class History(object):
                     # print(newDay.date, 'NEW', day.date, nextDay.date)
                     # print('NEWDATESTRING', day.date, newDay.date, nextDay.date)
                     # input('MEH >> ')
-                    self.mapping[newDay.date] = day
+                    self.mapping[newDay.date] = newDay
                     patchedDays.append(newDay)
                     daysBetween -= 1
                     extraDays += 1

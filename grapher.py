@@ -253,10 +253,11 @@ class histGraph(Frame):
                     date = tag[5:]
                     break
 
+        print("ACC DATE", date)
         day = self.days[date]
         return(day)
 
-    def onCnvLeave(self,event):
+    def onCnvLeave(self, event):
         self.onMasterHover(None)
 
     def onCnvEnter(self, event):
