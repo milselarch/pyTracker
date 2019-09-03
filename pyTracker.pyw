@@ -83,7 +83,7 @@ class DataApp(dk.PlusFrame):
         
         self.graph = grapher.histGraph(self)
         self.graph.height = self.graphHeight
-        self.graph.grid(row=100,column=100,sticky='nsew')
+        self.graph.grid(row=100, column=100, sticky='nsew')
 
         #self.rowconfigure(100, weight=1)
         self.columnconfigure(100, weight=1)
@@ -103,7 +103,7 @@ class DataApp(dk.PlusFrame):
         self.infoBox.grid(
             row=0, column=300, sticky='ns',
             rowspan=300
-            )
+        )
 
         self.loadIcon = LoadingIcon.LoadingIcon(self)
         self.menuFrame.load(self.loadIcon)
@@ -115,12 +115,9 @@ class DataApp(dk.PlusFrame):
 
     def onDefault(self):
         filename = filedialog.askopenfilename(
-            parent=self, initialdir=''
-            ,filetypes=[
-                ("Text files","*.txt")
-                #,("SQLite","*.db")
-                ]
-            )
+            parent=self, initialdir='',
+            filetypes=[("Text files", "*.txt")]
+        )
 
         extension = filename[filename.rindex('.'):]
         if extension == '.txt':
@@ -193,6 +190,9 @@ class DataApp(dk.PlusFrame):
     def refreshInfoBox(self):
         self.infoBox.forcePopulate(self.ThreadHist[-1], lock=True)
 
+    def loadSettings(self):
+        Settings
+
     def onCnvEnter(self,day):
         #print(day['date'])
         #print(day != None)
@@ -212,7 +212,7 @@ class DataApp(dk.PlusFrame):
             return str(widget).index(str(parent)) == 0
 
         return False
-    
+
     def onMouseWheel(self, event):
         # event.delta equation is not cross-platform
         wid = event.widget

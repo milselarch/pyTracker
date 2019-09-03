@@ -52,7 +52,7 @@ class HistBar(object):
         propagations = 0
         histbar = self
 
-        while histbar.nextHistBar is not None:
+        while histbar is not None:
             histbar.resetCarries()
             histbar.refresh()
             histbar = histbar.nextHistBar

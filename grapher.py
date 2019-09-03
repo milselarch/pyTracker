@@ -9,6 +9,7 @@ import HistBar
 QTYPES = CmdTypes.CmdTypes
 
 dk = importlib.__import__('dkinter')
+SettingsBox = importlib.__import__('SettingsBox')
 #txtHistory = importlib.__import__('history parser 0-02')
 
 def hexToRgb(value):
@@ -26,6 +27,7 @@ def rgbToHex(rgb):
 class histGraph(Frame):
     def __init__(self, master):
         Frame.__init__(self, master)
+        self.settingsIcon = None
         self.refreshIcon = None
         self.histBars = []
 
@@ -54,12 +56,13 @@ class histGraph(Frame):
         self.days = None
 
         self.begin = 0
-        self.mid = self.width/2
+        self.mid = self.width / 2
         self.end = self.width
         self.scrollState = 'end'
         self['bg'] = 'white'
 
         self.updatable = True
+        self.font = 'Anson'
 
         """
         self.master.overrideredirect(True)
@@ -78,10 +81,12 @@ class histGraph(Frame):
         self.grid()
 
     def loadIcons(self, master):
-        if self.refreshIcon == None:
+        if self.refreshIcon is None:
             self.refreshIcon = RefreshMenuIcon(self, master)
+        if self.settingsIcon is None:
+            self.settingsIcon = SettingsMenuIcon(self, master)
 
-        return (self.refreshIcon,)
+        return self.settingsIcon, self.refreshIcon
 
     def loop(self):
         if self.scrollState == 'end':
@@ -96,15 +101,18 @@ class histGraph(Frame):
         #height = self.height
         #self.canvasHolder = Frame(self)
 
-        self.canvasFrame = Frame(self,bg='white')
-        self.canvasFrame.bind("<Configure>",self.resize)
-        self.canvasFrame.grid(row=100,column=100,sticky='nsew')
-        self.columnconfigure(100,weight=1)
-        self.rowconfigure(100,weight=1)
+        self.canvasFrame = Frame(self, bg='white')
+        self.canvasFrame.bind("<Configure>", self.resize)
+        self.canvasFrame.grid(row=100, column=100, sticky='nsew')
+        self.columnconfigure(100, weight=1)
+        self.rowconfigure(100, weight=1)
+
+        self.settingsBox = SettingsBox.SettingsBox(self)
+        self.settingsDisplay(False)
 
         self.canvas = Canvas(
-            self.canvasFrame #, width=self.width, height=self.height
-            ,bg='white', highlightthickness=0, height=self.height
+            self.canvasFrame, bg='white', highlightthickness=0,
+            height=self.height
             )
         #self.bind_all('<MouseWheel>',self.onMouseWheel)
         self.canvas.grid(row=100,column=100,sticky='nsew')
@@ -115,6 +123,15 @@ class histGraph(Frame):
         self.canvas.bind('<ButtonPress-1>', self.onCnvPress)
         #self.canvas.bind('<Motion>', self.onCnvEnter)
         #self.xview('moveto',1)
+
+    def settingsDisplay(self, display=True):
+        if display is True:
+            self.settingsBox.grid(row=100, column=100)
+        else:
+            self.settingsBox.grid_forget()
+
+    def hideSettings(self):
+        self.settingsBox.grid_forget()
 
     def reset(self):
         self.canvas.delete('all')
@@ -151,7 +168,7 @@ class histGraph(Frame):
             
         #print(self.canvas.canvasx(0),*args,**kwargs)
 
-    def movetoPixels(self,scroll_x):
+    def movetoPixels(self, scroll_x):
         oldincx = self.canvas["xscrollincrement"]
         #oldincy = self.canvas["yscrollincrement"]
         self.canvas["xscrollincrement"] = 1
@@ -163,7 +180,7 @@ class histGraph(Frame):
         self.canvas["xscrollincrement"] = oldincx
         #self.canvas["yscrollincrement"] = oldincy
         
-    def resize(self,event):
+    def resize(self, event):
         #self.update_idletasks()
         #width = self.canvasFrame.winfo_width()
         #height = self.canvasFrame.winfo_height()
@@ -187,7 +204,7 @@ class histGraph(Frame):
             self.canvas.xview_moveto(0)
             #print('b')
             #self.canvas.update_idletasks()
-            self.mid = self.begin+self.width/2
+            self.mid = self.begin + self.width/2
         else:
             self.movetoPixels(self.mid-event.width/2)
             #self.canvas.update_idletasks()
@@ -236,8 +253,8 @@ class histGraph(Frame):
 
     def acquireTag(self,x):
         IDs = self.canvas.find_overlapping(
-            x, self.baseLine
-            ,x+1, self.baseLine-1
+            x, self.baseLine,
+            x+1, self.baseLine-1
         )
 
         #print(IDs)
@@ -387,6 +404,56 @@ class histGraph(Frame):
         self.canvas.config(scrollregion=(0, 0, graphWidth, 1))
         self.canvas.xview('moveto', 1)
 
+
+class SettingsMenuIcon(dk.Button):
+    def __init__(self, origin, pyTracker):
+        """
+        widget made in response Frame, passed to menu?
+
+        origin in this case would be widget that menu icon
+        widget's activity response is directed to
+        """
+        self.origin = origin
+        self.pyTracker = pyTracker
+        self.showSettings = False
+        self.menu = None
+
+    def load(self, menu):
+        self.menu = menu
+
+        dk.Button.__init__(
+            self, self.menu,
+            font=('Anson', 16, ''), fg='grey72',
+            highlightcolor='white', bg='white',
+            hoverFg='#1b9eea', pressFg='#417aeb',
+            text="⚙", onRelease=self.onLoadSettings
+        )
+
+        self.grid(
+            row=100, column=self.menu.acquireColumn(self),
+            sticky='se', padx=(0, 10)
+        )
+
+    def onLoadSettings(self, event, propagate=True):
+        if self.showSettings:
+            self.showSettings = False
+            if propagate:
+                self.origin.settingsDisplay(False)
+
+            self.config(
+                hoverFg='#ff9b5d', pressFg='#f44034',
+                fg='grey32'
+            )
+
+        else:
+            self.showSettings = True
+            if propagate:
+                self.origin.settingsDisplay(True)
+
+            self.config(
+                hoverFg='#1b9eea', pressFg='#417aeb',
+                fg='grey72'
+            )
 
 """
 python class should define single icon, pass from frame

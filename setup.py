@@ -34,9 +34,9 @@ options = {
 }
 
 setup(
-    name = "pyTracker",
-    options = options,
-    version = "2.5.4",
-    description = 'pyTracker with oranged dental slot indicators',
-    executables = executables
+    name="pyTracker",
+    options=options,
+    version="2.5.4",
+    description='pyTracker with oranged dental slot indicators',
+    executables=executables
 )

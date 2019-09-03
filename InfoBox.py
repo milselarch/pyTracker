@@ -41,7 +41,7 @@ class InfoBox(Frame):
         self.grid(sticky='nsew', padx=25, pady=30)
 
     def loadIcons(self, master):
-        if self.hideIcon == None:
+        if self.hideIcon is None:
             self.hideIcon = HideMenuIcon(self, master)
 
         return (self.hideIcon,)
@@ -69,7 +69,7 @@ class InfoBox(Frame):
             self.header, text='27-7-2016', fg='grey42'
             , bg='white', font=self.datefont
             )
-        self.dateLbl.grid(column=100,sticky='w')
+        self.dateLbl.grid(column=100, sticky='w')
         self.debtLbl = Label(
             self.header, text='0', fg='grey42'
             , bg='white', font=('Anson',12)
@@ -95,19 +95,19 @@ class InfoBox(Frame):
         self.commentBox = Frame(self.commentWrapper, bg='grey82')
         self.commentWhite = Frame(self.commentBox, bg='white')
         self.comments = Text(
-            self.commentWhite, width=20, height=3, bd=2
-            ,background='white', relief='flat'
-            ,font=self.commentsFont, fg='grey32', highlightcolor='white'
-            ,selectbackground='grey32'
+            self.commentWhite, width=20, height=3, bd=2,
+            background='white', relief='flat', font=self.commentsFont,
+            fg='grey32', highlightcolor='white',
+            selectbackground='grey32'
             )
         self.comments.grid(
-            row=100,column=100,padx=3,pady=3,sticky='nsew'
+            row=100, column=100, padx=3, pady=3, sticky='nsew'
             )
         #self.rowconfigure(100, weight=1)
         #self.commentBox.columnconfigure(100, weight=1)
 
         self.commentWhite.grid(
-            padx=2,pady=2,row=100,column=100,sticky='nsew'
+            padx=2, pady=2, row=100, column=100, sticky='nsew'
             )
         self.commentBox.grid(row=100,column=100,sticky='ew')
         self.commentWrapper.columnconfigure(100, weight=1)
@@ -128,6 +128,8 @@ class InfoBox(Frame):
             row=300,column=100, pady=(14, 0), sticky='ew'
             )
 
+        self.preload()
+
     def enableAddButton(self, enable=True):
         if enable:
             self.addBttn.grid(
@@ -136,7 +138,7 @@ class InfoBox(Frame):
         else:
             self.addBttn.grid_forget()
 
-    def forcePopulate(self,*args,**kwargs):
+    def forcePopulate(self, *args, **kwargs):
         self.date = None
         self.activeSlot = None
         self.lastActiveID = None
@@ -216,6 +218,17 @@ class InfoBox(Frame):
         self.hourList.update()
         self.activeSlot.makeInactive()
         self.activeSlot = None
+
+    def preload(self):
+        # load dummy data to resize InfoBox
+        day = history.Day('1970-1-1', [], 'F')
+        slot = history.TimeSlot(
+            ID=1, parentDay=day, name='test',
+            duration=1, surplus=1, bind=True
+        )
+
+        listItem = self.slotLoad(0, day, slot)
+        listItem.frame.makeInactive()
 
     def populate(self, day, lock=False):
         if day is None:
