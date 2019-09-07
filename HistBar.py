@@ -113,6 +113,7 @@ class HistBar(object):
         assert self.prevHistBar is not None
         currentDebtCoords = self.getDebtCoords()
         previousDebtCoords = self.prevHistBar.getDebtCoords()
+        assert currentDebtCoords != previousDebtCoords
         coords = previousDebtCoords + currentDebtCoords
 
         # print(debtCoords[::2]

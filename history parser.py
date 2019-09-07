@@ -40,6 +40,7 @@ class TimeSlot(object):
         self.name = name
         self.duration = duration
         self.surplus = surplus
+        self.surplus = surplus
         self.ordering = ordering
         self.stamp = stamp
         self.ID = ID
@@ -226,7 +227,8 @@ class Day(object):
 
     def resetAllCarries(self):
         day = self
-        while day.nextDay is not None:
+
+        while day is not None:
             day.resetCarries()
             day = day.nextDay
 
