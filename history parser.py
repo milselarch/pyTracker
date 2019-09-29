@@ -1,6 +1,7 @@
 import copy
 import threading
 import datetime
+import hashlib
 from mTypes import FrozenDict
 import mTypes
 import sqlite3
@@ -29,12 +30,13 @@ class TimeSlot(object):
     def __init__(
         self, parentDay, name, duration, surplus,
         ID=None, ordering=None, stamp=None,
-        durationAsHours=False, bind=False
+        durationAsHours=False, bind=False,
+        tieToParent=True
     ):
         if durationAsHours:
             duration *= 3600
 
-        assert isinstance(parentDay, Day)
+        assert not tieToParent or isinstance(parentDay, Day)
         self.callbacks = []
         self.day = parentDay
         self.name = name
@@ -57,6 +59,17 @@ class TimeSlot(object):
             'stamp': self.stamp,
             'ID': self.ID
         }
+
+    def encode(self):
+        return str(self.toDict()).encode()
+
+    def getHash(self, header=""):
+        m = hashlib.shake_128()
+        encoded_header = str(header).encode()
+        m.update(encoded_header)
+        data = self.encode()
+        m.update(data)
+        return m.hexdigest(32)
 
     def setName(self, name):
         self.name = name
@@ -699,6 +712,77 @@ class History(object):
                 prevDebt = days[k].debt
 
         return days
+
+    def getUnupdatedSlots(self):
+        self.cursor.execute("""
+        SELECT 
+            ID AS localID,
+            stamp AS stamp,
+            title AS title,
+            duration AS duration,
+            surplus AS surplus,
+            ordering AS ordering
+        FROM timeslots
+        WHERE localID NOT IN (
+            SELECT localID
+            FROM transactions
+        ) 
+
+        UNION
+
+        SELECT 
+            timeslots.ID AS localID,
+            timeslots.stamp AS stamp,
+            timeslots.title AS title,
+            timeslots.duration AS duration,
+            timeslots.surplus AS surplus,
+            timeslots.ordering AS ordering
+        FROM (
+            transactions JOIN timeslots
+            ON transactions.localID = timeslots.ID
+        ) AS t
+        INNER JOIN (
+            SELECT localID, MAX(stamp) AS stamp
+            FROM transactions
+            GROUP BY localID
+        ) AS t2 ON (
+           t.localID = t2.localID AND
+           t.stamp = t2.stamp
+        )
+        """)
+
+    def addEditTransaction(self, slot):
+        operation = "EDIT"
+        hash = slot.getHash(operation)
+        cursor = self.database.cursor()
+        cursor.execute("""
+            INSERT INTO transactions (
+                localID, stamp, slotHash, operation, data
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            slot.ID, int(time.time()), hash, operation,
+            slot.encode()
+        ))
+
+    def coverTransactions(self):
+        self.getUnupdatedSlots()
+
+        while True:
+            row = self.cursor.fetchone()
+            if row is None:
+                break
+
+            ID, stamp, title, duration, surplus, ordering = row
+            slot = TimeSlot(
+                parentDay=None, name=title, duration=duration,
+                surplus=surplus, ID=ID, ordering=ordering,
+                tieToParent=False
+            )
+
+            self.addEditTransaction(slot)
+            print("ROW", row)
+
+        self.database.commit()
 
     def readDatabase(self, databaseFile=None, output=False):
         self.loadType = 'database'

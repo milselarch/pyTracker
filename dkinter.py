@@ -15,6 +15,7 @@ def dropbox(url):
         )
     return(url)
 
+
 class Button(Frame):
     ID = 0
     tagNames = []
@@ -119,8 +120,8 @@ class Button(Frame):
         self.addTag(self.lbl)
         self.addTag(self.holder)
 
-        self.bind_class(self.tagName,'<ButtonPress-1>',self._press)
-        self.bind_class(self.tagName,'<ButtonRelease-1>',self._release)
+        self.bind_class(self.tagName, '<ButtonPress-1>',self._press)
+        self.bind_class(self.tagName, '<ButtonRelease-1>',self._release)
         self.bind_class(self.tagName, '<Enter>', self._enter)
         self.bind_class(self.tagName, '<Leave>', self._leave)
         #super(self.__class__,self).bind('<Enter>',self._enter)

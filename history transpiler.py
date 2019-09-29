@@ -61,8 +61,14 @@ def transpile(src, dest):
         CREATE TABLE IF NOT EXISTS transactions(
             ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
             stamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            operation TEXT NOT NULL,
-            data TEXT NOT NULL
+            localID INTEGER NOT NULL,
+            syncID INTEGER UNIQUE DEFAULT NULL,
+            slotHash VARCHAR(512) DEFAULT NULL,
+            syncHash VARCHAR(512) DEFAULT NULL,
+            operation VARCHAR(128) NOT NULL,
+            data TEXT NOT NULL,
+            
+            FOREIGN KEY (localID) REFERENCES timeslots(ID)
             );
         """)
 

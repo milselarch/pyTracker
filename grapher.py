@@ -1,6 +1,7 @@
 from tkinter import *
 from tkinter import ttk
 
+import time
 import copy
 import platform
 import importlib
@@ -59,6 +60,8 @@ class histGraph(Frame):
         self.mid = self.width / 2
         self.end = self.width
         self.scrollState = 'end'
+        self.loading = False
+        self.lastUpdate = 0
         self['bg'] = 'white'
 
         self.updatable = True
@@ -92,9 +95,32 @@ class histGraph(Frame):
         if self.scrollState == 'end':
             self.canvas.xview_moveto(1)
 
+        empty = self.master.isQueueEmpty()
+        clockNow = time.time()
+        # print("PINTATIO", empty, self.days, self.loading)
+
+        if empty and (self.days is not None) and not self.loading:
+            loadType = self.days.getLoadType()
+            timePassed = clockNow - self.lastUpdate
+
+            # print("LOADTYPE", loadType, timePassed)
+            if (loadType == 'database') and (timePassed > 5):
+                self.lastUpdate = clockNow
+                # print("NEW RREQUASDSAD")
+                self.master.putRequest({
+                    'cmd': QTYPES.UPDATE_TRANSACTIONS,
+                    'callback': self.updateTransactions
+                })
+
+                #print("GRABS", self.master.writeQueue.get())
+
         #elif self.scrollState == 'begin':
         #    self.canvas.xview_moveto(0)
         self.after(20, self.loop)
+
+    def updateTransactions(self, data):
+        # print("DATEASASSSSSs")
+        pass
 
     def make(self):
         #width = self.width
@@ -336,26 +362,6 @@ class histGraph(Frame):
                 ,fill='white', dash=(4,4)
                 )
 
-    def drawCummulative(self,cHours,cTotal,pastX):
-        cLength = cHours/cTotal
-        cFill = self.getColour(cLength)
-
-        dayWidth = 2*(self.dayWidth//2)+1        
-
-        self.canvas.create_rectangle(
-            pastX
-            ,self.baseLine+self.botSep
-            ,pastX+dayWidth
-            ,self.baseLine+self.cHourHeight*cLength
-            +self.botSep
-            ,fill=cFill
-            ,width=0
-            )
-
-    def getCTotal(self,k):
-        cTotal = (1-self.factor**(k+1))/(1-self.factor)
-        return(cTotal)
-
     def drawDebtGap(self):
         coords = (
             self.leftOffset,
@@ -376,6 +382,7 @@ class histGraph(Frame):
     
     def makeSlots(self, days):
         del self.histBars[:]
+        self.loading = True
         self.days = days
         pastX = self.leftOffset
         self.getMaxDebt()
@@ -403,6 +410,8 @@ class histGraph(Frame):
         graphWidth = max(self.scrollWidth, self.width)
         self.canvas.config(scrollregion=(0, 0, graphWidth, 1))
         self.canvas.xview('moveto', 1)
+        self.lastUpdate = time.time()
+        self.loading = False
 
 
 class SettingsMenuIcon(dk.Button):
@@ -441,8 +450,8 @@ class SettingsMenuIcon(dk.Button):
                 self.origin.settingsDisplay(False)
 
             self.config(
-                hoverFg='#ff9b5d', pressFg='#f44034',
-                fg='grey32'
+                hoverFg='#1b9eea', pressFg='#417aeb',
+                fg='grey72'
             )
 
         else:
@@ -451,8 +460,8 @@ class SettingsMenuIcon(dk.Button):
                 self.origin.settingsDisplay(True)
 
             self.config(
-                hoverFg='#1b9eea', pressFg='#417aeb',
-                fg='grey72'
+                hoverFg='#ff9b5d', pressFg='#f44034',
+                fg='grey32'
             )
 
 """

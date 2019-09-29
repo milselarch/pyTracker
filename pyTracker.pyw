@@ -128,6 +128,13 @@ class DataApp(dk.PlusFrame):
         self.configData.writeOut()
         self.openFile(filename)
 
+    def isQueueEmpty(self):
+        return self.readQueue.empty()
+
+    def putRequest(self, request):
+        print("PUT REQEUEST", request)
+        self.writeQueue.put(request)
+
     def pollQueue(self):
         if self.readQueue.empty():
             self.loadIcon.setstatus(False)
@@ -189,9 +196,6 @@ class DataApp(dk.PlusFrame):
 
     def refreshInfoBox(self):
         self.infoBox.forcePopulate(self.ThreadHist[-1], lock=True)
-
-    def loadSettings(self):
-        Settings
 
     def onCnvEnter(self,day):
         #print(day['date'])

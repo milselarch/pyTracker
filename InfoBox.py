@@ -98,7 +98,7 @@ class InfoBox(Frame):
             self.commentWhite, width=20, height=3, bd=2,
             background='white', relief='flat', font=self.commentsFont,
             fg='grey32', highlightcolor='white',
-            selectbackground='grey32'
+            selectbackground='grey32', highlightthickness=0
             )
         self.comments.grid(
             row=100, column=100, padx=3, pady=3, sticky='nsew'
