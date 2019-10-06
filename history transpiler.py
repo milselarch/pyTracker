@@ -8,28 +8,6 @@ import config
 conf = config.config()
 txtHistory = importlib.__import__('history parser')
 
-
-def transact(cursor, command, params, origin=None):
-    if origin == None:
-        origin = conf["ID"]
-
-    cursor.execute(command, params)
-    transaction = {
-        "command": command,
-        "params": params
-    }
-
-    cursor.execute("""
-        INSERT INTO transactions (
-            epochDays, stamp, origin, name
-        ) VALUES (
-            ?, ?, ?, ?, ?
-        )
-    """, (
-        epochDays, timestamp, conf["ID"], slotName
-    ))
-
-
 def transpile(src, dest):
     hist = txtHistory.History()
     hist.read(src)
@@ -47,7 +25,8 @@ def transpile(src, dest):
             duration INTEGER NOT NULL,
             surplus INTEGER NOT NULL,
             syncID INTEGER UNIQUE DEFAULT NULL,
-            syncHash VARCHAR(512) DEFAULT NULL,
+            syncHash VARCHAR(512) DEFAULT "" NOT NULL,
+            slotHash VARCHAR(512) DEFAULT "" NOT NULL,
             saved BOOLEAN DEFAULT FALSE NOT NULL
             );
             
@@ -63,8 +42,8 @@ def transpile(src, dest):
             stamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             localID INTEGER NOT NULL,
             syncID INTEGER UNIQUE DEFAULT NULL,
-            slotHash VARCHAR(512) DEFAULT NULL,
-            syncHash VARCHAR(512) DEFAULT NULL,
+            slotHash VARCHAR(512) DEFAULT "" NOT NULL,
+            syncHash VARCHAR(512) DEFAULT "" NOT NULL,
             operation VARCHAR(128) NOT NULL,
             data TEXT NOT NULL,
             

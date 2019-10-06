@@ -622,13 +622,11 @@ class HourLabel(dk.PlusFrame):
         self.slotInfo.setName(self.name)
         self.slotInfo.setDuration(self.duration)
         self.slotInfo.setSurplus(self.surplus)
+        newHash = hash(self.slotInfo)
 
         self.cmdWriter({
             'cmd': Q_TYPES.EDIT_SLOT,
-            'name': self.name,
-            'duration': self.duration,
-            'surplus': self.surplus,
-            'ID': self.ID
+            'slot': self.slotInfo
         })
 
     def onSurplusToggle(self, *args):

@@ -726,7 +726,7 @@ class History(object):
         WHERE localID NOT IN (
             SELECT localID
             FROM transactions
-        ) 
+        )
 
         UNION
 
@@ -740,9 +740,10 @@ class History(object):
         FROM (
             transactions JOIN timeslots
             ON transactions.localID = timeslots.ID
+            AND transactions.slotHash != timeslots.slotHash
         ) AS t
         INNER JOIN (
-            SELECT localID, MAX(stamp) AS stamp
+            SELECT localID, MAX(stamp) AS stamp, slotHash
             FROM transactions
             GROUP BY localID
         ) AS t2 ON (
@@ -764,6 +765,17 @@ class History(object):
             slot.encode()
         ))
 
+        cursor.execute("""
+            UPDATE timeslots
+            SET
+                slotHash = ?, stamp = ?, title = ?,
+                duration = ?, surplus = ?, ordering = ?
+            WHERE ID = ?
+        """, (
+            hash, slot.stamp, slot.name, slot.duration,
+            slot.surplus, slot.ordering, slot.ID
+        ))
+
     def coverTransactions(self):
         self.getUnupdatedSlots()
 
@@ -776,7 +788,7 @@ class History(object):
             slot = TimeSlot(
                 parentDay=None, name=title, duration=duration,
                 surplus=surplus, ID=ID, ordering=ordering,
-                tieToParent=False
+                tieToParent=False, stamp=stamp
             )
 
             self.addEditTransaction(slot)
@@ -882,13 +894,8 @@ class History(object):
 
         self.database.commit()
 
-    def slotEdit(self, ID, name, duration, surplus):
-        self.cursor.execute("""
-            UPDATE timeslots
-            SET title = ?, duration = ?, surplus = ?
-            WHERE ID = ?
-        """, (name, duration, surplus, ID))
-
+    def slotEdit(self, slot):
+        self.addEditTransaction(slot)
         self.database.commit()
 
     def swapOrder(self, prevOrdering, ordering):

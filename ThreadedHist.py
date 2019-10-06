@@ -81,13 +81,8 @@ class ThreadedHist(threading.Thread):
             self.txtHistory.swapOrder(ordering1, ordering2)
 
         elif cmd == Q_TYPES.EDIT_SLOT:
-            name = request['name']
-            duration = request['duration']
-            surplus = request['surplus']
-            ID = request['ID']
-            self.txtHistory.slotEdit(
-                ID, name, duration, surplus
-            )
+            slot = request['slot']
+            self.txtHistory.slotEdit(slot)
 
         elif cmd == Q_TYPES.CREATE_SLOT:
             day = request['day']
