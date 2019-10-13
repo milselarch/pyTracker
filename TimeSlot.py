@@ -1,0 +1,152 @@
+import copy
+import threading
+import datetime
+import hashlib
+from mTypes import FrozenDict
+import mTypes
+import sqlite3
+import config
+import time
+import re
+
+conf = config.config()
+
+"""
+v0-20:
+------------------------------------
+added public option slots and validation
+
+v0-10:
+------------------------------------
+added self.filename, recording filename when opening
+"""
+import dateutil.parser as dparser
+import datetime
+
+Datetime = datetime.datetime
+
+
+class TimeSlot(object):
+    def __init__(
+        self, parentDay, name, duration, surplus,
+        ID=None, ordering=None, stamp=None,
+        durationAsHours=False, bind=False,
+        tieToParent=True, deleted=False
+    ):
+        if durationAsHours:
+            duration *= 3600
+
+        deleted = bool(deleted)
+        assert not tieToParent or isinstance(parentDay, Day)
+        self.callbacks = []
+        self.day = None
+        self.name = name
+        self.duration = duration
+        self.surplus = surplus
+        self.surplus = surplus
+        self.ordering = ordering
+        self.deleted = deleted
+        self.stamp = stamp
+        self.ID = ID
+
+        self.bound = False
+
+        if bind:
+            self.bind(parentDay)
+
+    def bind(self, day=None):
+        assert not self.bound
+
+        if day is None:
+            day = self.day
+            assert day is not None
+        else:
+            self.day = day
+
+        self.day.slotAdd(self)
+        self.bound = True
+
+    def toDict(self):
+        return {
+            'name': self.name,
+            'duration': self.duration,
+            'surplus': self.surplus,
+            'ordering': self.ordering,
+            'stamp': self.stamp,
+            'delet'
+            'ID': self.ID
+        }
+
+    def encode(self):
+        return str(self.toDict()).encode()
+
+    def getHash(self, header=""):
+        m = hashlib.shake_128()
+        encoded_header = str(header).encode()
+        m.update(encoded_header)
+        data = self.encode()
+        m.update(data)
+        return m.hexdigest(32)
+
+    def setName(self, name):
+        self.name = name
+        self.triggerCallback('name')
+
+    def setDuration(self, duration):
+        self.duration = duration
+        self.triggerCallback('duration')
+
+    def setSurplus(self, surplus):
+        print("SURCHANGE-P", self.day.getHours())
+        self.surplus = surplus
+        print("SURCHANGE-A", self.day.getHours())
+        self.triggerCallback('surplus')
+
+    def setOrdering(self, ordering):
+        self.ordering = ordering
+        self.triggerCallback('ordering')
+
+    def triggerCallback(self, itemName):
+        for callback in self.callbacks:
+            callback(self, itemName)
+
+    def addCallback(self, newCallback, check=True):
+        assert check and not (newCallback in self.callbacks)
+        self.callbacks.append(newCallback)
+
+    def removeCallback(self, callback, check=True):
+        assert check and (callback in self.callbacks)
+        self.callbacks.remove(callback)
+
+    def getDuration(self, seconds=True):
+        # print("DURATION-SLOT", self.duration)
+        if not seconds:
+            return self.duration / 3600
+
+        return self.duration
+
+    def delete(self):
+        self.day.remove(self.ID)
+        self.triggerCallback('deletion')
+
+    def __getitem__(self, item):
+        if item == 'name':
+            return self.name
+        elif item == 'duration':
+            return self.duration
+        elif item == 'surplus':
+            return self.surplus
+        elif item == 'ordering':
+            return self.ordering
+        elif item == 'stamp':
+            return self.stamp
+        elif item == 'ID':
+            return self.ID
+        else:
+            raise KeyError(f'INVALID SLOT ITEM: {item}')
+
+    def isDental(self, name=None):
+        if name is None:
+            name = self.name
+
+        return self.day.isDentalName(name)

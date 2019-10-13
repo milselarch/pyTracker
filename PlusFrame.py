@@ -1,8 +1,9 @@
 from tkinter import *
 
+
 class PlusFrame(Frame):
-    def __init__(self,master,bindScroll=False):
-        Frame.__init__(self,master)
+    def __init__(self, master, bindScroll=False):
+        Frame.__init__(self, master)
         if bindScroll == True:
             self.bindScroll()
             

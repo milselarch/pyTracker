@@ -1,0 +1,304 @@
+import copy
+import threading
+import datetime
+import hashlib
+from mTypes import FrozenDict
+import mTypes
+import sqlite3
+import config
+import time
+import re
+
+conf = config.config()
+
+"""
+v0-20:
+------------------------------------
+added public option slots and validation
+
+v0-10:
+------------------------------------
+added self.filename, recording filename when opening
+"""
+import dateutil.parser as dparser
+import datetime
+import TimeSlot
+
+Datetime = datetime.datetime
+
+
+class Day(object):
+    RECORDS = {}
+    FLAGS = mTypes.Enum('B', 'W', 'F')
+    FLAG_DEPLETES = {FLAGS.B: 2, FLAGS.W: 2, FLAGS.F: 1}
+
+    def __init__(
+            self, date, reasons, valid,
+            debt=0, fake=False, editable=False, ID=None,
+            timeSlots=None
+        ):
+        if timeSlots is None:
+            timeSlots = []
+
+        self.ID = ID
+        self.date = date
+        self.editable = editable
+        self.timeSlots = timeSlots
+        self.reasons = reasons
+        self.valid = valid
+        self.fake = fake
+
+        self.callbacks = []
+        self.dentalSessions = None
+
+        self.nextDay = None
+        self.prevDay = None
+
+        self.debt = debt
+        self.dental = None
+        # print(date,self.getValid())
+
+        """
+        pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
+        groups = pattern.match(date).groups()
+        dd, mm, yy = [int(value) for value in groups]
+        self.datetime = datetime.datetime(yy, mm, dd)
+        type(self).RECORDS[self.datetime] = self
+        """
+
+    def __len__(self):
+        return len(self.timeSlots)
+
+    def addRawSlot(self, rawSlot):
+        self.slotAdd(TimeSlot.TimeSlot(
+            parentDay=self, **rawSlot
+        ))
+
+    def getIndex(self):
+        index, day = 0, self
+
+        while day.prevDay is not None:
+            day = day.prevDay
+            index += 1
+
+        return index
+
+    def remove(self, ID):
+        assert ID is not None
+        self.timeSlots = list(filter(
+            lambda slot: slot.ID != ID,
+            self.timeSlots
+        ))
+
+    def getDatetime(self):
+        pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
+        groups = pattern.match(self.date).groups()
+        dd, mm, yy = [int(value) for value in groups]
+        date = datetime.datetime(yy, mm, dd)
+        return date
+
+    def getEpochDays(self):
+        date = self.getDatetime()
+        days = (date - datetime.datetime(1970, 1, 1)).days
+        return days
+
+    def encode(self):
+        return {
+            'ID': self.ID,
+            'date': self.date,
+            'timeSlots': self.timeSlots,
+            'reasons': self.reasons,
+            'valid': self.valid,
+            'debt': self.getDebt()
+            }
+
+    def getDebtHours(self):
+        return self.getDebt(False)
+
+    def getSurplus(self, seconds=True):
+        return sum([
+            slot.surplus * slot.getDuration(seconds=seconds)
+            for slot in self.timeSlots
+            ])
+
+    def slotAdd(self, slot):
+        assert slot not in self.timeSlots
+        self.timeSlots.append(slot)
+        slot.addCallback(self.onSlotChange)
+
+    def resetCarries(self):
+        self.dentalSessions = None
+        self.debt = None
+
+    def resetAllCarries(self):
+        day = self
+
+        while day is not None:
+            day.resetCarries()
+            day = day.nextDay
+
+    def onSlotChange(self, slot, changeType):
+        for callback in self.callbacks:
+            self.resetAllCarries()
+            callback(self, slot, changeType)
+
+    def addCallback(self, newCallback, check=True):
+        assert check and not (newCallback in self.callbacks)
+        self.callbacks.append(newCallback)
+
+    def removeCallback(self, callback, check=True):
+        assert check and (callback in self.callbacks)
+        self.callbacks.remove(callback)
+
+    @staticmethod
+    def isDentalSlot(slot):
+        return (
+            Day.isDentalName(slot['name']) and
+            slot.surplus == 1
+        )
+
+    @staticmethod
+    def isDentalName(name):
+        regexFlags = "([BWF])?" * 3
+        pattern = re.compile('dental care: %s(?: .*)?$' % regexFlags)
+        regex = pattern.match(name)
+        return regex is not None
+
+    def getSocialisedTime(self, seconds=True):
+        duration = self.getSocialisedHours()
+        return duration if seconds else duration / 3600
+
+    def getSocialisedHours(self):
+        duration = 0
+
+        for slot in self.timeSlots:
+            if self.isDentalSlot(slot):
+                duration += slot.getDuration(seconds=False)
+
+        duration += self.getSlotsHourCount('walk', 'socialised')
+        return duration
+
+    def _assignDental(self, sessions):
+        #print(self.date, sessions)
+        self.dental = copy.deepcopy(sessions)
+
+    def getDebt(self, seconds=True):
+        if self.debt is None:
+            if self.prevDay is not None:
+                day, propagateDays = self.prevDay, []
+
+                while day.debt is None:
+                    # collect all days with unfilled debt
+                    propagateDays.append(day)
+                    day = day.prevDay
+                for day in reversed(propagateDays):
+                    # propagate the filling of all debts
+                    day.getDebt()
+
+                assert self.prevDay.debt is not None
+                prevDebt = self.prevDay.getDebt()
+                self.debt = prevDebt + self.getSurplus()
+            else:
+                # first day's debt is surplus
+                self.debt = self.getSurplus()
+
+        assert self.debt is not None
+        return self.debt if seconds else self.debt / 3600
+
+    def getDental(self):
+        if self.dentalSessions is None:
+            session = FrozenDict(_freeze=False)
+            session.loadTemplate(self.FLAGS, default=0)
+            pattern = re.compile(
+                "dental care: ([BWF])?([BWF])?([BWF])?(?: .*)?$"
+            )
+
+            for slot in self.timeSlots:
+                regex = pattern.match(slot['name'])
+                if regex is None:
+                    continue
+
+                matches = regex.groups()
+                # print(matches)
+
+                for flag in matches:
+                    if flag in session:
+                        session[flag] += 1
+
+            if self.prevDay is not None:
+                day, propagateDays = self.prevDay, []
+
+                while day.dentalSessions is None:
+                    # collect all days with unfilled debt
+                    propagateDays.append(day)
+                    day = day.prevDay
+                for day in reversed(propagateDays):
+                    # propagate the filling of all debts
+                    day.getDental()
+
+                prevsess = self.prevDay.dentalSessions
+                assert prevsess is not None
+                for flag in session:
+                    carry = prevsess[flag] - self.FLAG_DEPLETES[flag]
+                    session[flag] += max(carry, 0)
+
+                session.freeze()
+
+            self.dentalSessions = session
+
+        assert self.dentalSessions is not None
+        return self.dentalSessions
+
+    def isDentalValid(self):
+        dental = self.getDental()
+        print(self.date, dental)
+
+        for flag in dental:
+            if dental[flag] < self.FLAG_DEPLETES[flag]:
+                return False
+
+        return True
+
+    def getHours(self):
+        return sum([
+            slot.getDuration(seconds=False)
+            for slot in self.timeSlots
+        ])
+
+    def getSlotsHourCount(self, *slotNames):
+        hours = 0
+
+        for name in slotNames:
+            hours += sum([
+                slot.getDuration(seconds=False)
+                for slot in self.timeSlots
+                if slot.name == name
+                ])
+
+        return hours
+
+    def getValid(self):
+        valid = self.valid
+        hours = self.getHours()
+        socialised = 'socialised' in [
+            slot.name for slot in self.getSlots(0.5, False)
+            ] or self.isDentalValid()
+
+        # print("VALID SIGN", valid, hours, socialised)
+        if valid == 'F':
+            valid = (hours >= 6) and socialised
+        elif valid == 'C':
+            valid = socialised
+
+        # print('VALID HOURS', valid, hours)
+        valid &= (hours >= 3)
+        return valid
+
+    def getSlots(self, duration=None, seconds=True):
+        if duration is None:
+            return [slot for slot in self.timeSlots]
+        else:
+            return [
+                slot for slot in self.timeSlots
+                if (slot.getDuration(seconds) == duration)
+                ]

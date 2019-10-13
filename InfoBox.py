@@ -1,5 +1,6 @@
 from tkinter import *
 from tkinter import ttk
+import TimeSlot
 import platform
 import time
 
@@ -167,19 +168,8 @@ class InfoBox(Frame):
         })
 
     def slotOnAdded(self, data):
-        ID = data['payload']
-        request = data['request']
-        day = request['day']
-        stamp = request['stamp']
-        title = request['title']
-        surplus = request['surplus']
-        duration = request['duration']
-
-        slot = history.TimeSlot(
-            ID=ID, parentDay=day, name=title,
-            duration=duration, surplus=surplus, stamp=stamp,
-            ordering=stamp, bind=True
-        )
+        slot = data['payload']
+        slot.bind(self.currentDay)
 
         if self.currentDay != day:
             return

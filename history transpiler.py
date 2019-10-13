@@ -8,6 +8,7 @@ import config
 conf = config.config()
 txtHistory = importlib.__import__('history parser')
 
+
 def transpile(src, dest):
     hist = txtHistory.History()
     hist.read(src)
@@ -27,7 +28,8 @@ def transpile(src, dest):
             syncID INTEGER UNIQUE DEFAULT NULL,
             syncHash VARCHAR(512) DEFAULT "" NOT NULL,
             slotHash VARCHAR(512) DEFAULT "" NOT NULL,
-            saved BOOLEAN DEFAULT FALSE NOT NULL
+            saved BOOLEAN DEFAULT FALSE NOT NULL,
+            deleted BOOLEAN DEFAULT FALSE NOT NULL
             );
             
         CREATE TABLE IF NOT EXISTS days(

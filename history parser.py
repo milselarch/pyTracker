@@ -1,3 +1,7 @@
+import datetime
+import TimeDay
+import TimeSlot
+
 import copy
 import threading
 import datetime
@@ -20,396 +24,7 @@ v0-10:
 ------------------------------------
 added self.filename, recording filename when opening
 """
-import dateutil.parser as dparser
-import datetime
-
 Datetime = datetime.datetime
-
-
-class TimeSlot(object):
-    def __init__(
-        self, parentDay, name, duration, surplus,
-        ID=None, ordering=None, stamp=None,
-        durationAsHours=False, bind=False,
-        tieToParent=True
-    ):
-        if durationAsHours:
-            duration *= 3600
-
-        assert not tieToParent or isinstance(parentDay, Day)
-        self.callbacks = []
-        self.day = parentDay
-        self.name = name
-        self.duration = duration
-        self.surplus = surplus
-        self.surplus = surplus
-        self.ordering = ordering
-        self.stamp = stamp
-        self.ID = ID
-
-        if bind:
-            self.day.slotAdd(self)
-
-    def toDict(self):
-        return {
-            'name': self.name,
-            'duration': self.duration,
-            'surplus': self.surplus,
-            'ordering': self.ordering,
-            'stamp': self.stamp,
-            'ID': self.ID
-        }
-
-    def encode(self):
-        return str(self.toDict()).encode()
-
-    def getHash(self, header=""):
-        m = hashlib.shake_128()
-        encoded_header = str(header).encode()
-        m.update(encoded_header)
-        data = self.encode()
-        m.update(data)
-        return m.hexdigest(32)
-
-    def setName(self, name):
-        self.name = name
-        self.triggerCallback('name')
-
-    def setDuration(self, duration):
-        self.duration = duration
-        self.triggerCallback('duration')
-
-    def setSurplus(self, surplus):
-        print("SURCHANGE-P", self.day.getHours())
-        self.surplus = surplus
-        print("SURCHANGE-A", self.day.getHours())
-        self.triggerCallback('surplus')
-
-    def setOrdering(self, ordering):
-        self.ordering = ordering
-        self.triggerCallback('ordering')
-
-    def triggerCallback(self, itemName):
-        for callback in self.callbacks:
-            callback(self, itemName)
-
-    def addCallback(self, newCallback, check=True):
-        assert check and not (newCallback in self.callbacks)
-        self.callbacks.append(newCallback)
-
-    def removeCallback(self, callback, check=True):
-        assert check and (callback in self.callbacks)
-        self.callbacks.remove(callback)
-
-    def getDuration(self, seconds=True):
-        # print("DURATION-SLOT", self.duration)
-        if not seconds:
-            return self.duration / 3600
-
-        return self.duration
-
-    def delete(self):
-        self.day.remove(self.ID)
-        self.triggerCallback('deletion')
-
-    def __getitem__(self, item):
-        if item == 'name':
-            return self.name
-        elif item == 'duration':
-            return self.duration
-        elif item == 'surplus':
-            return self.surplus
-        elif item == 'ordering':
-            return self.ordering
-        elif item == 'stamp':
-            return self.stamp
-        elif item == 'ID':
-            return self.ID
-        else:
-            raise KeyError(f'INVALID SLOT ITEM: {item}')
-
-    def isDental(self, name=None):
-        if name is None:
-            name = self.name
-
-        return self.day.isDentalName(name)
-
-
-class Day(object):
-    RECORDS = {}
-    FLAGS = mTypes.Enum('B', 'W', 'F')
-    FLAG_DEPLETES = {FLAGS.B: 2, FLAGS.W: 2, FLAGS.F: 1}
-
-    def __init__(
-            self, date, reasons, valid,
-            debt=0, fake=False, editable=False, ID=None,
-            timeSlots=None
-        ):
-        if timeSlots is None:
-            timeSlots = []
-
-        self.ID = ID
-        self.date = date
-        self.editable = editable
-        self.timeSlots = timeSlots
-        self.reasons = reasons
-        self.valid = valid
-        self.fake = fake
-
-        self.callbacks = []
-        self.dentalSessions = None
-
-        self.nextDay = None
-        self.prevDay = None
-
-        self.debt = debt
-        self.dental = None
-        # print(date,self.getValid())
-
-        """
-        pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
-        groups = pattern.match(date).groups()
-        dd, mm, yy = [int(value) for value in groups]
-        self.datetime = datetime.datetime(yy, mm, dd)
-        type(self).RECORDS[self.datetime] = self
-        """
-
-    def __len__(self):
-        return len(self.timeSlots)
-
-    def addRawSlot(self, rawSlot):
-        self.slotAdd(TimeSlot(
-            parentDay=self, **rawSlot
-        ))
-
-    def getIndex(self):
-        index, day = 0, self
-
-        while day.prevDay is not None:
-            day = day.prevDay
-            index += 1
-
-        return index
-
-    def remove(self, ID):
-        assert ID is not None
-        self.timeSlots = list(filter(
-            lambda slot: slot.ID != ID,
-            self.timeSlots
-        ))
-
-    def getDatetime(self):
-        pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
-        groups = pattern.match(self.date).groups()
-        dd, mm, yy = [int(value) for value in groups]
-        date = datetime.datetime(yy, mm, dd)
-        return date
-
-    def getEpochDays(self):
-        date = self.getDatetime()
-        days = (date - datetime.datetime(1970, 1, 1)).days
-        return days
-
-    def encode(self):
-        return {
-            'ID': self.ID,
-            'date': self.date,
-            'timeSlots': self.timeSlots,
-            'reasons': self.reasons,
-            'valid': self.valid,
-            'debt': self.getDebt()
-            }
-
-    def getDebtHours(self):
-        return self.getDebt(False)
-
-    def getSurplus(self, seconds=True):
-        return sum([
-            slot.surplus * slot.getDuration(seconds=seconds)
-            for slot in self.timeSlots
-            ])
-
-    def slotAdd(self, slot):
-        assert slot not in self.timeSlots
-        self.timeSlots.append(slot)
-        slot.addCallback(self.onSlotChange)
-
-    def resetCarries(self):
-        self.dentalSessions = None
-        self.debt = None
-
-    def resetAllCarries(self):
-        day = self
-
-        while day is not None:
-            day.resetCarries()
-            day = day.nextDay
-
-    def onSlotChange(self, slot, changeType):
-        for callback in self.callbacks:
-            self.resetAllCarries()
-            callback(self, slot, changeType)
-
-    def addCallback(self, newCallback, check=True):
-        assert check and not (newCallback in self.callbacks)
-        self.callbacks.append(newCallback)
-
-    def removeCallback(self, callback, check=True):
-        assert check and (callback in self.callbacks)
-        self.callbacks.remove(callback)
-
-    @staticmethod
-    def isDentalSlot(slot):
-        return (
-            Day.isDentalName(slot['name']) and
-            slot.surplus == 1
-        )
-
-    @staticmethod
-    def isDentalName(name):
-        regexFlags = "([BWF])?" * 3
-        pattern = re.compile('dental care: %s(?: .*)?$' % regexFlags)
-        regex = pattern.match(name)
-        return regex is not None
-
-    def getSocialisedTime(self, seconds=True):
-        duration = self.getSocialisedHours()
-        return duration if seconds else duration / 3600
-
-    def getSocialisedHours(self):
-        duration = 0
-
-        for slot in self.timeSlots:
-            if self.isDentalSlot(slot):
-                duration += slot.getDuration(seconds=False)
-
-        duration += self.getSlotsHourCount('walk', 'socialised')
-        return duration
-
-    def _assignDental(self, sessions):
-        #print(self.date, sessions)
-        self.dental = copy.deepcopy(sessions)
-
-    def getDebt(self, seconds=True):
-        if self.debt is None:
-            if self.prevDay is not None:
-                day, propagateDays = self.prevDay, []
-
-                while day.debt is None:
-                    # collect all days with unfilled debt
-                    propagateDays.append(day)
-                    day = day.prevDay
-                for day in reversed(propagateDays):
-                    # propagate the filling of all debts
-                    day.getDebt()
-
-                assert self.prevDay.debt is not None
-                prevDebt = self.prevDay.getDebt()
-                self.debt = prevDebt + self.getSurplus()
-            else:
-                # first day's debt is surplus
-                self.debt = self.getSurplus()
-
-        assert self.debt is not None
-        return self.debt if seconds else self.debt / 3600
-
-    def getDental(self):
-        if self.dentalSessions is None:
-            session = FrozenDict(_freeze=False)
-            session.loadTemplate(self.FLAGS, default=0)
-            pattern = re.compile(
-                "dental care: ([BWF])?([BWF])?([BWF])?(?: .*)?$"
-            )
-
-            for slot in self.timeSlots:
-                regex = pattern.match(slot['name'])
-                if regex is None:
-                    continue
-
-                matches = regex.groups()
-                # print(matches)
-
-                for flag in matches:
-                    if flag in session:
-                        session[flag] += 1
-
-            if self.prevDay is not None:
-                day, propagateDays = self.prevDay, []
-
-                while day.dentalSessions is None:
-                    # collect all days with unfilled debt
-                    propagateDays.append(day)
-                    day = day.prevDay
-                for day in reversed(propagateDays):
-                    # propagate the filling of all debts
-                    day.getDental()
-
-                prevsess = self.prevDay.dentalSessions
-                assert prevsess is not None
-                for flag in session:
-                    carry = prevsess[flag] - self.FLAG_DEPLETES[flag]
-                    session[flag] += max(carry, 0)
-
-                session.freeze()
-
-            self.dentalSessions = session
-
-        assert self.dentalSessions is not None
-        return self.dentalSessions
-
-    def isDentalValid(self):
-        dental = self.getDental()
-        print(self.date, dental)
-
-        for flag in dental:
-            if dental[flag] < self.FLAG_DEPLETES[flag]:
-                return False
-
-        return True
-
-    def getHours(self):
-        return sum([
-            slot.getDuration(seconds=False)
-            for slot in self.timeSlots
-        ])
-
-    def getSlotsHourCount(self, *slotNames):
-        hours = 0
-
-        for name in slotNames:
-            hours += sum([
-                slot.getDuration(seconds=False)
-                for slot in self.timeSlots
-                if slot.name == name
-                ])
-
-        return hours
-
-    def getValid(self):
-        valid = self.valid
-        hours = self.getHours()
-        socialised = 'socialised' in [
-            slot.name for slot in self.getSlots(0.5, False)
-            ] or self.isDentalValid()
-
-        # print("VALID SIGN", valid, hours, socialised)
-        if valid == 'F':
-            valid = (hours >= 6) and socialised
-        elif valid == 'C':
-            valid = socialised
-
-        # print('VALID HOURS', valid, hours)
-        valid &= (hours >= 3)
-        return valid
-
-    def getSlots(self, duration=None, seconds=True):
-        if duration is None:
-            return [slot for slot in self.timeSlots]
-        else:
-            return [
-                slot for slot in self.timeSlots
-                if (slot.getDuration(seconds) == duration)
-                ]
 
 
 class History(object):
@@ -424,14 +39,14 @@ class History(object):
         self.mapping = {}
 
     def __len__(self):
-        return(len(self.days))
+        return len(self.days)
 
-    def __getitem__(self,item):
-        if (type(item) == int):
-            return(self.days[item])
+    def __getitem__(self, item):
+        if type(item) == int:
+            return self.days[item]
         
         elif type(item) == str:
-            return(self.mapping[item])
+            return self.mapping[item]
             
     """
     def __getattr__(self,*args):
@@ -529,7 +144,7 @@ class History(object):
         slots, i = [], 0
         #print(debt)
 
-        day = Day(
+        day = TimeDay.Day(
             date, reasons, valid,
             debt=debt, fake=fake, editable=editable
         )
@@ -587,7 +202,6 @@ class History(object):
             else:
                 slot = {'name': rawSlot, 'duration': 1}
                 #sequence.append((1,slot))
-                
 
             if slot['name'] == 'socialised':
                 slot['surplus'] = 1
@@ -607,7 +221,7 @@ class History(object):
             )
         """
 
-        return(day)
+        return day
 
     def assertNotEmpty(self):
         #print(self.days)
@@ -752,30 +366,6 @@ class History(object):
         )
         """)
 
-    def addEditTransaction(self, slot):
-        operation = "EDIT"
-        hash = slot.getHash(operation)
-        cursor = self.database.cursor()
-        cursor.execute("""
-            INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data
-            ) VALUES (?, ?, ?, ?, ?)
-        """, (
-            slot.ID, int(time.time()), hash, operation,
-            slot.encode()
-        ))
-
-        cursor.execute("""
-            UPDATE timeslots
-            SET
-                slotHash = ?, stamp = ?, title = ?,
-                duration = ?, surplus = ?, ordering = ?
-            WHERE ID = ?
-        """, (
-            hash, slot.stamp, slot.name, slot.duration,
-            slot.surplus, slot.ordering, slot.ID
-        ))
-
     def coverTransactions(self):
         self.getUnupdatedSlots()
 
@@ -785,13 +375,13 @@ class History(object):
                 break
 
             ID, stamp, title, duration, surplus, ordering = row
-            slot = TimeSlot(
+            slot = TimeSlot.TimeSlot(
                 parentDay=None, name=title, duration=duration,
                 surplus=surplus, ID=ID, ordering=ordering,
                 tieToParent=False, stamp=stamp
             )
 
-            self.addEditTransaction(slot)
+            self.slotEdit(slot, commit=False)
             print("ROW", row)
 
         self.database.commit()
@@ -825,7 +415,8 @@ class History(object):
 
             self.cursor.execute("""
                 SELECT stamp, title, duration, surplus, ID, ordering
-                FROM timeslots WHERE epochDays = ?
+                FROM timeslots 
+                WHERE epochDays = ? AND deleted = FALSE
                 ORDER BY ordering, stamp, ID
             """, (epochDays,))
 
@@ -834,7 +425,7 @@ class History(object):
             rawSlots = self.cursor.fetchall()
             timeSlots = []
 
-            day = Day(
+            day = TimeDay.Day(
                 editable=True,
                 date=dateString,
                 reasons=[comment],
@@ -860,11 +451,40 @@ class History(object):
         self.days = days
         return days
 
+    def slotEdit(self, slot, commit=True):
+        operation = "EDIT"
+        hash = slot.getHash(operation)
+        cursor = self.database.cursor()
+        cursor.execute("""
+            INSERT INTO transactions (
+                localID, stamp, slotHash, operation, data
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            slot.ID, int(time.time()), hash, operation,
+            slot.encode()
+        ))
+
+        cursor.execute("""
+            UPDATE timeslots
+            SET
+                slotHash = ?, stamp = ?, title = ?,
+                duration = ?, surplus = ?, ordering = ?
+            WHERE ID = ?
+        """, (
+            hash, slot.stamp, slot.name, slot.duration,
+            slot.surplus, slot.ordering, slot.ID
+        ))
+
+        if commit:
+            self.database.commit()
+
     def slotMake(
         self, epochDays, stamp, ordering, title,
-        duration, surplus, saved=True
+        duration, surplus, saved=True, parentDay=None
     ):
-        self.cursor.execute("""
+        operation = "MAKE"
+        cursor = self.database.cursor()
+        cursor.execute("""
             INSERT INTO timeslots (
                 epochDays, stamp, origin, title, duration,
                 surplus, saved, ordering
@@ -878,24 +498,36 @@ class History(object):
 
         self.database.commit()
 
-        self.cursor.execute("""
+        cursor.execute("""
             SELECT ID FROM timeslots
             WHERE stamp = ?
             LIMIT 1
         """, (stamp,))
 
-        ID = self.cursor.fetchone()[0]
-        return ID
+        ID = cursor.fetchone()[0]
+        slot = TimeSlot.TimeSlot(
+            ID=ID, parentDay=parentDay, name=title,
+            duration=duration, surplus=surplus, stamp=stamp,
+            ordering=stamp, bind=False
+        )
+
+        cursor.execute("""
+            INSERT INTO transactions (
+                localID, stamp, slotHash, operation, data
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            slot.ID, int(time.time()), hash, operation,
+            slot.encode()
+        ))
+
+        self.database.commit()
+        return slot
 
     def slotDelete(self, ID):
         self.cursor.execute("""
             DELETE FROM timeslots WHERE ID = ?
         """, (ID,))
 
-        self.database.commit()
-
-    def slotEdit(self, slot):
-        self.addEditTransaction(slot)
         self.database.commit()
 
     def swapOrder(self, prevOrdering, ordering):
