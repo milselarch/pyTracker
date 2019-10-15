@@ -14,6 +14,8 @@ import time
 import re
 
 conf = config.config()
+TimeSlot = TimeSlot.TimeSlot
+Day = TimeDay.Day
 
 """
 v0-20:
@@ -213,6 +215,7 @@ class History(object):
                 
             i += 1
             slot['durationAsHours'] = True
+            # print(slot)
             day.addRawSlot(slot)
 
         """
@@ -335,7 +338,8 @@ class History(object):
             title AS title,
             duration AS duration,
             surplus AS surplus,
-            ordering AS ordering
+            ordering AS ordering,
+            deleted AS deleted
         FROM timeslots
         WHERE localID NOT IN (
             SELECT localID
@@ -350,7 +354,8 @@ class History(object):
             timeslots.title AS title,
             timeslots.duration AS duration,
             timeslots.surplus AS surplus,
-            timeslots.ordering AS ordering
+            timeslots.ordering AS ordering,
+            timeslots.deleted AS deleted
         FROM (
             transactions JOIN timeslots
             ON transactions.localID = timeslots.ID
@@ -374,15 +379,21 @@ class History(object):
             if row is None:
                 break
 
-            ID, stamp, title, duration, surplus, ordering = row
-            slot = TimeSlot.TimeSlot(
+            (ID, stamp, title, duration, surplus,
+                ordering, deleted
+            ) = row
+
+            assert deleted in ('TRUE', 'FALSE')
+            deleted = {'TRUE': True, 'FALSE': False}[deleted]
+
+            slot = TimeSlot(
                 parentDay=None, name=title, duration=duration,
                 surplus=surplus, ID=ID, ordering=ordering,
-                tieToParent=False, stamp=stamp
+                tieToParent=False, stamp=stamp, deleted=deleted
             )
 
             self.slotEdit(slot, commit=False)
-            print("ROW", row)
+            # print("ROW", row)
 
         self.database.commit()
 
@@ -414,9 +425,9 @@ class History(object):
                 dayStatus = {'0': False, '1': True}[dayStatus]
 
             self.cursor.execute("""
-                SELECT stamp, title, duration, surplus, ID, ordering
+                SELECT stamp, title, duration, surplus, ID, ordering, deleted
                 FROM timeslots 
-                WHERE epochDays = ? AND deleted = FALSE
+                WHERE (epochDays = ? AND deleted = "FALSE")
                 ORDER BY ordering, stamp, ID
             """, (epochDays,))
 
@@ -434,13 +445,16 @@ class History(object):
             )
 
             for rawSlot in rawSlots:
+                assert rawSlot[6] == 'FALSE'
+
                 day.addRawSlot({
                     'stamp': rawSlot[0],
                     'name': rawSlot[1],
                     'duration': rawSlot[2],
                     'surplus': rawSlot[3],
                     'ID': rawSlot[4],
-                    'ordering': rawSlot[5]
+                    'ordering': rawSlot[5],
+                    'deleted': False
                 })
 
             self.mapping[day.date] = day
@@ -453,14 +467,14 @@ class History(object):
 
     def slotEdit(self, slot, commit=True):
         operation = "EDIT"
-        hash = slot.getHash(operation)
+        slotHash = slot.getHash(operation)
         cursor = self.database.cursor()
         cursor.execute("""
             INSERT INTO transactions (
                 localID, stamp, slotHash, operation, data
             ) VALUES (?, ?, ?, ?, ?)
         """, (
-            slot.ID, int(time.time()), hash, operation,
+            slot.ID, int(time.time()), slotHash, operation,
             slot.encode()
         ))
 
@@ -471,7 +485,7 @@ class History(object):
                 duration = ?, surplus = ?, ordering = ?
             WHERE ID = ?
         """, (
-            hash, slot.stamp, slot.name, slot.duration,
+            slotHash, slot.stamp, slot.name, slot.duration,
             slot.surplus, slot.ordering, slot.ID
         ))
 
@@ -480,7 +494,8 @@ class History(object):
 
     def slotMake(
         self, epochDays, stamp, ordering, title,
-        duration, surplus, saved=True, parentDay=None
+        duration, surplus, saved=True, parentDay=None,
+        tieToParent=False
     ):
         operation = "MAKE"
         cursor = self.database.cursor()
@@ -505,33 +520,60 @@ class History(object):
         """, (stamp,))
 
         ID = cursor.fetchone()[0]
-        slot = TimeSlot.TimeSlot(
+        slot = TimeSlot(
             ID=ID, parentDay=parentDay, name=title,
             duration=duration, surplus=surplus, stamp=stamp,
-            ordering=stamp, bind=False
+            ordering=stamp, tieToParent=tieToParent
         )
 
+        slotHash = slot.getHash(operation)
+        cursor.execute("""
+            UPDATE timeslots SET slotHash = ? WHERE ID = ?
+        """, (slot.ID, slotHash))
         cursor.execute("""
             INSERT INTO transactions (
                 localID, stamp, slotHash, operation, data
             ) VALUES (?, ?, ?, ?, ?)
         """, (
-            slot.ID, int(time.time()), hash, operation,
+            slot.ID, int(time.time()), slotHash, operation,
             slot.encode()
         ))
 
         self.database.commit()
         return slot
 
-    def slotDelete(self, ID):
+    def slotDelete(self, slot):
+        cursor = self.database.cursor()
+        operation = "DELETE"
+        assert slot.deleted
+        ID = slot.ID
+
+        slotHash = slot.getHash(operation)
         self.cursor.execute("""
-            DELETE FROM timeslots WHERE ID = ?
-        """, (ID,))
+            UPDATE timeslots
+            SET deleted = 'TRUE', slotHash = ?
+            WHERE ID = ?
+        """, (slotHash, ID))
+        cursor.execute("""
+            INSERT INTO transactions (
+                localID, stamp, slotHash, operation, data
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            slot.ID, int(time.time()), slotHash, operation,
+            slot.encode()
+        ))
 
         self.database.commit()
 
-    def swapOrder(self, prevOrdering, ordering):
+    def slotSwapOrder(self, oldSlot, newSlot):
+        stamp = int(time.time())
+        prevOrdering = oldSlot.ordering
+        ordering = newSlot.ordering
+        operation = "SWAP_ORDER"
+
         print("SWAPPY", prevOrdering, ordering)
+        cursor = self.database.cursor()
+
         self.cursor.execute("""
             SELECT * FROM timeslots
             WHERE ordering in (?, ?)
@@ -539,10 +581,10 @@ class History(object):
             ordering, prevOrdering,
         ))
 
-        results = self.cursor.fetchall()
+        results = cursor.fetchall()
         print("RESULTS-BEF", results)
 
-        self.cursor.execute("""
+        cursor.execute("""
             UPDATE timeslots
             SET ordering = CASE
                 WHEN ordering = ? THEN ?
@@ -554,7 +596,7 @@ class History(object):
             ordering, prevOrdering
         ))
 
-        self.cursor.execute("""
+        cursor.execute("""
             UPDATE timeslots
             SET ordering = CASE
                 WHEN ordering = ? THEN ?
@@ -566,8 +608,22 @@ class History(object):
             2, 1
         ))
 
-        self.database.commit()
+        swapHash = newSlot.getSwapHash(newSlot, oldSlot, operation)
+        cursor.executemany("""
+            UPDATE timeslots SET slotHash = ? WHERE ID = ?
+        """, (
+            (newSlot.ID, swapHash), (oldSlot.ID, swapHash)
+        ))
+        cursor.executemany("""
+            INSERT INTO transactions (
+                localID, stamp, slotHash, operation, data
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            (oldSlot.ID, stamp, swapHash, operation, oldSlot.encode()),
+            (newSlot.ID, stamp, swapHash, operation, newSlot.encode())
+        ))
 
+        self.database.commit()
         self.cursor.execute("""
             SELECT * FROM timeslots
             WHERE ordering in (?, ?)
@@ -575,7 +631,7 @@ class History(object):
             ordering, prevOrdering,
         ))
 
-        results = self.cursor.fetchall()
+        results = cursor.fetchall()
         print("RESULTS-AFT", results)
 
     def read(self, filename=None, output=False):

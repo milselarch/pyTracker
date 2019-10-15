@@ -13,6 +13,7 @@ v0-10
 feature to add: display filenames
 """
 
+
 class Menubar(Frame):
     def __init__(
         self,master,
@@ -58,13 +59,13 @@ class Menubar(Frame):
         """
         
         self.filemenu.menu.add_command(
-            label="open file",command=self.openFile
+            label="open file", command=self.openFile
             )
         self.filemenu.menu.add_command(
             label="open database", command=self.openDatabase
             )
         self.filemenu.menu.add_command(
-            label="default",command=self.onDefault
+            label="default", command=self.onDefault
             )
         #self.add_cascade(label="File", menu=self.filemenu)
 

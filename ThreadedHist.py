@@ -1,6 +1,7 @@
 import threading
 import traceback
 import time
+import sys
 
 import importlib
 txtHistory = importlib.__import__('history parser')
@@ -74,11 +75,13 @@ class ThreadedHist(threading.Thread):
 
             except FileNotFoundError:
                 payload = FileNotFoundError
+            except Exception as e:
+                traceback.print_exc(file=sys.stdout)
 
         elif cmd == Q_TYPES.SWAP_SLOTS:
-            ordering1 = request['ordering1']
-            ordering2 = request['ordering2']
-            self.txtHistory.swapOrder(ordering1, ordering2)
+            slot1 = request['slot1']
+            slot2 = request['slot2']
+            self.txtHistory.swapOrder(slot1, slot2)
 
         elif cmd == Q_TYPES.EDIT_SLOT:
             slot = request['slot']
@@ -88,16 +91,17 @@ class ThreadedHist(threading.Thread):
             day = request['day']
             epochDays = day.getEpochDays()
             slot = self.txtHistory.slotMake(
-                day, epochDays, request['stamp'], request['ordering'],
+                epochDays, request['stamp'], request['ordering'],
                 request['title'], request['duration'],
-                request['surplus'], saved=request['saved']
+                request['surplus'], saved=request['saved'],
+                parentDay=day
             )
 
             payload = slot
 
         elif cmd == Q_TYPES.DELETE_SLOT:
-            ID = request['ID']
-            self.txtHistory.slotDelete(ID)
+            slot = request['slot']
+            self.txtHistory.slotDelete(slot)
 
         elif cmd == Q_TYPES.EDIT_SLOT:
             ID = request['ID']

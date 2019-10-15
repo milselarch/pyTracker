@@ -100,7 +100,8 @@ class HistBar(object):
 
     def getDebtCoords(self):
         dd = 2 * (self.dayWidth // 2) + 1
-        scaleFactor = self.baseLine / self.grapher.maxDebt
+        # REMOVE_IM
+        scaleFactor = self.baseLine / max(self.grapher.maxDebt, 1)
         pastX = self.getPastX()
 
         return [

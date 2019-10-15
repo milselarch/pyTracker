@@ -30,14 +30,15 @@ class TimeSlot(object):
     def __init__(
         self, parentDay, name, duration, surplus,
         ID=None, ordering=None, stamp=None,
-        durationAsHours=False, bind=False,
+        durationAsHours=False,
         tieToParent=True, deleted=False
     ):
         if durationAsHours:
             duration *= 3600
 
         deleted = bool(deleted)
-        assert not tieToParent or isinstance(parentDay, Day)
+        assert not tieToParent or parentDay.validate(self)
+
         self.callbacks = []
         self.day = None
         self.name = name
@@ -51,11 +52,12 @@ class TimeSlot(object):
 
         self.bound = False
 
-        if bind:
+        if tieToParent:
             self.bind(parentDay)
 
     def bind(self, day=None):
         assert not self.bound
+        assert not self.deleted
 
         if day is None:
             day = self.day
@@ -80,11 +82,22 @@ class TimeSlot(object):
     def encode(self):
         return str(self.toDict()).encode()
 
-    def getHash(self, header=""):
+    def getSwapHash(self, slot1, slot2, header=""):
+        return self.getHash(
+            header=header,
+            data=str({
+                'slot1': slot1.toDict(),
+                'slot2': slot2.toDict()
+            }).encode()
+        )
+
+    def getHash(self, header="", data=None):
+        if data is None:
+            data = self.encode()
+
         m = hashlib.shake_128()
         encoded_header = str(header).encode()
         m.update(encoded_header)
-        data = self.encode()
         m.update(data)
         return m.hexdigest(32)
 
@@ -127,6 +140,7 @@ class TimeSlot(object):
 
     def delete(self):
         self.day.remove(self.ID)
+        self.deleted = True
         self.triggerCallback('deletion')
 
     def __getitem__(self, item):

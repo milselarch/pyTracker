@@ -69,10 +69,13 @@ class Day(object):
     def __len__(self):
         return len(self.timeSlots)
 
+    def validate(self, slot):
+        return isinstance(slot, TimeSlot.TimeSlot)
+
     def addRawSlot(self, rawSlot):
-        self.slotAdd(TimeSlot.TimeSlot(
-            parentDay=self, **rawSlot
-        ))
+        return TimeSlot.TimeSlot(
+            parentDay=self, tieToParent=True, **rawSlot
+        )
 
     def getIndex(self):
         index, day = 0, self
@@ -122,6 +125,7 @@ class Day(object):
             ])
 
     def slotAdd(self, slot):
+        # print(slot.encode(), self.date)
         assert slot not in self.timeSlots
         self.timeSlots.append(slot)
         slot.addCallback(self.onSlotChange)

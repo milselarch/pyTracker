@@ -39,6 +39,7 @@ def transpile(src, dest):
             comment TEXT DEFAULT "" NOT NULL
             );
             
+            
         CREATE TABLE IF NOT EXISTS transactions(
             ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
             stamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

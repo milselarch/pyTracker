@@ -296,7 +296,7 @@ class histGraph(Frame):
                     date = tag[5:]
                     break
 
-        print("ACC DATE", date)
+        # print("ACC DATE", date)
         day = self.days[date]
         return(day)
 
@@ -379,6 +379,7 @@ class histGraph(Frame):
         self.maxDebt = max([
             abs(day.getDebt()) for day in self.days
         ])
+        print("MAX DEBT ACQUIRED", self.maxDebt)
     
     def makeSlots(self, days):
         del self.histBars[:]

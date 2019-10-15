@@ -169,6 +169,7 @@ class InfoBox(Frame):
 
     def slotOnAdded(self, data):
         slot = data['payload']
+        day = data['request']['day']
         slot.bind(self.currentDay)
 
         if self.currentDay != day:
@@ -214,7 +215,7 @@ class InfoBox(Frame):
         day = history.Day('1970-1-1', [], 'F')
         slot = history.TimeSlot(
             ID=1, parentDay=day, name='test',
-            duration=1, surplus=1, bind=True
+            duration=1, surplus=1, tieToParent=True
         )
 
         listItem = self.slotLoad(0, day, slot)

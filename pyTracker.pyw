@@ -116,7 +116,9 @@ class DataApp(dk.PlusFrame):
     def onDefault(self):
         filename = filedialog.askopenfilename(
             parent=self, initialdir='',
-            filetypes=[("Text files", "*.txt")]
+            filetypes=[
+                ("Text files", "*.txt"), ("database files", "*.db")
+            ]
         )
 
         extension = filename[filename.rindex('.'):]

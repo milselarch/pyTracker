@@ -214,8 +214,8 @@ class HourLabel(dk.PlusFrame):
 
             self.cmdWriter({
                 'cmd': Q_TYPES.SWAP_SLOTS,
-                'ordering1': prevOrdering,
-                'ordering2': ordering
+                'slot1': prevSlotInfo,
+                'slot2': self.slotInfo
             })
 
     def moveDown(self, event, *args):
@@ -240,8 +240,8 @@ class HourLabel(dk.PlusFrame):
 
             self.cmdWriter({
                 'cmd': Q_TYPES.SWAP_SLOTS,
-                'ordering1': nextOrdering,
-                'ordering2': ordering
+                'slot1': nextSlotInfo,
+                'slot2': self.slotInfo
             })
 
     def setStatusText(self, text='X', fg='red'):
@@ -405,7 +405,7 @@ class HourLabel(dk.PlusFrame):
             self.selectable = selectable
 
         self.slotInfo = slotInfo
-        # print("SLOTINFO", slotInfo)
+        # input(f"SLOTINFO {slotInfo.encode()}")
         ID = None
         if slotInfo.ID is not None:
             ID = slotInfo['ID']
@@ -604,7 +604,7 @@ class HourLabel(dk.PlusFrame):
 
         self.cmdWriter({
             'cmd': Q_TYPES.DELETE_SLOT,
-            'ID': self.ID
+            'slot': self.slotInfo
         })
 
 
