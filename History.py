@@ -1,0 +1,471 @@
+import datetime
+import sqlite3
+import time
+
+import CmdTypes
+import TxtHistory
+import TimeSlot
+import TimeDay
+import config
+
+QTYPES = CmdTypes.CmdTypes
+Datetime = datetime.datetime
+
+conf = config.config()
+TimeSlot = TimeSlot.TimeSlot
+Day = TimeDay.Day
+
+
+class History(TxtHistory.History):
+    def __init__(self):
+        self.databaseFile = None
+        self.database = None
+        self.cursor = None
+
+    def makeTables(self):
+        self.cursor.executescript("""
+        CREATE TABLE IF NOT EXISTS timeslots(
+            ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+            epochDays INTEGER NOT NULL,
+            stamp INTEGER UNIQUE NOT NULL,
+            updateStamp INTEGER UNIQUE NOT NULL,
+            origin TEXT NOT NULL,
+            ordering INTEGER UNIQUE NOT NULL,
+            title TEXT NOT NULL,
+            duration INTEGER NOT NULL,
+            surplus INTEGER NOT NULL,
+            syncID INTEGER UNIQUE DEFAULT NULL,
+            syncHash VARCHAR(512) DEFAULT "" NOT NULL,
+            slotHash VARCHAR(512) DEFAULT "" NOT NULL,
+            saved BOOLEAN DEFAULT FALSE NOT NULL,
+            deleted BOOLEAN DEFAULT FALSE NOT NULL,
+
+            CHECK(saved IN ('TRUE', 'FALSE')),
+            CHECK(deleted IN ('TRUE', 'FALSE'))
+            );
+
+        CREATE TABLE IF NOT EXISTS days(
+            ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+            epochDays INTEGER UNIQUE NOT NULL,
+            stamp INTEGER UNIQUE NOT NULL,
+            updateStamp INTEGER UNIQUE NOT NULL,
+            status TEXT NOT NULL,
+            comment TEXT DEFAULT "" NOT NULL
+            );
+
+        CREATE TABLE IF NOT EXISTS transactions(
+            ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+            stamp INTEGER UNIQUE NOT NULL,
+            syncStamp INTEGER UNIQUE DEFAULT NULL,
+            localID INTEGER NOT NULL,
+            syncID INTEGER UNIQUE DEFAULT NULL,
+            slotHash VARCHAR(512) DEFAULT "" NOT NULL,
+            syncHash VARCHAR(512) DEFAULT "" NOT NULL,
+            syncUser VARCHAR(128),
+            operation VARCHAR(128) NOT NULL,
+            data TEXT NOT NULL,
+
+            FOREIGN KEY (localID) REFERENCES timeslots(ID),
+            FOREIGN KEY (syncUser) REFERENCES users(username)
+            );
+
+        CREATE TABLE IF NOT EXISTS users(
+            username VARCHAR(128) DEFAULT "" NOT NULL,
+            passhash VARCHAR(512) DEFAULT "" NOT NULL
+            );
+        """)
+
+    def getUnupdatedSlots(self):
+        self.cursor.execute("""
+        SELECT 
+            ID AS localID,
+            stamp AS stamp,
+            title AS title,
+            duration AS duration,
+            surplus AS surplus,
+            ordering AS ordering,
+            deleted AS deleted
+        FROM timeslots
+        WHERE localID NOT IN (
+            SELECT localID
+            FROM transactions
+        )
+
+        UNION
+
+        SELECT 
+            timeslots.ID AS localID,
+            timeslots.stamp AS stamp,
+            timeslots.title AS title,
+            timeslots.duration AS duration,
+            timeslots.surplus AS surplus,
+            timeslots.ordering AS ordering,
+            timeslots.deleted AS deleted
+        FROM (
+            transactions JOIN timeslots
+            ON transactions.localID = timeslots.ID
+            AND transactions.slotHash != timeslots.slotHash
+        ) AS t
+        INNER JOIN (
+            SELECT localID, MAX(stamp) AS stamp, slotHash
+            FROM transactions
+            GROUP BY localID
+        ) AS t2 ON (
+           t.localID = t2.localID AND
+           t.stamp = t2.stamp
+        )
+        """)
+
+    def coverTransactions(self):
+        self.getUnupdatedSlots()
+
+        while True:
+            row = self.cursor.fetchone()
+            if row is None:
+                break
+
+            (ID, stamp, title, duration, surplus,
+                ordering, deleted
+            ) = row
+
+            assert deleted in ('TRUE', 'FALSE')
+            deleted = {'TRUE': True, 'FALSE': False}[deleted]
+
+            slot = TimeSlot(
+                parentDay=None, name=title, duration=duration,
+                surplus=surplus, ID=ID, ordering=ordering,
+                tieToParent=False, stamp=stamp, deleted=deleted
+            )
+
+            self.slotEdit(slot, commit=False)
+            # print("ROW", row)
+
+        self.database.commit()
+
+    def openDatabase(self, databaseFile=None, makeTables=False):
+        self.loadType = 'database'
+
+        if databaseFile is None:
+            if self.databaseFile is None:
+                databaseFile = 'slot history.txt'
+            else:
+                databaseFile = self.databaseFile
+
+        else:
+            self.databaseFile = databaseFile
+
+        self.lastFilename = databaseFile
+        self.database = sqlite3.connect(databaseFile)
+        self.cursor = self.database.cursor()
+
+        if makeTables:
+            self.makeTables()
+
+    def readDatabase(self, databaseFile=None):
+        self.openDatabase(databaseFile)
+        self.cursor.execute("""
+            SELECT epochDays, status, comment FROM days
+            ORDER BY epochDays
+        """)
+
+        rawDays = self.cursor.fetchall()
+        days = []
+
+        for rawDay in rawDays:
+            epochDays, dayStatus, comment = rawDay
+            if dayStatus in ('0', '1'):
+                dayStatus = {'0': False, '1': True}[dayStatus]
+
+            self.cursor.execute("""
+                SELECT 
+                    stamp, title, duration, surplus,
+                    ID, ordering, deleted
+                FROM timeslots 
+                WHERE (epochDays = ? AND deleted = "FALSE")
+                ORDER BY ordering, stamp, ID
+            """, (epochDays,))
+
+            rawDate = Datetime.fromtimestamp(epochDays * 24 * 3600)
+            dateString = self.stringFromDate(rawDate)
+            rawSlots = self.cursor.fetchall()
+            timeSlots = []
+
+            day = TimeDay.Day(
+                editable=True,
+                date=dateString,
+                reasons=[comment],
+                valid=dayStatus,
+                debt=None
+            )
+
+            for rawSlot in rawSlots:
+                assert rawSlot[6] == 'FALSE'
+
+                day.addRawSlot({
+                    'stamp': rawSlot[0],
+                    'name': rawSlot[1],
+                    'duration': rawSlot[2],
+                    'surplus': rawSlot[3],
+                    'ID': rawSlot[4],
+                    'ordering': rawSlot[5],
+                    'deleted': False
+                })
+
+            self.mapping[day.date] = day
+            days.append(day)
+
+        days = self.patchDays(days)
+        # days = self.fillDebt(days)
+        self.days = days
+        return days
+
+    def slotEdit(self, slot, commit=True):
+        operation = QTYPES.EDIT_SLOT
+        slotHash = slot.getHash(operation)
+        cursor = self.database.cursor()
+        cursor.execute("""
+            INSERT INTO transactions (
+                localID, stamp, slotHash, operation, data
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            slot.ID, int(time.time()), slotHash, operation,
+            slot.encode()
+        ))
+
+        cursor.execute("""
+            UPDATE timeslots
+            SET
+                slotHash = ?, stamp = ?, title = ?,
+                duration = ?, surplus = ?, ordering = ?
+            WHERE ID = ?
+        """, (
+            slotHash, slot.stamp, slot.name, slot.duration,
+            slot.surplus, slot.ordering, slot.ID
+        ))
+
+        if commit:
+            self.database.commit()
+
+    def dayMake(self, epochDays, dayStatus, reasons):
+        operation = QTYPES.DAY_REPLACE
+        if type(reasons) in (list, tuple):
+            reasons = "\n".join(reasons)
+
+        stamp = int(time.time() * 1000)
+        self.cursor.execute("""
+            INSERT INTO days (
+                epochDays, stamp, updateStamp, status, comment
+            ) VALUES (?, ?, ?)
+        """, (
+            epochDays, stamp, dayStatus, reasons
+        ))
+        self.cursor.execute("""
+            SELECT ID FROM timeslots
+            WHERE stamp = ?
+            LIMIT 1
+        """, (stamp,))
+
+        ID = self.cursor.fetchone()[0]
+        day = TimeDay.Day(
+            date=epochDays, reasons=reasons, valid=dayStatus,
+            asEpochDays=True, ID=ID
+        )
+
+        dayHash = day.getHash(operation)
+        self.cursor.execute("""
+            INSERT INTO transactions (
+                localID, stamp, slotHash, operation, data
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            ID, stamp, dayHash, operation,
+            day.encode()
+        ))
+
+        return day
+
+    def dayEdit(self, day):
+        operation = QTYPES.DAY_EDIT
+        reasons = day.getReasons()
+        stamp = int(time.time() * 1000)
+
+        self.cursor.execute("""
+            UPDATE days SET
+                epochDays = ?, stamp = ?, updateStamp = ?,
+                status, comment
+            ) VALUES (?, ?, ?)
+        """, (
+            epochDays, stamp, dayStatus, reasons
+        ))
+        self.cursor.execute("""
+                    SELECT ID FROM timeslots
+                    WHERE stamp = ?
+                    LIMIT 1
+                """, (stamp,))
+
+        ID = self.cursor.fetchone()[0]
+        day = TimeDay.Day(
+            date=epochDays, reasons=reasons, valid=dayStatus,
+            asEpochDays=True, ID=ID
+        )
+
+        dayHash = day.getHash(operation)
+        self.cursor.execute("""
+                    INSERT INTO transactions (
+                        localID, stamp, slotHash, operation, data
+                    ) VALUES (?, ?, ?, ?, ?)
+                """, (
+            ID, int(time.time()), dayHash, operation,
+            day.encode()
+        ))
+
+        return day
+
+    def slotMake(
+        self, epochDays, stamp, ordering, title,
+        duration, surplus, saved=True, parentDay=None,
+        tieToParent=False
+    ):
+        operation = "MAKE"
+        cursor = self.database.cursor()
+        cursor.execute("""
+            INSERT INTO timeslots (
+                epochDays, stamp, origin, title, duration,
+                surplus, saved, ordering
+            ) VALUES (
+                ?, ?, ?, ?, ?, ?, ?, ?
+            )
+        """, (
+            epochDays, stamp, conf["ID"], title,
+            duration, surplus, saved, ordering
+        ))
+
+        self.database.commit()
+
+        cursor.execute("""
+            SELECT ID FROM timeslots
+            WHERE stamp = ?
+            LIMIT 1
+        """, (stamp,))
+
+        ID = cursor.fetchone()[0]
+        slot = TimeSlot(
+            ID=ID, parentDay=parentDay, name=title,
+            duration=duration, surplus=surplus, stamp=stamp,
+            ordering=stamp, tieToParent=tieToParent
+        )
+
+        slotHash = slot.getHash(operation)
+        cursor.execute("""
+            UPDATE timeslots SET slotHash = ? WHERE ID = ?
+        """, (slot.ID, slotHash))
+        cursor.execute("""
+            INSERT INTO transactions (
+                localID, stamp, slotHash, operation, data
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            slot.ID, int(time.time()), slotHash, operation,
+            slot.encode()
+        ))
+
+        self.database.commit()
+        return slot
+
+    def slotDelete(self, slot):
+        cursor = self.database.cursor()
+        operation = "DELETE"
+        assert slot.deleted
+        ID = slot.ID
+
+        slotHash = slot.getHash(operation)
+        self.cursor.execute("""
+            UPDATE timeslots
+            SET deleted = 'TRUE', slotHash = ?
+            WHERE ID = ?
+        """, (slotHash, ID))
+        cursor.execute("""
+            INSERT INTO transactions (
+                localID, stamp, slotHash, operation, data
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            slot.ID, int(time.time()), slotHash, operation,
+            slot.encode()
+        ))
+
+        self.database.commit()
+
+    def slotSwapOrder(self, oldSlot, newSlot):
+        stamp = int(time.time())
+        prevOrdering = oldSlot.ordering
+        ordering = newSlot.ordering
+        operation = "SWAP_ORDER"
+
+        print("SWAPPY", prevOrdering, ordering)
+        cursor = self.database.cursor()
+
+        self.cursor.execute("""
+            SELECT * FROM timeslots
+            WHERE ordering in (?, ?)
+        """, (
+            ordering, prevOrdering,
+        ))
+
+        results = cursor.fetchall()
+        print("RESULTS-BEF", results)
+
+        cursor.execute("""
+            UPDATE timeslots
+            SET ordering = CASE
+                WHEN ordering = ? THEN ?
+                WHEN ordering = ? THEN ?
+            END
+            WHERE ordering in (?, ?)
+        """, (
+            ordering, 1, prevOrdering, 2,
+            ordering, prevOrdering
+        ))
+
+        cursor.execute("""
+            UPDATE timeslots
+            SET ordering = CASE
+                WHEN ordering = ? THEN ?
+                WHEN ordering = ? THEN ?
+            END
+            WHERE ordering in (?, ?)
+        """, (
+            2, ordering, 1, prevOrdering,
+            2, 1
+        ))
+
+        swapHash = newSlot.getSwapHash(newSlot, oldSlot, operation)
+        cursor.executemany("""
+            UPDATE timeslots SET slotHash = ? WHERE ID = ?
+        """, (
+            (newSlot.ID, swapHash), (oldSlot.ID, swapHash)
+        ))
+        cursor.executemany("""
+            INSERT INTO transactions (
+                localID, stamp, slotHash, operation, data
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            (oldSlot.ID, stamp, swapHash, operation, oldSlot.encode()),
+            (newSlot.ID, stamp, swapHash, operation, newSlot.encode())
+        ))
+
+        self.database.commit()
+        self.cursor.execute("""
+            SELECT * FROM timeslots
+            WHERE ordering in (?, ?)
+        """, (
+            ordering, prevOrdering,
+        ))
+
+        results = cursor.fetchall()
+        print("RESULTS-AFT", results)
+
+
+if __name__ == '__main__':
+    hist = History()
+    hist.readDatabase('history.db')
+    #days = hist.read()
+    #for day in days:
+    #    print(day['slots'],day['half-slots'])

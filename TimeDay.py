@@ -35,10 +35,20 @@ class Day(object):
     def __init__(
             self, date, reasons, valid,
             debt=0, fake=False, editable=False, ID=None,
-            timeSlots=None
+            timeSlots=None, asEpochDays=False
         ):
+        assert ID is None or type(ID) == int
         if timeSlots is None:
             timeSlots = []
+
+        if not asEpochDays:
+            assert type(date) == str
+            datetimeObject = self.getDatetime(date)
+            epochDays = self.getEpochDays(datetimeObject)
+            date = self.toDatestring(epochDays)
+        else:
+            assert type(date) == int
+            date = self.toDatestring(date)
 
         self.ID = ID
         self.date = date
@@ -69,6 +79,16 @@ class Day(object):
     def __len__(self):
         return len(self.timeSlots)
 
+    def getHash(self, header="", data=None):
+        if data is None:
+            data = self.encode()
+
+        m = hashlib.shake_128()
+        encoded_header = str(header).encode()
+        m.update(encoded_header)
+        m.update(data)
+        return m.hexdigest(32)
+
     def validate(self, slot):
         return isinstance(slot, TimeSlot.TimeSlot)
 
@@ -93,19 +113,51 @@ class Day(object):
             self.timeSlots
         ))
 
-    def getDatetime(self):
+    def getDatetime(self, date=None):
+        if date is None:
+            date = self.date
+
         pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
         groups = pattern.match(self.date).groups()
         dd, mm, yy = [int(value) for value in groups]
         date = datetime.datetime(yy, mm, dd)
         return date
 
-    def getEpochDays(self):
-        date = self.getDatetime()
+    def getEpochDays(self, dateobj=None):
+        date = dateobj
+        if dateobj is None:
+            date = self.getDatetime()
+        elif type(dateobj) == str:
+            date = self.getDatetime(dateobj)
+
         days = (date - datetime.datetime(1970, 1, 1)).days
         return days
 
+    def toDatestring(self, epochDays):
+        epoch = datetime.datetime(1970, 1, 1)
+        dateobj = epoch + datetime.timedelta(days=epochDays)
+        string = dateobj.strftime("%d-%m-%Y")
+        return string
+
+    def getReasons(self):
+        reasons = self.reasons
+        if type(reasons) in (list, tuple):
+            reasons = "\n".join(reasons)
+
+        return reasons
+
     def encode(self):
+        reasons = self.getReasons()
+        assert type(reasons) == str
+
+        return {
+            'ID': self.ID,
+            'date': self.date,
+            'reasons': reasons,
+            'valid': self.valid,
+            }
+
+    def encodeExtras(self):
         return {
             'ID': self.ID,
             'date': self.date,

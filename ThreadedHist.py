@@ -4,7 +4,7 @@ import time
 import sys
 
 import importlib
-txtHistory = importlib.__import__('history parser')
+History = importlib.__import__('History')
 CmdTypes = importlib.__import__('CmdTypes')
 Q_TYPES = CmdTypes.CmdTypes
 
@@ -12,29 +12,29 @@ Q_TYPES = CmdTypes.CmdTypes
 class ThreadedHist(threading.Thread):
     def __init__(self, reader, writer):
         threading.Thread.__init__(self)
-        self.txtHistory = txtHistory.History()
+        self.history = History.History()
         self.inputQueue = writer
         self.outputQueue = reader
 
     def __len__(self):
-        return len(self.txtHistory)
+        return len(self.history)
 
     def __getitem__(self, item):
         if type(item) == int:
-            return self.txtHistory.days[item]
+            return self.history.days[item]
 
         elif type(item) == str:
-            return self.txtHistory.mapping[item]
+            return self.history.mapping[item]
 
     def index(self, day):
-        return self.txtHistory.index(day)
+        return self.history.index(day)
 
     def filename(self):
-        print("LASTFILENA<E", self.txtHistory.lastFilename)
-        return self.txtHistory.lastFilename
+        print("LASTFILENA<E", self.history.lastFilename)
+        return self.history.lastFilename
 
     def getLoadType(self):
-        return self.txtHistory.loadType
+        return self.history.loadType
 
     def handleRequest(self, request, response):
         print("REQUEST", request)
@@ -47,7 +47,7 @@ class ThreadedHist(threading.Thread):
             response['filename'] = filename
 
             try:
-                self.txtHistory.readDatabase(filename)
+                self.history.readDatabase(filename)
                 payload = True
             except FileNotFoundError:
                 payload = FileNotFoundError
@@ -57,7 +57,7 @@ class ThreadedHist(threading.Thread):
             response['filename'] = filename
 
             try:
-                self.txtHistory.read(filename)
+                self.history.read(filename)
                 payload = True
             except FileNotFoundError:
                 payload = FileNotFoundError
@@ -67,9 +67,9 @@ class ThreadedHist(threading.Thread):
                 filename = self.filename()
 
                 if filename.endswith('.txt'):
-                    self.txtHistory.read()
+                    self.history.read()
                 elif filename.endswith('.db'):
-                    self.txtHistory.readDatabase()
+                    self.history.readDatabase()
                 else:
                     payload = FileExistsError
 
@@ -81,16 +81,16 @@ class ThreadedHist(threading.Thread):
         elif cmd == Q_TYPES.SWAP_SLOTS:
             slot1 = request['slot1']
             slot2 = request['slot2']
-            self.txtHistory.swapOrder(slot1, slot2)
+            self.history.swapOrder(slot1, slot2)
 
         elif cmd == Q_TYPES.EDIT_SLOT:
             slot = request['slot']
-            self.txtHistory.slotEdit(slot)
+            self.history.slotEdit(slot)
 
         elif cmd == Q_TYPES.CREATE_SLOT:
             day = request['day']
             epochDays = day.getEpochDays()
-            slot = self.txtHistory.slotMake(
+            slot = self.history.slotMake(
                 epochDays, request['stamp'], request['ordering'],
                 request['title'], request['duration'],
                 request['surplus'], saved=request['saved'],
@@ -101,20 +101,20 @@ class ThreadedHist(threading.Thread):
 
         elif cmd == Q_TYPES.DELETE_SLOT:
             slot = request['slot']
-            self.txtHistory.slotDelete(slot)
+            self.history.slotDelete(slot)
 
         elif cmd == Q_TYPES.EDIT_SLOT:
             ID = request['ID']
             name = request['name']
             duration = request['duration']
             surplus = request['surplus']
-            self.txtHistory.slotEdit(
+            self.history.slotEdit(
                 ID, name, duration, surplus
             )
 
         elif cmd == Q_TYPES.UPDATE_TRANSACTIONS:
             print("TRANS-COVERTING")
-            self.txtHistory.coverTransactions()
+            self.history.coverTransactions()
 
         else:
             error = True

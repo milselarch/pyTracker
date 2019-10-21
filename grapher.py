@@ -11,7 +11,7 @@ QTYPES = CmdTypes.CmdTypes
 
 dk = importlib.__import__('dkinter')
 SettingsBox = importlib.__import__('SettingsBox')
-#txtHistory = importlib.__import__('history parser 0-02')
+
 
 def hexToRgb(value):
     value = value.lstrip('#')

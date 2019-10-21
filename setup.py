@@ -18,8 +18,8 @@ base = "Win32GUI" if sys.platform=='win32' else None
 executables = [Executable("pyTracker.pyw", base=base)]
 
 packages = [
-    "tkinter", "PIL",
-    "dkinter", "grapher", "config", "history parser", "InfoBox",
+    "tkinter", "PIL", "txtHistory", "History",
+    "dkinter", "grapher", "config", "InfoBox",
     "menubar", "PlusFrame", "renderer"
 ]
 

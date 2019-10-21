@@ -1,17 +1,11 @@
-import datetime
 import TimeDay
 import TimeSlot
 
-import copy
-import threading
 import datetime
-import hashlib
-from mTypes import FrozenDict
-import mTypes
-import sqlite3
 import config
-import time
 import re
+
+Datetime = datetime.datetime
 
 conf = config.config()
 TimeSlot = TimeSlot.TimeSlot
@@ -26,17 +20,13 @@ v0-10:
 ------------------------------------
 added self.filename, recording filename when opening
 """
-Datetime = datetime.datetime
 
 
 class History(object):
     def __init__(self):
         self.lastFilename = None
         self.filename = None
-        self.databaseFile = None
         self.loadType = None
-        self.database = None
-        self.cursor = None
         self.days = []
         self.mapping = {}
 
@@ -268,14 +258,16 @@ class History(object):
                 nextDay = days[k + 1]
                 nextDate = self.dateFromString(nextDay.date)
                 date = self.dateFromString(day.date)
-                daysBetween = (nextDate - date).days
-                if daysBetween < 1:
+                daysPassed = (nextDate - date).days
+                if daysPassed < 0:
+                    print('NON-CHRONOLOGICAL', day.date, nextDay.date)
+                elif daysPassed == 0:
                     print('DUPLICATE DATE', nextDay.date)
 
-                assert daysBetween >= 1
+                assert daysPassed >= 1
 
                 extraDays = 1
-                while daysBetween > 1:
+                while daysPassed > 1:
                     newDate = date + datetime.timedelta(days=extraDays)
                     newDateString = self.stringFromDate(newDate)
                     newDay = self.getDay(
@@ -293,7 +285,7 @@ class History(object):
                     # input('MEH >> ')
                     self.mapping[newDay.date] = newDay
                     patchedDays.append(newDay)
-                    daysBetween -= 1
+                    daysPassed -= 1
                     extraDays += 1
 
         prevDay = None
@@ -329,310 +321,6 @@ class History(object):
                 prevDebt = days[k].debt
 
         return days
-
-    def getUnupdatedSlots(self):
-        self.cursor.execute("""
-        SELECT 
-            ID AS localID,
-            stamp AS stamp,
-            title AS title,
-            duration AS duration,
-            surplus AS surplus,
-            ordering AS ordering,
-            deleted AS deleted
-        FROM timeslots
-        WHERE localID NOT IN (
-            SELECT localID
-            FROM transactions
-        )
-
-        UNION
-
-        SELECT 
-            timeslots.ID AS localID,
-            timeslots.stamp AS stamp,
-            timeslots.title AS title,
-            timeslots.duration AS duration,
-            timeslots.surplus AS surplus,
-            timeslots.ordering AS ordering,
-            timeslots.deleted AS deleted
-        FROM (
-            transactions JOIN timeslots
-            ON transactions.localID = timeslots.ID
-            AND transactions.slotHash != timeslots.slotHash
-        ) AS t
-        INNER JOIN (
-            SELECT localID, MAX(stamp) AS stamp, slotHash
-            FROM transactions
-            GROUP BY localID
-        ) AS t2 ON (
-           t.localID = t2.localID AND
-           t.stamp = t2.stamp
-        )
-        """)
-
-    def coverTransactions(self):
-        self.getUnupdatedSlots()
-
-        while True:
-            row = self.cursor.fetchone()
-            if row is None:
-                break
-
-            (ID, stamp, title, duration, surplus,
-                ordering, deleted
-            ) = row
-
-            assert deleted in ('TRUE', 'FALSE')
-            deleted = {'TRUE': True, 'FALSE': False}[deleted]
-
-            slot = TimeSlot(
-                parentDay=None, name=title, duration=duration,
-                surplus=surplus, ID=ID, ordering=ordering,
-                tieToParent=False, stamp=stamp, deleted=deleted
-            )
-
-            self.slotEdit(slot, commit=False)
-            # print("ROW", row)
-
-        self.database.commit()
-
-    def readDatabase(self, databaseFile=None, output=False):
-        self.loadType = 'database'
-
-        if databaseFile is None:
-            if self.databaseFile is None:
-                databaseFile = 'slot history.txt'
-            else:
-                databaseFile = self.databaseFile
-
-        else:
-            self.databaseFile = databaseFile
-
-        self.lastFilename = databaseFile
-        self.database = sqlite3.connect(databaseFile)
-        self.cursor = self.database.cursor()
-        self.cursor.execute("""
-            SELECT epochDays, status, comment FROM days
-            ORDER BY epochDays
-        """)
-        rawDays = self.cursor.fetchall()
-        days = []
-
-        for rawDay in rawDays:
-            epochDays, dayStatus, comment = rawDay
-            if dayStatus in ('0', '1'):
-                dayStatus = {'0': False, '1': True}[dayStatus]
-
-            self.cursor.execute("""
-                SELECT stamp, title, duration, surplus, ID, ordering, deleted
-                FROM timeslots 
-                WHERE (epochDays = ? AND deleted = "FALSE")
-                ORDER BY ordering, stamp, ID
-            """, (epochDays,))
-
-            rawDate = Datetime.fromtimestamp(epochDays * 24 * 3600)
-            dateString = self.stringFromDate(rawDate)
-            rawSlots = self.cursor.fetchall()
-            timeSlots = []
-
-            day = TimeDay.Day(
-                editable=True,
-                date=dateString,
-                reasons=[comment],
-                valid=dayStatus,
-                debt=None
-            )
-
-            for rawSlot in rawSlots:
-                assert rawSlot[6] == 'FALSE'
-
-                day.addRawSlot({
-                    'stamp': rawSlot[0],
-                    'name': rawSlot[1],
-                    'duration': rawSlot[2],
-                    'surplus': rawSlot[3],
-                    'ID': rawSlot[4],
-                    'ordering': rawSlot[5],
-                    'deleted': False
-                })
-
-            self.mapping[day.date] = day
-            days.append(day)
-
-        days = self.patchDays(days)
-        # days = self.fillDebt(days)
-        self.days = days
-        return days
-
-    def slotEdit(self, slot, commit=True):
-        operation = "EDIT"
-        slotHash = slot.getHash(operation)
-        cursor = self.database.cursor()
-        cursor.execute("""
-            INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data
-            ) VALUES (?, ?, ?, ?, ?)
-        """, (
-            slot.ID, int(time.time()), slotHash, operation,
-            slot.encode()
-        ))
-
-        cursor.execute("""
-            UPDATE timeslots
-            SET
-                slotHash = ?, stamp = ?, title = ?,
-                duration = ?, surplus = ?, ordering = ?
-            WHERE ID = ?
-        """, (
-            slotHash, slot.stamp, slot.name, slot.duration,
-            slot.surplus, slot.ordering, slot.ID
-        ))
-
-        if commit:
-            self.database.commit()
-
-    def slotMake(
-        self, epochDays, stamp, ordering, title,
-        duration, surplus, saved=True, parentDay=None,
-        tieToParent=False
-    ):
-        operation = "MAKE"
-        cursor = self.database.cursor()
-        cursor.execute("""
-            INSERT INTO timeslots (
-                epochDays, stamp, origin, title, duration,
-                surplus, saved, ordering
-            ) VALUES (
-                ?, ?, ?, ?, ?, ?, ?, ?
-            )
-        """, (
-            epochDays, stamp, conf["ID"], title,
-            duration, surplus, saved, ordering
-        ))
-
-        self.database.commit()
-
-        cursor.execute("""
-            SELECT ID FROM timeslots
-            WHERE stamp = ?
-            LIMIT 1
-        """, (stamp,))
-
-        ID = cursor.fetchone()[0]
-        slot = TimeSlot(
-            ID=ID, parentDay=parentDay, name=title,
-            duration=duration, surplus=surplus, stamp=stamp,
-            ordering=stamp, tieToParent=tieToParent
-        )
-
-        slotHash = slot.getHash(operation)
-        cursor.execute("""
-            UPDATE timeslots SET slotHash = ? WHERE ID = ?
-        """, (slot.ID, slotHash))
-        cursor.execute("""
-            INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data
-            ) VALUES (?, ?, ?, ?, ?)
-        """, (
-            slot.ID, int(time.time()), slotHash, operation,
-            slot.encode()
-        ))
-
-        self.database.commit()
-        return slot
-
-    def slotDelete(self, slot):
-        cursor = self.database.cursor()
-        operation = "DELETE"
-        assert slot.deleted
-        ID = slot.ID
-
-        slotHash = slot.getHash(operation)
-        self.cursor.execute("""
-            UPDATE timeslots
-            SET deleted = 'TRUE', slotHash = ?
-            WHERE ID = ?
-        """, (slotHash, ID))
-        cursor.execute("""
-            INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data
-            ) VALUES (?, ?, ?, ?, ?)
-        """, (
-            slot.ID, int(time.time()), slotHash, operation,
-            slot.encode()
-        ))
-
-        self.database.commit()
-
-    def slotSwapOrder(self, oldSlot, newSlot):
-        stamp = int(time.time())
-        prevOrdering = oldSlot.ordering
-        ordering = newSlot.ordering
-        operation = "SWAP_ORDER"
-
-        print("SWAPPY", prevOrdering, ordering)
-        cursor = self.database.cursor()
-
-        self.cursor.execute("""
-            SELECT * FROM timeslots
-            WHERE ordering in (?, ?)
-        """, (
-            ordering, prevOrdering,
-        ))
-
-        results = cursor.fetchall()
-        print("RESULTS-BEF", results)
-
-        cursor.execute("""
-            UPDATE timeslots
-            SET ordering = CASE
-                WHEN ordering = ? THEN ?
-                WHEN ordering = ? THEN ?
-            END
-            WHERE ordering in (?, ?)
-        """, (
-            ordering, 1, prevOrdering, 2,
-            ordering, prevOrdering
-        ))
-
-        cursor.execute("""
-            UPDATE timeslots
-            SET ordering = CASE
-                WHEN ordering = ? THEN ?
-                WHEN ordering = ? THEN ?
-            END
-            WHERE ordering in (?, ?)
-        """, (
-            2, ordering, 1, prevOrdering,
-            2, 1
-        ))
-
-        swapHash = newSlot.getSwapHash(newSlot, oldSlot, operation)
-        cursor.executemany("""
-            UPDATE timeslots SET slotHash = ? WHERE ID = ?
-        """, (
-            (newSlot.ID, swapHash), (oldSlot.ID, swapHash)
-        ))
-        cursor.executemany("""
-            INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data
-            ) VALUES (?, ?, ?, ?, ?)
-        """, (
-            (oldSlot.ID, stamp, swapHash, operation, oldSlot.encode()),
-            (newSlot.ID, stamp, swapHash, operation, newSlot.encode())
-        ))
-
-        self.database.commit()
-        self.cursor.execute("""
-            SELECT * FROM timeslots
-            WHERE ordering in (?, ?)
-        """, (
-            ordering, prevOrdering,
-        ))
-
-        results = cursor.fetchall()
-        print("RESULTS-AFT", results)
 
     def read(self, filename=None, output=False):
         self.loadType = 'file'
@@ -687,11 +375,3 @@ class History(object):
 
         if output:
             return
-
-
-if __name__ == '__main__':
-    hist = History()
-    hist.readDatabase('history.db')
-    #days = hist.read()
-    #for day in days:
-    #    print(day['slots'],day['half-slots'])

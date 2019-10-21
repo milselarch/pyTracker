@@ -13,7 +13,6 @@ import config
 import importlib
 dk = importlib.__import__('dkinter')
 grapher = importlib.__import__('grapher')
-txtHistory = importlib.__import__('history parser')
 InfoBox = importlib.__import__('InfoBox')
 MenuBar = importlib.__import__('menubar')
 LoadingIcon = importlib.__import__('LoadingIcon')

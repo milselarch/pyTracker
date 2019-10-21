@@ -7,7 +7,7 @@ import config
 
 import importlib
 #from PlusFrame import PlusFrame
-txtHistory = importlib.__import__('history parser')
+History = importlib.__import__('History')
 dk = importlib.__import__('dkinter')
 
 #database['piorities'] = []
@@ -17,13 +17,13 @@ dk = importlib.__import__('dkinter')
 #while True: pass
 
 configInfo = config.config()
-txtHistory = txtHistory.History()
+txtHistory = History.History()
 txtHistory.read(configInfo.getDefaultFile())
 database = shelve.open(configInfo["cheaklist-file"])
 piorities = database['piorities']
 
 scale = 0.5*(-1+5**0.5)
-def frac(a,p): return (1-a)*(a**p)
+def frac(a, p): return (1-a)*(a**p)
 print(scale)
 
 """
@@ -73,7 +73,7 @@ def findSlotHours(searchName,regex=True):
             continue
         """
 
-        slots = day.encode()['timeSlots']
+        slots = day.timeSlots
         for slot in slots:
             """
             #1 is slotname from polarity (+-) till colon

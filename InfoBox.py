@@ -9,7 +9,7 @@ import HourLabel as HourLabel
 import importlib
 dk = importlib.__import__('dkinter')
 render = importlib.__import__('renderer')
-history = importlib.__import__('history parser')
+history = importlib.__import__('History')
 CmdTypes = importlib.__import__('CmdTypes')
 Q_TYPES = CmdTypes.CmdTypes
 
