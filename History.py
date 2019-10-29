@@ -246,10 +246,12 @@ class History(TxtHistory.History):
         if commit:
             self.database.commit()
 
-    def dayMake(self, epochDays, dayStatus, reasons):
+    def dayMake(self, day):
+        assert day.getIsFake()
         operation = QTYPES.DAY_REPLACE
-        if type(reasons) in (list, tuple):
-            reasons = "\n".join(reasons)
+        reasons = day.getReasons()
+        dayStatus = day.getValid()
+        epochDays = day.getEpochDays()
 
         stamp = int(time.time() * 1000)
         self.cursor.execute("""
@@ -265,11 +267,38 @@ class History(TxtHistory.History):
             LIMIT 1
         """, (stamp,))
 
-        ID = self.cursor.fetchone()[0]
-        day = TimeDay.Day(
-            date=epochDays, reasons=reasons, valid=dayStatus,
-            asEpochDays=True, ID=ID
-        )
+        ID = int(self.cursor.fetchone()[0])
+        dayHash = day.getHash(operation)
+        self.cursor.execute("""
+            INSERT INTO transactions (
+                localID, stamp, slotHash, operation, data
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            ID, stamp, dayHash, operation,
+            day.encode()
+        ))
+
+        day.unfake()
+        day.setID(ID)
+        return day
+
+    def dayEdit(self, day):
+        stamp = int(time.time() * 1000)
+        operation = QTYPES.DAY_EDIT
+
+        reasons = day.getReasons()
+        epochDays = day.getEpochDays()
+        dayStatus = day.getRawValid()
+        ID = day.getID()
+
+        self.cursor.execute("""
+            UPDATE days SET
+                epochDays = ?, updateStamp = ?, status = ?,
+                comment = ?
+            WHERE ID = ?
+        """, (
+            epochDays, stamp, dayStatus, reasons, ID
+        ))
 
         dayHash = day.getHash(operation)
         self.cursor.execute("""
@@ -283,48 +312,14 @@ class History(TxtHistory.History):
 
         return day
 
-    def dayEdit(self, day):
-        operation = QTYPES.DAY_EDIT
-        reasons = day.getReasons()
-        stamp = int(time.time() * 1000)
-
-        self.cursor.execute("""
-            UPDATE days SET
-                epochDays = ?, stamp = ?, updateStamp = ?,
-                status, comment
-            ) VALUES (?, ?, ?)
-        """, (
-            epochDays, stamp, dayStatus, reasons
-        ))
-        self.cursor.execute("""
-                    SELECT ID FROM timeslots
-                    WHERE stamp = ?
-                    LIMIT 1
-                """, (stamp,))
-
-        ID = self.cursor.fetchone()[0]
-        day = TimeDay.Day(
-            date=epochDays, reasons=reasons, valid=dayStatus,
-            asEpochDays=True, ID=ID
-        )
-
-        dayHash = day.getHash(operation)
-        self.cursor.execute("""
-                    INSERT INTO transactions (
-                        localID, stamp, slotHash, operation, data
-                    ) VALUES (?, ?, ?, ?, ?)
-                """, (
-            ID, int(time.time()), dayHash, operation,
-            day.encode()
-        ))
-
-        return day
-
     def slotMake(
         self, epochDays, stamp, ordering, title,
         duration, surplus, saved=True, parentDay=None,
         tieToParent=False
     ):
+        if parentDay is not None and parentDay.isFake():
+            self.
+
         operation = "MAKE"
         cursor = self.database.cursor()
         cursor.execute("""
@@ -347,7 +342,7 @@ class History(TxtHistory.History):
             LIMIT 1
         """, (stamp,))
 
-        ID = cursor.fetchone()[0]
+        ID = int(cursor.fetchone()[0])
         slot = TimeSlot(
             ID=ID, parentDay=parentDay, name=title,
             duration=duration, surplus=surplus, stamp=stamp,

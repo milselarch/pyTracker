@@ -38,6 +38,7 @@ class TimeSlot(object):
 
         deleted = bool(deleted)
         assert not tieToParent or parentDay.validate(self)
+        assert ID is None or type(ID) == int
 
         self.callbacks = []
         self.day = None

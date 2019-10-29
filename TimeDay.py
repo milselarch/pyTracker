@@ -350,6 +350,23 @@ class Day(object):
         valid &= (hours >= 3)
         return valid
 
+    def setID(self, ID):
+        assert self.ID is None
+        assert type(ID) == int
+        self.ID = ID
+
+    def unfake(self):
+        self.fake = False
+
+    def getRawValid(self):
+        return self.valid
+
+    def getIsFake(self):
+        return self.fake
+
+    def getID(self):
+        return self.ID
+
     def getSlots(self, duration=None, seconds=True):
         if duration is None:
             return [slot for slot in self.timeSlots]

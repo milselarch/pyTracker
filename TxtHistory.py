@@ -111,7 +111,7 @@ class History(object):
             date = date[:date.index(' ')]
 
         if ':' in date:
-            raise ValueError("WHY HAS ':'",date)
+            raise ValueError("WHY HAS ':'", date)
 
         return date, valid, debt
 
