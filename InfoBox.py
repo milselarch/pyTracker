@@ -158,13 +158,11 @@ class InfoBox(Frame):
         :return:
         """
 
-        stamp = int(time.time())
-
         self.cmdWriter({
             'cmd': Q_TYPES.CREATE_SLOT, 'callback': self.slotOnAdded,
-            'day': self.currentDay, 'stamp': stamp, 'title': 'test',
+            'day': self.currentDay, 'stamp': None, 'title': 'test',
             'duration': 3600, 'surplus': 0, 'saved': False,
-            'ordering': stamp
+            'ordering': None
         })
 
     def slotOnAdded(self, data):

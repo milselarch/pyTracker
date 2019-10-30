@@ -6,7 +6,7 @@ import json
 import config
 
 conf = config.config()
-txtHistory = importlib.__import__('txtHistory')
+txtHistory = importlib.__import__('TxtHistory')
 History = importlib.__import__('History')
 
 
@@ -14,25 +14,21 @@ def transpile(src, dest):
     inHist, outHist = History.History(), History.History()
     outHist.openDatabase(dest, makeTables=True)
     inHist.read(src)
+    turn = 0
 
     maxDuration = 0
     for day in inHist.days:
         #print(day, day.valid)
         timestamp = time.mktime(day.getDatetime().timetuple())
         epochDays = day.getEpochDays()
-        dayStatus = day.valid
+        # print(epochDays, day.date, day.fake)
         timePassed = 300
 
-        #print(epochDays, day.date, day.fake)
-        cursor.execute("""
-            INSERT INTO days (
-                epochDays, status, comment
-            ) VALUES (?, ?, ?)
-        """, (
-            epochDays, dayStatus, "\n".join(day.reasons)
-        ))
+        outHist.dayMake(day, ignoreFake=True)
+        time.sleep(0.001)
 
         for timeSlot in day.timeSlots:
+            print(f"TURN {turn} {day.date} {day.getIsFake()}")
             slotName = timeSlot.name
             duration = timeSlot.getDuration()
             surplus = timeSlot.surplus
@@ -40,23 +36,19 @@ def transpile(src, dest):
             maxDuration = max(timePassed, maxDuration)
             assert timePassed < 3600 * 24
 
-            cursor.execute("""
-                INSERT INTO timeslots (
-                    epochDays, stamp, origin, title, duration,
-                    surplus, saved, ordering
-                ) VALUES (
-                    ?, ?, ?, ?, ?, ?, ?, ?
-                )
-            """, (
-                epochDays, slotstamp, conf["ID"], slotName,
-                duration, surplus, True, slotstamp
-            ))
+            outHist.slotMake(
+                epochDays, slotName, duration, surplus,
+                saved=True, parentDay=day, tieToParent=False,
+                stamp=slotstamp, ordering=slotstamp
+            )
 
             timePassed += duration + 60
+            time.sleep(0.001)
+            turn += 1
+
+        outHist.commit()
 
     print("MAX DURATION", maxDuration / 3600)
-    db.commit()
-    db.close()
 
 
 if __name__ == "__main__":

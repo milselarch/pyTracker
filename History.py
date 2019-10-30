@@ -22,6 +22,13 @@ class History(TxtHistory.History):
         self.database = None
         self.cursor = None
 
+    @staticmethod
+    def stampMake():
+        return int(time.time() * 1000)
+
+    def commit(self):
+        self.database.commit()
+
     def makeTables(self):
         self.cursor.executescript("""
         CREATE TABLE IF NOT EXISTS timeslots(
@@ -29,9 +36,9 @@ class History(TxtHistory.History):
             epochDays INTEGER NOT NULL,
             stamp INTEGER UNIQUE NOT NULL,
             updateStamp INTEGER UNIQUE NOT NULL,
-            origin TEXT NOT NULL,
+            origin VARCHAR(512) NOT NULL,
             ordering INTEGER UNIQUE NOT NULL,
-            title TEXT NOT NULL,
+            title VARCHAR(512) NOT NULL,
             duration INTEGER NOT NULL,
             surplus INTEGER NOT NULL,
             syncID INTEGER UNIQUE DEFAULT NULL,
@@ -49,8 +56,8 @@ class History(TxtHistory.History):
             epochDays INTEGER UNIQUE NOT NULL,
             stamp INTEGER UNIQUE NOT NULL,
             updateStamp INTEGER UNIQUE NOT NULL,
-            status TEXT NOT NULL,
-            comment TEXT DEFAULT "" NOT NULL
+            status VARCHAR(64) NOT NULL,
+            comment VARCHAR(2048) DEFAULT "" NOT NULL
             );
 
         CREATE TABLE IF NOT EXISTS transactions(
@@ -223,12 +230,14 @@ class History(TxtHistory.History):
         operation = QTYPES.EDIT_SLOT
         slotHash = slot.getHash(operation)
         cursor = self.database.cursor()
+        slotStamp = self.stampMake()
+
         cursor.execute("""
             INSERT INTO transactions (
                 localID, stamp, slotHash, operation, data
             ) VALUES (?, ?, ?, ?, ?)
         """, (
-            slot.ID, int(time.time()), slotHash, operation,
+            slot.ID, slotStamp, slotHash, operation,
             slot.encode()
         ))
 
@@ -236,33 +245,35 @@ class History(TxtHistory.History):
             UPDATE timeslots
             SET
                 slotHash = ?, stamp = ?, title = ?,
-                duration = ?, surplus = ?, ordering = ?
+                duration = ?, surplus = ?, ordering = ?,
+                updateStamp = ?
             WHERE ID = ?
         """, (
             slotHash, slot.stamp, slot.name, slot.duration,
-            slot.surplus, slot.ordering, slot.ID
+            slot.surplus, slot.ordering, slot.ID, slotStamp
         ))
 
         if commit:
             self.database.commit()
 
-    def dayMake(self, day):
-        assert day.getIsFake()
+    def dayMake(self, day, ignoreFake=False):
+        assert ignoreFake or day.getIsFake()
         operation = QTYPES.DAY_REPLACE
         reasons = day.getReasons()
         dayStatus = day.getValid()
         epochDays = day.getEpochDays()
+        updateStamp = self.stampMake()
+        stamp = day.getStamp()
 
-        stamp = int(time.time() * 1000)
         self.cursor.execute("""
             INSERT INTO days (
                 epochDays, stamp, updateStamp, status, comment
-            ) VALUES (?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?)
         """, (
-            epochDays, stamp, dayStatus, reasons
+            epochDays, stamp, updateStamp, dayStatus, reasons
         ))
         self.cursor.execute("""
-            SELECT ID FROM timeslots
+            SELECT ID FROM days
             WHERE stamp = ?
             LIMIT 1
         """, (stamp,))
@@ -274,8 +285,8 @@ class History(TxtHistory.History):
                 localID, stamp, slotHash, operation, data
             ) VALUES (?, ?, ?, ?, ?)
         """, (
-            ID, stamp, dayHash, operation,
-            day.encode()
+            ID, updateStamp, dayHash, operation,
+            str(day.encode())
         ))
 
         day.unfake()
@@ -283,7 +294,7 @@ class History(TxtHistory.History):
         return day
 
     def dayEdit(self, day):
-        stamp = int(time.time() * 1000)
+        updateStamp = self.stampMake()
         operation = QTYPES.DAY_EDIT
 
         reasons = day.getReasons()
@@ -297,7 +308,7 @@ class History(TxtHistory.History):
                 comment = ?
             WHERE ID = ?
         """, (
-            epochDays, stamp, dayStatus, reasons, ID
+            epochDays, updateStamp, dayStatus, reasons, ID
         ))
 
         dayHash = day.getHash(operation)
@@ -306,32 +317,40 @@ class History(TxtHistory.History):
                 localID, stamp, slotHash, operation, data
             ) VALUES (?, ?, ?, ?, ?)
         """, (
-            ID, stamp, dayHash, operation,
+            ID, updateStamp, dayHash, operation,
             day.encode()
         ))
 
         return day
 
     def slotMake(
-        self, epochDays, stamp, ordering, title,
-        duration, surplus, saved=True, parentDay=None,
-        tieToParent=False
+        self, epochDays, title, duration, surplus,
+        saved=True, parentDay=None, tieToParent=False,
+        stamp=None, ordering=None
     ):
-        if parentDay is not None and parentDay.isFake():
-            self.
+        updateStamp = self.stampMake()
+        if parentDay is not None and parentDay.getIsFake():
+            self.dayMake(parentDay)
+        if stamp is None:
+            stamp = self.stampMake()
+        if ordering is None:
+            ordering = stamp
 
         operation = "MAKE"
         cursor = self.database.cursor()
+        saved = "TRUE" if saved else "FALSE"
+
         cursor.execute("""
             INSERT INTO timeslots (
                 epochDays, stamp, origin, title, duration,
-                surplus, saved, ordering
+                surplus, saved, ordering, updateStamp
             ) VALUES (
-                ?, ?, ?, ?, ?, ?, ?, ?
+                ?, ?, ?, ?, ?, ?, ?, ?, ?
             )
         """, (
             epochDays, stamp, conf["ID"], title,
-            duration, surplus, saved, ordering
+            duration, surplus, saved, ordering,
+            updateStamp
         ))
 
         self.database.commit()
@@ -352,13 +371,13 @@ class History(TxtHistory.History):
         slotHash = slot.getHash(operation)
         cursor.execute("""
             UPDATE timeslots SET slotHash = ? WHERE ID = ?
-        """, (slot.ID, slotHash))
+        """, (slotHash, slot.ID))
         cursor.execute("""
             INSERT INTO transactions (
                 localID, stamp, slotHash, operation, data
             ) VALUES (?, ?, ?, ?, ?)
         """, (
-            slot.ID, int(time.time()), slotHash, operation,
+            slot.ID, updateStamp, slotHash, operation,
             slot.encode()
         ))
 
@@ -369,27 +388,28 @@ class History(TxtHistory.History):
         cursor = self.database.cursor()
         operation = "DELETE"
         assert slot.deleted
+        stamp = int(time.time() * 1000)
         ID = slot.ID
 
         slotHash = slot.getHash(operation)
         self.cursor.execute("""
             UPDATE timeslots
-            SET deleted = 'TRUE', slotHash = ?
+            SET deleted = 'TRUE', slotHash = ?, updateStamp = ?
             WHERE ID = ?
-        """, (slotHash, ID))
+        """, (slotHash, stamp, ID))
         cursor.execute("""
             INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data
+                localID, stamp, slotHash, operation, data,
             ) VALUES (?, ?, ?, ?, ?)
         """, (
-            slot.ID, int(time.time()), slotHash, operation,
+            slot.ID, stamp, slotHash, operation,
             slot.encode()
         ))
 
         self.database.commit()
 
     def slotSwapOrder(self, oldSlot, newSlot):
-        stamp = int(time.time())
+        stamp = int(time.time() * 1000)
         prevOrdering = oldSlot.ordering
         ordering = newSlot.ordering
         operation = "SWAP_ORDER"
@@ -433,9 +453,12 @@ class History(TxtHistory.History):
 
         swapHash = newSlot.getSwapHash(newSlot, oldSlot, operation)
         cursor.executemany("""
-            UPDATE timeslots SET slotHash = ? WHERE ID = ?
+            UPDATE timeslots 
+            SET slotHash = ?, updateStamp = ?
+            WHERE ID = ?
         """, (
-            (newSlot.ID, swapHash), (oldSlot.ID, swapHash)
+            (newSlot.ID, swapHash, stamp),
+            (oldSlot.ID, swapHash, stamp)
         ))
         cursor.executemany("""
             INSERT INTO transactions (

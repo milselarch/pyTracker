@@ -90,11 +90,18 @@ class ThreadedHist(threading.Thread):
         elif cmd == Q_TYPES.CREATE_SLOT:
             day = request['day']
             epochDays = day.getEpochDays()
+
+            if 'stamp' not in request:
+                request['stamp'] = None
+            if 'ordering' not in request:
+                request['ordering'] = None
+
             slot = self.history.slotMake(
-                epochDays, request['stamp'], request['ordering'],
+                epochDays, request['ordering'],
                 request['title'], request['duration'],
                 request['surplus'], saved=request['saved'],
-                parentDay=day
+                parentDay=day, stamp=request['stamp'],
+                ordering=request['ordering']
             )
 
             payload = slot

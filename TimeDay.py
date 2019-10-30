@@ -86,7 +86,7 @@ class Day(object):
         m = hashlib.shake_128()
         encoded_header = str(header).encode()
         m.update(encoded_header)
-        m.update(data)
+        m.update(str(data).encode())
         return m.hexdigest(32)
 
     def validate(self, slot):
@@ -118,10 +118,13 @@ class Day(object):
             date = self.date
 
         pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
-        groups = pattern.match(self.date).groups()
+        groups = pattern.match(date).groups()
         dd, mm, yy = [int(value) for value in groups]
         date = datetime.datetime(yy, mm, dd)
         return date
+
+    def getStamp(self):
+        return self.getDatetime().timestamp()
 
     def getEpochDays(self, dateobj=None):
         date = dateobj
