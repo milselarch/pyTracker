@@ -91,9 +91,12 @@ class History(TxtHistory.History):
         CREATE TABLE IF NOT EXISTS users(
             ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
             priority INTEGER DEFAULT 1 NOT NULL,
+            server VARCHAR (512) DEFAULT "" NOT NULL,
             username VARCHAR(128) DEFAULT "" NOT NULL,
             passhash VARCHAR(512) DEFAULT "" NOT NULL,
-            salt VARCHAR(128) DEFAULT "" NOT NULL
+            salt VARCHAR(128) DEFAULT "" NOT NULL,
+            JWT VARCHAR (2048) DEFAULT "" NOT NULL,
+            UNIQUE(username, server)
             );
         """)
 
