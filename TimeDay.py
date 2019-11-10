@@ -79,6 +79,10 @@ class Day(object):
     def __len__(self):
         return len(self.timeSlots)
 
+    @property
+    def dateobj(self):
+        return self.getDatetime()
+
     def getHash(self, header="", data=None):
         if data is None:
             data = self.encode()
@@ -120,7 +124,13 @@ class Day(object):
         pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
         groups = pattern.match(date).groups()
         dd, mm, yy = [int(value) for value in groups]
-        date = datetime.datetime(yy, mm, dd)
+
+        try:
+            date = datetime.datetime(yy, mm, dd)
+        except ValueError as error:
+            print(f"DATETIME {(yy, mm, dd)}")
+            raise error
+
         return date
 
     def getStamp(self):
@@ -310,7 +320,7 @@ class Day(object):
 
     def isDentalValid(self):
         dental = self.getDental()
-        print(self.date, dental)
+        #print(self.date, dental)
 
         for flag in dental:
             if dental[flag] < self.FLAG_DEPLETES[flag]:

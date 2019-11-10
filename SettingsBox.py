@@ -5,10 +5,12 @@ dk = importlib.__import__('dkinter')
 
 
 class SettingsBox(Frame):
-    def __init__(self, master):
+    def __init__(self, master, pyTracker):
         Frame.__init__(self, master)
+        self.pyTracker = pyTracker
         self.font = ("Anson", 16)
         self.bttnFont = ("Anson", 18)
+
 
         self.wrapper = Frame(self, bg='white')
         self.wrapper.grid(

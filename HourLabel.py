@@ -622,7 +622,6 @@ class HourLabel(dk.PlusFrame):
         self.slotInfo.setName(self.name)
         self.slotInfo.setDuration(self.duration)
         self.slotInfo.setSurplus(self.surplus)
-        newHash = hash(self.slotInfo)
 
         self.cmdWriter({
             'cmd': Q_TYPES.EDIT_SLOT,

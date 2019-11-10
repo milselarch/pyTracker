@@ -11,7 +11,8 @@ History = importlib.__import__('History')
 
 
 def transpile(src, dest):
-    inHist, outHist = History.History(), History.History()
+    inHist = History.History()
+    outHist = History.History(fakeTime=True)
     outHist.openDatabase(dest, makeTables=True)
     inHist.read(src)
     turn = 0
@@ -25,10 +26,11 @@ def transpile(src, dest):
         timePassed = 300
 
         outHist.dayMake(day, ignoreFake=True)
-        time.sleep(0.001)
 
         for timeSlot in day.timeSlots:
-            print(f"TURN {turn} {day.date} {day.getIsFake()}")
+            if turn % 10 == 0:
+                print(f"TURN {turn} {day.date} {day.getIsFake()}")
+
             slotName = timeSlot.name
             duration = timeSlot.getDuration()
             surplus = timeSlot.surplus
@@ -43,7 +45,6 @@ def transpile(src, dest):
             )
 
             timePassed += duration + 60
-            time.sleep(0.001)
             turn += 1
 
         outHist.commit()

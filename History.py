@@ -17,14 +17,27 @@ Day = TimeDay.Day
 
 
 class History(TxtHistory.History):
-    def __init__(self):
+    def __init__(self, fakeTime=False):
+        assert type(fakeTime) is bool
         self.databaseFile = None
+        self.fakeStart = None
+        self.fakeCount = 0
+        self.fakeTime = fakeTime
         self.database = None
         self.cursor = None
 
-    @staticmethod
-    def stampMake():
-        return int(time.time() * 1000)
+    def stampMake(self):
+        if self.fakeStart is None:
+            timenow = int(time.time() * 1000)
+            self.fakeStart = timenow
+
+        if self.fakeTime:
+            self.fakeCount += 1
+            return self.fakeStart + self.fakeCount
+        else:
+            time.sleep(0.001)
+            timenow = int(time.time() * 1000)
+            return timenow
 
     def commit(self):
         self.database.commit()
@@ -68,17 +81,19 @@ class History(TxtHistory.History):
             syncID INTEGER UNIQUE DEFAULT NULL,
             slotHash VARCHAR(512) DEFAULT "" NOT NULL,
             syncHash VARCHAR(512) DEFAULT "" NOT NULL,
-            syncUser VARCHAR(128),
+            syncUser VARCHAR(128) DEFAULT "",
             operation VARCHAR(128) NOT NULL,
             data TEXT NOT NULL,
 
-            FOREIGN KEY (localID) REFERENCES timeslots(ID),
-            FOREIGN KEY (syncUser) REFERENCES users(username)
+            FOREIGN KEY (localID) REFERENCES timeslots(ID)
             );
 
         CREATE TABLE IF NOT EXISTS users(
+            ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+            priority INTEGER DEFAULT 1 NOT NULL,
             username VARCHAR(128) DEFAULT "" NOT NULL,
-            passhash VARCHAR(512) DEFAULT "" NOT NULL
+            passhash VARCHAR(512) DEFAULT "" NOT NULL,
+            salt VARCHAR(128) DEFAULT "" NOT NULL
             );
         """)
 
@@ -227,10 +242,17 @@ class History(TxtHistory.History):
         return days
 
     def slotEdit(self, slot, commit=True):
+        assert isinstance(slot, TimeSlot)
+
         operation = QTYPES.EDIT_SLOT
         slotHash = slot.getHash(operation)
         cursor = self.database.cursor()
         slotStamp = self.stampMake()
+
+        print("STAMPEDE", (
+            slot.ID, slotStamp, slotHash, operation,
+            slot.encode(), commit
+        ))
 
         cursor.execute("""
             INSERT INTO transactions (
@@ -250,7 +272,7 @@ class History(TxtHistory.History):
             WHERE ID = ?
         """, (
             slotHash, slot.stamp, slot.name, slot.duration,
-            slot.surplus, slot.ordering, slot.ID, slotStamp
+            slot.surplus, slot.ordering, slotStamp, slot.ID
         ))
 
         if commit:
@@ -399,7 +421,7 @@ class History(TxtHistory.History):
         """, (slotHash, stamp, ID))
         cursor.execute("""
             INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data,
+                localID, stamp, slotHash, operation, data
             ) VALUES (?, ?, ?, ?, ?)
         """, (
             slot.ID, stamp, slotHash, operation,

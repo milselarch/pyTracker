@@ -26,8 +26,12 @@ def rgbToHex(rgb):
 
 
 class histGraph(Frame):
-    def __init__(self, master):
+    def __init__(self, master, pyTracker=None):
         Frame.__init__(self, master)
+        if pyTracker is None:
+            pyTracker = master
+
+        self.pyTracker = pyTracker
         self.settingsIcon = None
         self.refreshIcon = None
         self.histBars = []
@@ -133,7 +137,7 @@ class histGraph(Frame):
         self.columnconfigure(100, weight=1)
         self.rowconfigure(100, weight=1)
 
-        self.settingsBox = SettingsBox.SettingsBox(self)
+        self.settingsBox = SettingsBox.SettingsBox(self, self.pyTracker)
         self.settingsDisplay(False)
 
         self.canvas = Canvas(
@@ -490,12 +494,12 @@ class RefreshMenuIcon(dk.Button):
 
         dk.Button.__init__(
             self, self.menu
-            , font = ('Anson', 16, ''), fg = 'grey32'
-            , highlightcolor = 'white', bg = 'white'
-            , hoverFg = '#1b9eea', pressFg = '#417aeb'
-            , text = "↻"
+            , font=('Anson', 16, ''), fg='grey32'
+            , highlightcolor='white', bg='white'
+            , hoverFg='#1b9eea', pressFg='#417aeb'
+            , text="↻"
 
-            , onRelease = self.onRefresh
+            , onRelease=self.onRefresh
         )
 
         self.grid(
@@ -504,9 +508,10 @@ class RefreshMenuIcon(dk.Button):
         )
 
     def onRefresh(self, event):
-        self.pyTracker.writeQueue.put({
-            'cmd': QTYPES.READ, 'callback': self.reload
-        })
+        if not self.pyTracker.isWriteQueueEmpty():
+            self.pyTracker.putRequest({
+                'cmd': QTYPES.READ, 'callback': self.reload
+            })
 
         #self.pyTracker.txtHistory.read()
 
@@ -540,7 +545,7 @@ if __name__ == '__main__':
     """
     root = Tk()
     root.title('Productivity tracker v2.11')
-    root = histGraph(root)
+    root = histGraph(root, None)
 
     colours = test()
     print(sorted([colours[k] for k in colours]))

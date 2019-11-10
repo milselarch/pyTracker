@@ -21,4 +21,5 @@ builds
 slot history.txt
 history.db
 history.db-journal
+*.db
 *.txt

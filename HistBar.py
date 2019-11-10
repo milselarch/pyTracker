@@ -69,12 +69,9 @@ class HistBar(object):
         return (self.identifier,) + tags
 
     def makeDayLabel(self, day, pastX):
-        # day = copy.deepcopy(dayData)
-        date = day.date
         # print('INDEX DAY',days.index(day),k,date)
         dayWidth = 2 * (self.dayWidth // 2) + 1
-        monthYear = date[date.index('-') + 1:]
-        index = self.days.index(day)
+        monthText = f"{day.dateobj.month}-{day.dateobj.year}"
         hours = day.getHours()
 
         # print('INDEX DAY',index,k,date)
@@ -84,7 +81,7 @@ class HistBar(object):
             pastX + (0.5 * dayWidth) // 1,
             barTop - self.dateLblBuffer
         ),
-            text=monthYear, fill='grey32',
+            text=monthText, fill='grey32',
             font=('Anson', 15), tags=self.wrap('date label'),
             anchor='s'
         )
@@ -156,10 +153,7 @@ class HistBar(object):
         if pastX is None:
             pastX = self.getPastX()
 
-        date = self.day.date
-        monthYear = date[date.index('-') + 1:]
-
-        if date[:2] == '1-':
+        if self.day.dateobj.day == 1:
             dayWidth = 2 * (self.dayWidth // 2) + 1
             self.makeDayLabel(self.day, pastX)
 

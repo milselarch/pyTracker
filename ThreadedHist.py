@@ -97,10 +97,11 @@ class ThreadedHist(threading.Thread):
                 request['ordering'] = None
 
             slot = self.history.slotMake(
-                epochDays, request['ordering'],
-                request['title'], request['duration'],
-                request['surplus'], saved=request['saved'],
-                parentDay=day, stamp=request['stamp'],
+                epochDays=epochDays, title=request['title'],
+                duration=request['duration'],
+                surplus=request['surplus'],
+                saved=request['saved'], parentDay=day,
+                stamp=request['stamp'],
                 ordering=request['ordering']
             )
 
@@ -108,16 +109,8 @@ class ThreadedHist(threading.Thread):
 
         elif cmd == Q_TYPES.DELETE_SLOT:
             slot = request['slot']
+            print("DELETE SKOIT", slot)
             self.history.slotDelete(slot)
-
-        elif cmd == Q_TYPES.EDIT_SLOT:
-            ID = request['ID']
-            name = request['name']
-            duration = request['duration']
-            surplus = request['surplus']
-            self.history.slotEdit(
-                ID, name, duration, surplus
-            )
 
         elif cmd == Q_TYPES.UPDATE_TRANSACTIONS:
             print("TRANS-COVERTING")

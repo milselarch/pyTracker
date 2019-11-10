@@ -120,6 +120,10 @@ class DataApp(dk.PlusFrame):
             ]
         )
 
+        print(f"FEFF {filename}")
+        if filename == ():
+            return
+
         extension = filename[filename.rindex('.'):]
         if extension == '.txt':
             self.configData['text-file'] = filename
@@ -129,8 +133,11 @@ class DataApp(dk.PlusFrame):
         self.configData.writeOut()
         self.openFile(filename)
 
-    def isQueueEmpty(self):
+    def isReadQueueEmpty(self):
         return self.readQueue.empty()
+
+    def isWriteQueueEmpty(self):
+        return self.writeQueue.empty()
 
     def putRequest(self, request):
         print("PUT REQEUEST", request)
@@ -177,15 +184,19 @@ class DataApp(dk.PlusFrame):
 
     def openFile(self, filename=None):
         print(filename)
-        if filename == None:
+        if filename is None:
             filename = self.configData.getDefaultFile()
 
-        cmd = None
+        cmd = QTYPES.READ_TXT
+        if filename == ():
+            return
+
+        if type(filename) is not str:
+            raise TypeError(f"FILENAME TYPE INVALID {filename}")
+
         if filename.endswith('.db'):
             print('ENDSWITH .DB')
             cmd = QTYPES.READ_DB
-        else:
-            cmd = QTYPES.READ_TXT
 
         self.invokeHist({
             'cmd': cmd, 'filename': filename,

@@ -76,7 +76,7 @@ class TimeSlot(object):
             'surplus': self.surplus,
             'ordering': self.ordering,
             'stamp': self.stamp,
-            'delet'
+            'deleted': self.deleted,
             'ID': self.ID
         }
 
