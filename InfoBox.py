@@ -161,7 +161,7 @@ class InfoBox(Frame):
         self.cmdWriter({
             'cmd': Q_TYPES.CREATE_SLOT, 'callback': self.slotOnAdded,
             'day': self.currentDay, 'stamp': None, 'title': 'test',
-            'duration': 3600, 'surplus': 0, 'saved': False,
+            'duration': 3601, 'surplus': 0, 'saved': False,
             'ordering': None
         })
 
