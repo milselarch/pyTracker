@@ -29,7 +29,6 @@ class config(object):
         except FileNotFoundError:
             self.makeDefaults()
 
-
     def __getitem__(self, item):
         return self.data[item]
 
@@ -52,8 +51,10 @@ class config(object):
             else:
                 param = input(key + " [%s]" % current + ": ")
 
-                if param == "": self.data[key] = current
-                else: self.data[key] = param
+                if param == "":
+                    self.data[key] = current
+                else:
+                    self.data[key] = param
 
         self.writeOut()
 

@@ -79,6 +79,7 @@ class History(TxtHistory.History):
             syncStamp INTEGER UNIQUE DEFAULT NULL,
             localID INTEGER NOT NULL,
             syncID INTEGER UNIQUE DEFAULT NULL,
+            origin VARCHAR (512) NOT NULL,
             slotHash VARCHAR(512) DEFAULT "" NOT NULL,
             syncHash VARCHAR(512) DEFAULT "" NOT NULL,
             syncUser VARCHAR(128) DEFAULT "",
@@ -109,7 +110,8 @@ class History(TxtHistory.History):
             duration AS duration,
             surplus AS surplus,
             ordering AS ordering,
-            deleted AS deleted
+            deleted AS deleted,
+            syncID AS syncID
         FROM timeslots
         WHERE localID NOT IN (
             SELECT localID
@@ -125,7 +127,8 @@ class History(TxtHistory.History):
             timeslots.duration AS duration,
             timeslots.surplus AS surplus,
             timeslots.ordering AS ordering,
-            timeslots.deleted AS deleted
+            timeslots.deleted AS deleted,
+            timeslots.syncID AS syncID
         FROM (
             transactions JOIN timeslots
             ON transactions.localID = timeslots.ID
@@ -150,7 +153,7 @@ class History(TxtHistory.History):
                 break
 
             (ID, stamp, title, duration, surplus,
-                ordering, deleted
+                ordering, deleted, syncID
             ) = row
 
             assert deleted in ('TRUE', 'FALSE')
@@ -159,7 +162,8 @@ class History(TxtHistory.History):
             slot = TimeSlot(
                 parentDay=None, name=title, duration=duration,
                 surplus=surplus, ID=ID, ordering=ordering,
-                tieToParent=False, stamp=stamp, deleted=deleted
+                tieToParent=False, stamp=stamp, deleted=deleted,
+                syncID=syncID
             )
 
             self.slotEdit(slot, commit=False)
@@ -259,11 +263,11 @@ class History(TxtHistory.History):
 
         cursor.execute("""
             INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data
-            ) VALUES (?, ?, ?, ?, ?)
+                localID, stamp, slotHash, operation, origin, data
+            ) VALUES (?, ?, ?, ?, ?, ?)
         """, (
             slot.ID, slotStamp, slotHash, operation,
-            slot.encode()
+            conf["ID"], slot.encode()
         ))
 
         cursor.execute("""
@@ -307,11 +311,11 @@ class History(TxtHistory.History):
         dayHash = day.getHash(operation)
         self.cursor.execute("""
             INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data
-            ) VALUES (?, ?, ?, ?, ?)
+                localID, stamp, slotHash, operation, origin, data
+            ) VALUES (?, ?, ?, ?, ?, ?)
         """, (
             ID, updateStamp, dayHash, operation,
-            str(day.encode())
+            conf["ID"], str(day.encode())
         ))
 
         day.unfake()
@@ -339,11 +343,11 @@ class History(TxtHistory.History):
         dayHash = day.getHash(operation)
         self.cursor.execute("""
             INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data
-            ) VALUES (?, ?, ?, ?, ?)
+                localID, stamp, slotHash, operation, origin, data
+            ) VALUES (?, ?, ?, ?, ?, ?)
         """, (
             ID, updateStamp, dayHash, operation,
-            day.encode()
+            conf["ID"], str(day.encode())
         ))
 
         return day
@@ -399,11 +403,11 @@ class History(TxtHistory.History):
         """, (slotHash, slot.ID))
         cursor.execute("""
             INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data
-            ) VALUES (?, ?, ?, ?, ?)
+                localID, stamp, slotHash, operation, origin, data
+            ) VALUES (?, ?, ?, ?, ?, ?)
         """, (
             slot.ID, updateStamp, slotHash, operation,
-            slot.encode()
+            conf["ID"], str(slot.encode())
         ))
 
         self.database.commit()
@@ -424,11 +428,11 @@ class History(TxtHistory.History):
         """, (slotHash, stamp, ID))
         cursor.execute("""
             INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data
-            ) VALUES (?, ?, ?, ?, ?)
+                localID, stamp, slotHash, operation, origin, data
+            ) VALUES (?, ?, ?, ?, ?, ?)
         """, (
             slot.ID, stamp, slotHash, operation,
-            slot.encode()
+            conf["ID"], slot.encode()
         ))
 
         self.database.commit()
@@ -485,13 +489,18 @@ class History(TxtHistory.History):
             (newSlot.ID, swapHash, stamp),
             (oldSlot.ID, swapHash, stamp)
         ))
+
+        ID = conf["ID"]
+        oencode = oldSlot.encode()
+        nencode = newSlot.encode()
+
         cursor.executemany("""
             INSERT INTO transactions (
-                localID, stamp, slotHash, operation, data
-            ) VALUES (?, ?, ?, ?, ?)
+                localID, stamp, slotHash, operation, origin, data
+            ) VALUES (?, ?, ?, ?, ?, ?)
         """, (
-            (oldSlot.ID, stamp, swapHash, operation, oldSlot.encode()),
-            (newSlot.ID, stamp, swapHash, operation, newSlot.encode())
+            (oldSlot.ID, stamp, swapHash, operation, ID, oencode),
+            (newSlot.ID, stamp, swapHash, operation, ID, nencode)
         ))
 
         self.database.commit()

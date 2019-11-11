@@ -30,8 +30,8 @@ class TimeSlot(object):
     def __init__(
         self, parentDay, name, duration, surplus,
         ID=None, ordering=None, stamp=None,
-        durationAsHours=False,
-        tieToParent=True, deleted=False
+        durationAsHours=False, tieToParent=True,
+        deleted=False, syncID=None
     ):
         if durationAsHours:
             duration *= 3600
@@ -49,6 +49,7 @@ class TimeSlot(object):
         self.ordering = ordering
         self.deleted = deleted
         self.stamp = stamp
+        self.syncID = syncID
         self.ID = ID
 
         self.bound = False
@@ -77,6 +78,7 @@ class TimeSlot(object):
             'ordering': self.ordering,
             'stamp': self.stamp,
             'deleted': self.deleted,
+            'syncID': self.syncID,
             'ID': self.ID
         }
 

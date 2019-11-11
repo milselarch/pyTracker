@@ -1,0 +1,122 @@
+import os
+import pymysql
+import getpass
+import hashlib
+import string
+import random
+import argparse
+import hmac
+
+
+class User(object):
+    def __init__(self, ID, username, origin, password):
+        assert '-' not in username
+        assert '-' not in origin
+
+        self.id = ID
+        self.origin = origin
+        self.name = username
+        self.username = f"{username}-{origin}"
+        self.password = password
+
+    def __repr__(self):
+        return "User(ID='%s')" % self.id
+
+
+class ServerDatabase(object):
+    def __init__(self):
+        self.database = pymysql.connect(
+            host='localhost', user='tracker',
+            passwd=os.environ.get('PYTRACKER_DB_PASSWD', ''), db='pyTracker'
+        )
+
+        self.users = {}
+        self.cursor = self.database.cursor()
+
+    def randomString(self, length=10):
+        """Generate a random string of fixed length """
+        chars = string.ascii_letters + string.digits
+        return ''.join(
+            random.choice(chars)
+            for i in range(length)
+        )
+
+    def login(self, username, origin, password):
+        self.cursor.execute("""
+            SELECT ID, passHash, salt FROM users
+            WHERE username = %s
+        """, (username,))
+
+        result = self.cursor.fetchone()
+        if result is None:
+            return
+
+        ID, passHash, salt = result
+        actualHash = self.makeHash(username, password, salt)
+        ID = int(ID)
+
+        if actualHash == passHash:
+            user = User(ID, username, origin, password)
+            if ID not in self.users:
+                self.users[ID] = user
+
+            return user
+
+    def findByID(self, ID):
+        if ID not in self.users:
+            return None
+
+        return self.users[ID]
+
+    def makeHash(self, username, password, salt):
+        salt = salt.encode('utf-8')
+        username = username.encode('utf-8')
+        password = password.encode('utf-8')
+        h = hmac.new(username, password, hashlib.sha256)
+        h.update(salt)
+        return h.hexdigest()
+
+    def addUser(self, username, password):
+        salt = self.randomString(16)
+        passHash = self.makeHash(username, password, salt)
+        self.cursor.execute("""
+            INSERT INTO users (username, passHash, salt)
+            VALUES (%s ,%s, %s)
+        """, (
+            username, passHash, salt
+        ))
+
+        self.database.commit()
+
+    def manualInputUser(self):
+        username = input("username: ")
+        password = getpass.getpass()
+        self.addUser(username, password)
+
+    def attachDeviceToUser(self, username, device):
+        self.cursor.execute("""
+            INSERT INTO devices (username, deviceMAC)
+            VALUES (%s ,%s)
+        """, (username, device))
+        self.database.commit()
+
+    def manualAttachDeviceToUser(self):
+        username = input("username: ")
+        device = input("device-origin: ")
+        self.attachDeviceToUser(username, device)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--useradd', action="store_true")
+    parser.add_argument('--devicebind', action="store_true")
+    args = parser.parse_args()
+
+    database = ServerDatabase()
+
+    if args.useradd:
+        database.manualInputUser()
+    if args.devicebind:
+        database.manualAttachDeviceToUser()
+
+

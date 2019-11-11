@@ -99,7 +99,7 @@ class histGraph(Frame):
         if self.scrollState == 'end':
             self.canvas.xview_moveto(1)
 
-        empty = self.master.isQueueEmpty()
+        empty = self.pyTracker.isWriteQueueEmpty()
         clockNow = time.time()
         # print("PINTATIO", empty, self.days, self.loading)
 
@@ -185,7 +185,7 @@ class histGraph(Frame):
         #print("SCROLL")
         self.canvas.xview(*args, **kwargs)
         self.begin = self.canvas.canvasx(0)
-        self.mid = self.begin+self.width/2
+        self.mid = self.begin+self.width / 2
         self.end = self.begin+self.width
 
         if self.end == self.scrollWidth:
