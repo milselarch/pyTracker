@@ -199,6 +199,7 @@ class History(TxtHistory.History):
         """)
 
         rawDays = self.cursor.fetchall()
+        self.mapping = {}
         days = []
 
         for rawDay in rawDays:
