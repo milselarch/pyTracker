@@ -96,7 +96,8 @@ class History(TxtHistory.History):
             username VARCHAR(128) DEFAULT "" NOT NULL,
             passhash VARCHAR(512) DEFAULT "" NOT NULL,
             salt VARCHAR(128) DEFAULT "" NOT NULL,
-            JWT VARCHAR (2048) DEFAULT "" NOT NULL,
+            accessToken VARCHAR (2048) DEFAULT "" NOT NULL,
+            refreshToken VARCHAR (2048) DEFAULT "" NOT NULL,
             UNIQUE(username, server)
             );
         """)

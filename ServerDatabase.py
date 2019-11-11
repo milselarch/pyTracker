@@ -9,15 +9,17 @@ import hmac
 
 
 class User(object):
-    def __init__(self, ID, username, origin, password):
+    def __init__(self, ID, username, origin):
         assert '-' not in username
         assert '-' not in origin
 
         self.id = ID
         self.origin = origin
-        self.name = username
-        self.username = f"{username}-{origin}"
-        self.password = password
+        self.username = username
+
+    @property
+    def identity(self):
+        return f"{self.username}-{self.origin}"
 
     def __repr__(self):
         return "User(ID='%s')" % self.id
@@ -57,9 +59,7 @@ class ServerDatabase(object):
 
         if actualHash == passHash:
             user = User(ID, username, origin, password)
-            if ID not in self.users:
-                self.users[ID] = user
-
+            self.users[ID] = user
             return user
 
     def findByID(self, ID):
