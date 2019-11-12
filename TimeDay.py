@@ -346,6 +346,9 @@ class Day(object):
 
         return hours
 
+    def getStatus(self):
+        return self.valid
+
     def getValid(self):
         valid = self.valid
         hours = self.getHours()

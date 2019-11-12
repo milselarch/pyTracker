@@ -116,6 +116,11 @@ class ThreadedHist(threading.Thread):
             print("TRANS-COVERTING")
             self.history.coverTransactions()
 
+        elif cmd == Q_TYPES.LOGIN:
+            payload = self.history.remoteLogin(
+                server=request['server'], username=request['username'],
+                password=request['password']
+            )
         else:
             error = True
 

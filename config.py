@@ -2,6 +2,8 @@ import uuid
 import hashlib
 import os
 
+import string
+import random
 import yaml
 
 """
@@ -13,11 +15,19 @@ access by using conf[key] where conf is instance of config
 MAC_ADDR = hex(uuid.getnode()).replace('0x', '')
 MAC_HASH = hashlib.sha256(MAC_ADDR.encode('utf-8')).hexdigest()
 
+
+def randstr(N=32):
+    return ''.join(random.choices(
+        string.ascii_letters + string.digits, k=N
+    ))
+
+
 class config(object):
     data = {
         'text-file': None,
         'sqlite-file': None,
         'cheaklist-file': None,
+        'secret': randstr(32),
         'ID': MAC_HASH
     }
 

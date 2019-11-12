@@ -6,6 +6,7 @@ import CmdTypes
 import TxtHistory
 import TimeSlot
 import TimeDay
+import requests
 import config
 
 QTYPES = CmdTypes.CmdTypes
@@ -23,8 +24,22 @@ class History(TxtHistory.History):
         self.fakeStart = None
         self.fakeCount = 0
         self.fakeTime = fakeTime
+
         self.database = None
         self.cursor = None
+
+        self.server = None
+        self.username = None
+        self.access_token = None
+        self.refresh_token = None
+
+    def remoteLogin(self, server, username, password):
+        result = requests.post(server, json={
+            'username': username, 'password': password,
+            'device': conf["ID"]
+        })
+
+        print("RES TEXT", result.text)
 
     def stampMake(self):
         if self.fakeStart is None:
@@ -291,7 +306,7 @@ class History(TxtHistory.History):
         assert ignoreFake or day.getIsFake()
         operation = QTYPES.DAY_REPLACE
         reasons = day.getReasons()
-        dayStatus = day.getValid()
+        dayStatus = day.getStatus()
         epochDays = day.getEpochDays()
         updateStamp = self.stampMake()
         stamp = day.getStamp()

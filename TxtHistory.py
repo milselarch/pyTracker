@@ -230,6 +230,7 @@ class History(object):
         return dateString
 
     def patchDays(self, days):
+        DEFAULT_DAY_STATUS = 'F'
         patchedDays = []
         todayStringDate = self.stringFromDate(Datetime.now())
         lastDay = days[-1]
@@ -238,7 +239,7 @@ class History(object):
             date=todayStringDate,
             rawSlots=[],
             reasons=[],
-            valid=False,
+            valid=DEFAULT_DAY_STATUS,
             debt=None,
             fake=True
         )
@@ -275,7 +276,7 @@ class History(object):
                         date=newDateString,
                         rawSlots=[],
                         reasons=[],
-                        valid=False,
+                        valid=DEFAULT_DAY_STATUS,
                         debt=None,
                         fake=True
                     )

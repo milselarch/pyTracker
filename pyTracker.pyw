@@ -139,9 +139,13 @@ class DataApp(dk.PlusFrame):
     def isWriteQueueEmpty(self):
         return self.writeQueue.empty()
 
-    def putRequest(self, request):
+    def putRequest(self, request, autoreject=False):
+        if autoreject and not self.isWriteQueueEmpty():
+            return False
+
         print("PUT REQEUEST", request)
         self.writeQueue.put(request)
+        return True
 
     def pollQueue(self):
         if self.readQueue.empty():
