@@ -23,6 +23,7 @@ class History(TxtHistory.History):
         self.databaseFile = None
         self.fakeStart = None
         self.fakeCount = 0
+        self.loadingFile = False
         self.fakeTime = fakeTime
 
         self.database = None
@@ -33,7 +34,15 @@ class History(TxtHistory.History):
         self.access_token = None
         self.refresh_token = None
 
+    def isAuthenticated(self):
+        return self.access_token is not None
+
     def remoteLogin(self, server, username, password):
+        if server.startswith('http://'):
+            raise TypeError
+        if not server.startswith('https://'):
+            server = f"https://{server}"
+
         result = requests.post(server, json={
             'username': username, 'password': password,
             'device': conf["ID"]
@@ -207,6 +216,7 @@ class History(TxtHistory.History):
             self.makeTables()
 
     def readDatabase(self, databaseFile=None):
+        self.loadingFile = False
         self.openDatabase(databaseFile)
         self.cursor.execute("""
             SELECT epochDays, status, comment FROM days
@@ -263,6 +273,7 @@ class History(TxtHistory.History):
         days = self.patchDays(days)
         # days = self.fillDebt(days)
         self.days = days
+        self.loadingFile = True
         return days
 
     def slotEdit(self, slot, commit=True):
@@ -434,7 +445,7 @@ class History(TxtHistory.History):
         cursor = self.database.cursor()
         operation = "DELETE"
         assert slot.deleted
-        stamp = int(time.time() * 1000)
+        stamp = self.stampMake()
         ID = slot.ID
 
         slotHash = slot.getHash(operation)
@@ -455,7 +466,7 @@ class History(TxtHistory.History):
         self.database.commit()
 
     def slotSwapOrder(self, oldSlot, newSlot):
-        stamp = int(time.time() * 1000)
+        stamp = self.stampMake()
         prevOrdering = oldSlot.ordering
         ordering = newSlot.ordering
         operation = "SWAP_ORDER"
@@ -503,8 +514,8 @@ class History(TxtHistory.History):
             SET slotHash = ?, updateStamp = ?
             WHERE ID = ?
         """, (
-            (newSlot.ID, swapHash, stamp),
-            (oldSlot.ID, swapHash, stamp)
+            (oldSlot.ID, swapHash, stamp),
+            (newSlot.ID, swapHash, stamp + 1)
         ))
 
         ID = conf["ID"]
@@ -517,7 +528,7 @@ class History(TxtHistory.History):
             ) VALUES (?, ?, ?, ?, ?, ?)
         """, (
             (oldSlot.ID, stamp, swapHash, operation, ID, oencode),
-            (newSlot.ID, stamp, swapHash, operation, ID, nencode)
+            (newSlot.ID, stamp + 1, swapHash, operation, ID, nencode)
         ))
 
         self.database.commit()
@@ -530,6 +541,7 @@ class History(TxtHistory.History):
 
         results = cursor.fetchall()
         print("RESULTS-AFT", results)
+        time.sleep(0.001)
 
 
 if __name__ == '__main__':

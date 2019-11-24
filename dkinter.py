@@ -469,8 +469,8 @@ class WidgetList(PlusFrame):
     def forgetAll(self):
         self.WidLabel.forgetAll()
             
-    def setScrollRegion(self,passive=False):
-        if passive == False:
+    def setScrollRegion(self, passive=False):
+        if not passive:
             self.update_idletasks()
             
         #print(self.widHolder.winfo_height(),'derps')

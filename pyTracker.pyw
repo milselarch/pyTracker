@@ -34,6 +34,7 @@ class DataApp(dk.PlusFrame):
         )
 
         self.onScroll = self.onMouseWheel
+        self.loading = False
         self.hidden = False
         self.graphHeight = 500
         
@@ -67,7 +68,7 @@ class DataApp(dk.PlusFrame):
 
     def make(self):
         self.menuFrame = MenuBar.Menubar(
-            self, self.openFile, self.onDefault
+            self, onOpen=self.openFile, onDefault=self.onDefault
         )
         self.menuFrame.grid(row=1, column=100, sticky='ew')
 
@@ -165,6 +166,7 @@ class DataApp(dk.PlusFrame):
         self.after(100, self.pollQueue)
 
     def loadGraph(self, data):
+        self.loading = True
         cmd = data['cmd']
         print("COMMAND", cmd)
 
@@ -177,14 +179,16 @@ class DataApp(dk.PlusFrame):
                 "File not found!", f"{filename} not found"
             )
         else:
-            self.graph.reset()
-            self.graph.makeSlots(self.ThreadHist)
+            self.graph.makeSlots(self.ThreadHist, reset=True)
 
             if '/' in filename:
                 filename = filename[filename.rindex('/') + 1:]
 
             self.menuFrame.setName(filename)
             self.refreshInfoBox()
+
+        self.loading = False
+        self.graph.setNotLoading()
 
     def openFile(self, filename=None):
         print(filename)
@@ -202,6 +206,8 @@ class DataApp(dk.PlusFrame):
             print('ENDSWITH .DB')
             cmd = QTYPES.READ_DB
 
+        self.loading = True
+        self.graph.setLoading()
         self.invokeHist({
             'cmd': cmd, 'filename': filename,
             'callback': self.loadGraph
@@ -213,20 +219,15 @@ class DataApp(dk.PlusFrame):
     def refreshInfoBox(self):
         self.infoBox.forcePopulate(self.ThreadHist[-1], lock=True)
 
-    def onCnvEnter(self,day):
-        #print(day['date'])
-        #print(day != None)
-        self.infoBox.populate(day)
-        #self.infoBox.lbl1 =
+    def onCnvEnter(self, day):
+        if not self.loading:
+            self.infoBox.populate(day)
 
     def onCnvPress(self, day):
-        # print(day != None)
-        self.infoBox.populate(day, lock=True)
-        #print('PRESS',day)
+        if not self.loading:
+            self.infoBox.populate(day, lock=True)
 
     def isParentOrEqual(self,parent,widget):
-        #print(str(widget), str(parent))
-        
         if str(parent) in str(widget):
             #print('YAS', str(parent).index(str(widget)) == 0)
             return str(widget).index(str(parent)) == 0
@@ -239,10 +240,9 @@ class DataApp(dk.PlusFrame):
 
         if self.isParentOrEqual(self.graph, wid):
             self.graph.onMouseWheel(event)
-
         elif self.isParentOrEqual(self.infoBox, wid):
             self.infoBox.onMouseWheel(event)
-            
+
         #print('MALAO')
 
 

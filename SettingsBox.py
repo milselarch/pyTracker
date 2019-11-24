@@ -1,4 +1,5 @@
 from tkinter import *
+from tkinter import messagebox
 import importlib
 
 dk = importlib.__import__('dkinter')
@@ -7,9 +8,10 @@ Q_TYPES = CmdTypes.CmdTypes
 
 
 class SettingsBox(Frame):
-    def __init__(self, master, pyTracker):
+    def __init__(self, master, pyTracker, history):
         Frame.__init__(self, master)
         self.pyTracker = pyTracker
+        self.history = history
         self.font = ("Anson", 16)
         self.bttnFont = ("Anson", 18)
 
@@ -23,6 +25,13 @@ class SettingsBox(Frame):
             row=100, column=100, padx=9, pady=9
         )
 
+        self.serverVar = StringVar()
+        self.serverVar.trace('w', self.validate)
+        self.usernameVar = StringVar()
+        self.usernameVar.trace('w', self.validate)
+        self.passwordVar = StringVar()
+        self.passwordVar.trace('w', self.validate)
+
         self.dateLbl = Label(
             self.innerWrapper, text='⚙ Server / Username / Password',
             fg='grey42', bg='white', font=self.font
@@ -34,7 +43,7 @@ class SettingsBox(Frame):
             background='white', relief='flat',
             fg='grey32', selectbackground='grey72',
             highlightcolor='#417aeb', highlightthickness=2,
-            width=26
+            width=26, textvariable=self.serverVar
         )
         self.serverEntry.grid(row=100, column=200, pady=(2, 0))
 
@@ -43,7 +52,7 @@ class SettingsBox(Frame):
             background='white', relief='flat',
             fg='grey32', selectbackground='grey72',
             highlightcolor='#417aeb', highlightthickness=2,
-            width=26
+            width=26, textvariable=self.usernameVar
         )
         self.usernameEntry.grid(row=150, column=200, pady=(2, 0))
 
@@ -52,7 +61,7 @@ class SettingsBox(Frame):
             background='white', relief='flat',
             fg='grey32', selectbackground='grey72',
             highlightcolor='#417aeb', highlightthickness=2,
-            show="*", width=26
+            show="*", width=26, textvariable=self.passwordVar
         )
         self.passwordEntry.grid(row=200, column=200, pady=(2, 0))
 
@@ -67,7 +76,24 @@ class SettingsBox(Frame):
         )
 
         self['bg'] = 'grey32'
+        self.validate()
         self.grid(padx=5, pady=5)
+
+    def loadHistory(self, history):
+        self.history = history
+
+    def validate(self, *args, **kwargs):
+        server = self.serverVar.get().strip()
+        username = self.usernameVar.get().strip()
+        password = self.passwordVar.get()
+
+        if self.history is None:
+            self.connectBttn.config(state='disabled')
+        elif not self.history.isAuthenticated():
+            if server == "" or username == "" or password == "":
+                self.connectBttn.config(state='disabled')
+            else:
+                self.connectBttn.config(state='normal')
 
     def onConnectPress(self, *args):
         server = self.serverEntry.get()
@@ -80,5 +106,8 @@ class SettingsBox(Frame):
             'server': server
         }, True)
 
-    def afterConnect(self, data):
-        pass
+    def afterConnect(self, response):
+        print("ADT-CCC", response)
+        if response['error'] is not None:
+            messagebox.showerror("Connect Error!", response['error'])
+

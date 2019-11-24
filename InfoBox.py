@@ -176,6 +176,7 @@ class InfoBox(Frame):
         # self.currentDay.addDay(slot)
         length = len(self.currentDay)
         self.slotLoad(length, self.currentDay, slot)
+        self.setListUpdate()
 
         """
         self.cmdWriter.put({
@@ -200,12 +201,14 @@ class InfoBox(Frame):
         self.activeSlot.setActive()
 
     def setInactive(self, hourLabel=None):
+        # print("HLABEL", hourLabel)
         if hourLabel is None:
             hourLabel = self.activeSlot
 
         assert hourLabel == self.activeSlot
         self.hourList.update()
         self.activeSlot.makeInactive()
+        self.lastActiveID = None
         self.activeSlot = None
 
     def preload(self):
@@ -218,6 +221,21 @@ class InfoBox(Frame):
 
         listItem = self.slotLoad(0, day, slot)
         listItem.frame.makeInactive()
+
+    def loadDebtLbl(self, day=None):
+        if day is None:
+            day = self.currentDay
+
+        debtStr = str(round(day.getDebtHours(), 2))
+
+        if day.getDebt() > 0:
+            debtColor = '#f44034'
+        elif day.getDebt() < 0:
+            debtColor = '#3d71ff'
+        else:
+            debtColor = "grey32"
+
+        self.debtLbl.config(text=debtStr, fg=debtColor, anchor='n')
 
     def populate(self, day, lock=False):
         if day is None:
@@ -241,19 +259,7 @@ class InfoBox(Frame):
         if day.date != self.date:
             self.date = day.date
             self.dateLbl.config(text=day.date.replace('-', '/'))
-            debtStr = str(round(day.getDebtHours(), 2))
-
-            if day.getDebt() > 0:
-                debtText = '+' + debtStr
-                debtColor = '#f44034'
-            elif day.getDebt() < 0:
-                debtText = debtStr
-                debtColor = '#3d71ff'
-            else:
-                debtColor = "grey32"
-                debtText = ''
-                
-            self.debtLbl.config(text=debtStr, fg=debtColor, anchor='n')
+            self.loadDebtLbl(day)
             self.hourList.forgetAll()
 
             slots = day.getSlots()
@@ -268,6 +274,7 @@ class InfoBox(Frame):
                     # listItem.frame.onPress()
 
             if self.activeSlot is not None:
+                # print("ACTIVE SLOT", self.activeSlot)
                 if self.activeSlot.ID != self.lastActiveID:
                     self.activeSlot.makeInactive()
 
@@ -277,6 +284,26 @@ class InfoBox(Frame):
 
         self.enableAddButton(enable=day.editable)
 
+    def onSlotEdit(self, payload):
+        callback = None
+        if 'callback' in payload:
+            callback = payload['callback']
+
+        print("CAPAYLOAD", payload)
+        payload['callback'] = lambda *args, **kwargs: (
+            self.onSlotEditDone(*args, callback=callback, **kwargs)
+        )
+
+        self.cmdWriter(payload)
+
+    def onSlotEditDone(self, *args, callback=None, **kwargs):
+        if callback is not None:
+            callback(*args, **kwargs)
+
+        # print("DEBT LOAD", self.currentDay.getDebtHours())
+        self.setListUpdate()
+        self.loadDebtLbl()
+
     def slotLoad(self, index, day, slot):
         listItem, isNew = self.hourList.makeOrAcquire(index)
         # print("LISTITEM", listItem, isNew)
@@ -285,7 +312,7 @@ class InfoBox(Frame):
             # print("EDITABEL", day.editable)
             slotFrame = HourLabel.HourLabel(
                 listItem, selectable=day.editable,
-                slotInfo=slot, cmdWriter=self.cmdWriter
+                slotInfo=slot, cmdWriter=self.onSlotEdit
             )
 
             slotFrame.setOnResize(self.setListUpdate)

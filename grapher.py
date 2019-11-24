@@ -87,6 +87,9 @@ class histGraph(Frame):
         #self.pack(expand=True, fill='both')
         self.grid()
 
+    def isLoading(self):
+        return self.loading
+
     def loadIcons(self, master):
         if self.refreshIcon is None:
             self.refreshIcon = RefreshMenuIcon(self, master)
@@ -137,7 +140,10 @@ class histGraph(Frame):
         self.columnconfigure(100, weight=1)
         self.rowconfigure(100, weight=1)
 
-        self.settingsBox = SettingsBox.SettingsBox(self, self.pyTracker)
+        self.settingsBox = SettingsBox.SettingsBox(
+            self, self.pyTracker, history=self.days
+        )
+
         self.settingsDisplay(False)
 
         self.canvas = Canvas(
@@ -307,8 +313,16 @@ class histGraph(Frame):
     def onCnvLeave(self, event):
         self.onMasterHover(None)
 
+    def setLoading(self):
+        self.loading = True
+
+    def setNotLoading(self):
+        self.loading = False
+
     def onCnvEnter(self, event):
-        self.updateDayDisplay(event)
+        if not self.isLoading():
+            self.updateDayDisplay(event)
+
         """
         if platform.system() == "Windows":
             self.updateDayDisplay(event)
@@ -385,10 +399,14 @@ class histGraph(Frame):
         ])
         print("MAX DEBT ACQUIRED", self.maxDebt)
     
-    def makeSlots(self, days):
-        del self.histBars[:]
+    def makeSlots(self, days, reset=False):
         self.loading = True
+        if reset:
+            self.reset()
+
+        del self.histBars[:]
         self.days = days
+        self.settingsBox.loadHistory(self.days)
         pastX = self.leftOffset
         self.getMaxDebt()
 

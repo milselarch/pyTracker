@@ -22,7 +22,6 @@ class ThreadedHist(threading.Thread):
     def __getitem__(self, item):
         if type(item) == int:
             return self.history.days[item]
-
         elif type(item) == str:
             return self.history.mapping[item]
 
@@ -36,8 +35,11 @@ class ThreadedHist(threading.Thread):
     def getLoadType(self):
         return self.history.loadType
 
+    def isAuthenticated(self):
+        return self.history.isAuthenticated()
+
     def handleRequest(self, request, response):
-        print("REQUEST", request)
+        # print("REQUEST", request)
         cmd = request['cmd']
         payload = None
         error = False
@@ -81,7 +83,7 @@ class ThreadedHist(threading.Thread):
         elif cmd == Q_TYPES.SWAP_SLOTS:
             slot1 = request['slot1']
             slot2 = request['slot2']
-            self.history.swapOrder(slot1, slot2)
+            self.history.slotSwapOrder(slot1, slot2)
 
         elif cmd == Q_TYPES.EDIT_SLOT:
             slot = request['slot']
@@ -109,7 +111,7 @@ class ThreadedHist(threading.Thread):
 
         elif cmd == Q_TYPES.DELETE_SLOT:
             slot = request['slot']
-            print("DELETE SKOIT", slot)
+            # print("DELETE SKOIT", slot)
             self.history.slotDelete(slot)
 
         elif cmd == Q_TYPES.UPDATE_TRANSACTIONS:

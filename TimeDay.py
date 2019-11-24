@@ -33,10 +33,10 @@ class Day(object):
     FLAG_DEPLETES = {FLAGS.B: 2, FLAGS.W: 2, FLAGS.F: 1}
 
     def __init__(
-            self, date, reasons, valid,
-            debt=0, fake=False, editable=False, ID=None,
-            timeSlots=None, asEpochDays=False
-        ):
+        self, date, reasons, valid,
+        debt=0, fake=False, editable=False, ID=None,
+        timeSlots=None, asEpochDays=False
+    ):
         assert ID is None or type(ID) == int
         if timeSlots is None:
             timeSlots = []
@@ -45,9 +45,11 @@ class Day(object):
             assert type(date) == str
             datetimeObject = self.getDatetime(date)
             epochDays = self.getEpochDays(datetimeObject)
+            self.epochDays = epochDays
             date = self.toDatestring(epochDays)
         else:
             assert type(date) == int
+            self.epochDays = date
             date = self.toDatestring(date)
 
         self.ID = ID
