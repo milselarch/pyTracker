@@ -75,7 +75,10 @@ class SettingsBox(Frame):
             ipady=(2, 3), sticky='ew'
         )
 
-        self['bg'] = 'grey32'
+        self.defaultBorderCll = 'grey32'
+        self.errorBorderCll = '#f44034'
+        self['bg'] = self.defaultBorderCll
+
         self.validate()
         self.grid(padx=5, pady=5)
 
@@ -108,6 +111,23 @@ class SettingsBox(Frame):
 
     def afterConnect(self, response):
         print("ADT-CCC", response)
-        if response['error'] is not None:
+        if response['error'] is not False:
+            self['bg'] = self.errorBorderCll
             messagebox.showerror("Connect Error!", response['error'])
+            return
 
+        request = response['request']
+        payload = response['payload']
+        responseJson = payload.json()
+        print("RJSON", responseJson)
+
+        if responseJson['error'] is True:
+            self['bg'] = self.errorBorderCll
+            errormsg = responseJson['msg']
+
+            if request['cmd'] == Q_TYPES.LOGIN:
+                messagebox.showerror("Login Error!", errormsg)
+            else:
+                messagebox.showerror("Server Error!", errormsg)
+        else:
+            self['bg'] = self.defaultBorderCll

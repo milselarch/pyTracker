@@ -25,6 +25,9 @@ class ThreadedHist(threading.Thread):
         elif type(item) == str:
             return self.history.mapping[item]
 
+    def isDatabaseLoaded(self):
+        return self.history.isDatabaseLoaded()
+
     def index(self, day):
         return self.history.index(day)
 

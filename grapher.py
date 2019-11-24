@@ -428,6 +428,11 @@ class histGraph(Frame):
         self.scrollWidth = pastX + self.rightOffset
         self.drawDebtGap()
         self.drawQuotaLines()
+
+        if not days.isDatabaseLoaded():
+            self.settingsIcon.disableIcon()
+        else:
+            self.settingsIcon.enableIcon()
         
         self.canvas.tag_raise('date label')
         graphWidth = max(self.scrollWidth, self.width)
@@ -448,7 +453,20 @@ class SettingsMenuIcon(dk.Button):
         self.origin = origin
         self.pyTracker = pyTracker
         self.showSettings = False
+        self.enabled = False
         self.menu = None
+
+    def disableIcon(self):
+        self.enabled = False
+        self.config(state='disabled')
+        if self.showSettings:
+            self.toggle()
+
+    def enableIcon(self):
+        self.enabled = True
+        self.config(state='normal')
+        if not self.showSettings:
+            self.toggle()
 
     def load(self, menu):
         self.menu = menu
@@ -466,7 +484,7 @@ class SettingsMenuIcon(dk.Button):
             sticky='se', padx=(0, 10)
         )
 
-    def onLoadSettings(self, event, propagate=True):
+    def toggle(self, propagate=True):
         if self.showSettings:
             self.showSettings = False
             if propagate:
@@ -486,6 +504,13 @@ class SettingsMenuIcon(dk.Button):
                 hoverFg='#ff9b5d', pressFg='#f44034',
                 fg='grey32'
             )
+
+    def onLoadSettings(self, event=None, propagate=True):
+        if not self.enabled:
+            return
+
+        self.toggle(propagate=propagate)
+
 
 """
 python class should define single icon, pass from frame

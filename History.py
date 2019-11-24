@@ -37,18 +37,48 @@ class History(TxtHistory.History):
     def isAuthenticated(self):
         return self.access_token is not None
 
+    def isDatabaseLoaded(self):
+        return self.lastFilename.endswith('.db')
+
     def remoteLogin(self, server, username, password):
+        self.server = server
+        self.username = username
+        self.password = password
+
         if server.startswith('http://'):
-            raise TypeError
-        if not server.startswith('https://'):
+            assert server.startswith(('localhost:', '127.0.0.1:'))
+        elif server.startswith(('localhost:', '127.0.0.1:')):
+            server = f"http://{server}"
+        elif not server.startswith('https://'):
             server = f"https://{server}"
 
-        result = requests.post(server, json={
+        # print("SERVER", server)
+        result = requests.post(f"{server}/login", json={
             'username': username, 'password': password,
             'device': conf["ID"]
         })
 
-        print("RES TEXT", result.text)
+        # print("RES TEXT", result.text)
+        jsonResult = result.json()
+        if jsonResult['error'] is False:
+            access_token = jsonResult['access_token']
+            refresh_token = jsonResult['refresh_token']
+            priority = self.stampMake()
+
+            self.cursor.execute("""
+                DELETE FROM users WHERE username = ? AND server = ?
+            """, (username, server))
+            self.cursor.execute("""
+                INSERT INTO users (
+                    username, server, priority, 
+                    accessToken, refreshToken
+                ) VALUES (?, ?, ?, ?, ?)
+            """, (
+                username, server, priority, access_token,
+                refresh_token
+            ))
+
+        return result
 
     def stampMake(self):
         if self.fakeStart is None:

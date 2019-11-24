@@ -29,11 +29,13 @@ def login():
     device = request.json.get('device', None)
     username = request.json.get('username', None)
     password = request.json.get('password', None)
+    response = {'error': False, 'msg': None}
 
     user = database.login(username, device, password)
     if user is None:
-        msg = "Bad username or device or or password"
-        return jsonify({"msg": msg}), 401
+        response['error'] = True
+        response['msg'] = "Bad username or device or password"
+        return jsonify(response), 401
 
     # create_access_token supports an optional 'fresh' argument,
     # which marks the token as fresh or non-fresh accordingly.
@@ -45,9 +47,9 @@ def login():
         identity=user.identity, fresh=True
     )
 
-    return jsonify({
-        'access_token': access_token, 'refresh_token': refresh_token
-    }), 200
+    response['access_token'] = access_token
+    response['refresh_token'] = refresh_token
+    return jsonify(response), 200
 
 
 # Refresh token endpoint. This will generate a new access token from

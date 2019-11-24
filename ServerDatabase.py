@@ -58,7 +58,7 @@ class ServerDatabase(object):
         ID = int(ID)
 
         if actualHash == passHash:
-            user = User(ID, username, origin, password)
+            user = User(ID, username, origin)
             self.users[ID] = user
             return user
 
