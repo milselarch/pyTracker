@@ -455,9 +455,12 @@ class SettingsMenuIcon(dk.Button):
         self.enabled = False
         self.menu = None
 
+        self.loadingColor = 'grey92'
+
     def disableIcon(self):
         self.enabled = False
         self.config(state='disabled')
+        # self.config(fg=self.loadingColor)
 
         if self.showSettings:
             self.tempDisabled = True
@@ -466,6 +469,7 @@ class SettingsMenuIcon(dk.Button):
     def enableIcon(self):
         self.enabled = True
         self.config(state='normal')
+        # self.config(fg='grey72')
 
         if self.tempDisabled and not self.showSettings:
             self.tempDisabled = False
@@ -479,7 +483,8 @@ class SettingsMenuIcon(dk.Button):
             font=('Anson', 16, ''), fg='grey72',
             highlightcolor='white', bg='white',
             hoverFg='#1b9eea', pressFg='#417aeb',
-            text="⚙", onRelease=self.onLoadSettings
+            text="⚙", onRelease=self.onLoadSettings,
+            disabledforeground=self.loadingColor
         )
 
         self.grid(
