@@ -191,9 +191,10 @@ class DataApp(dk.PlusFrame):
         self.graph.setNotLoading()
 
     def openFile(self, filename=None):
-        print(filename)
+        print('FILE OPEN', filename)
         if filename is None:
             filename = self.configData.getDefaultFile()
+            print('DEFAULT FILE', filename)
 
         cmd = QTYPES.READ_TXT
         if filename == ():

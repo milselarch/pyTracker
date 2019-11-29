@@ -312,7 +312,8 @@ class InfoBox(Frame):
             # print("EDITABEL", day.editable)
             slotFrame = HourLabel.HourLabel(
                 listItem, selectable=day.editable,
-                slotInfo=slot, cmdWriter=self.onSlotEdit
+                slotInfo=slot, cmdWriter=self.onSlotEdit,
+                infoBox=self
             )
 
             slotFrame.setOnResize(self.setListUpdate)

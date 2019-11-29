@@ -94,6 +94,9 @@ class TimeSlot(object):
             }).encode()
         )
 
+    def getUUID(self):
+        return f'{self.ID}-{self.getHash()}'
+
     def getHash(self, header="", data=None):
         if data is None:
             data = self.encode()

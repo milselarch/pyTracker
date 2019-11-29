@@ -94,14 +94,17 @@ class config(object):
             yaml.dump(self.data, outfile, default_flow_style=False)
 
     def getDefaultFile(self):
-        filename = self['text-file']
+        txtname = self['text-file']
+        sqlname = self['sqlite-file']
 
-        if filename == None:
+        if sqlname is not None:
+            filename = sqlname.replace('/', os.sep)
+        elif txtname is not None:
+            filename = txtname.replace('/', os.sep)
+        else:
             filename = __file__.replace('/', os.sep)
             filename = filename[:filename.rindex(os.sep)+1]
             filename += 'slot history.txt'
-        else:
-            filename = filename.replace('/', os.sep)
 
         return filename
 

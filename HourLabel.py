@@ -17,14 +17,15 @@ class HourLabel(dk.PlusFrame):
     labelIndex = 0
 
     def __init__(
-        self, master, cmdWriter,
-        selectable, slotInfo, *args, **kwargs
+        self, master, cmdWriter, selectable,
+        slotInfo, infoBox, *args, **kwargs
     ):
         dk.PlusFrame.__init__(self, master)
         __class__.labelIndex += 1
         master.hourLabel = self
         self.ID = __class__.labelIndex
         self.cmdWriter = cmdWriter
+        self.infoBox = infoBox
         self.master = master
 
         self.active = False
@@ -189,6 +190,7 @@ class HourLabel(dk.PlusFrame):
         self.onResize = func
 
     def collapse(self, *args):
+        self.makeInactive()
         self.onClose(self)
         self.onResize()
 

@@ -161,6 +161,8 @@ class histGraph(Frame):
         #self.xview('moveto',1)
 
     def settingsDisplay(self, display=True):
+        print('SETTINGS DISPLAY', display)
+
         if display is True:
             self.settingsBox.grid(row=100, column=100)
         else:
@@ -289,8 +291,7 @@ class histGraph(Frame):
 
     def acquireTag(self,x):
         IDs = self.canvas.find_overlapping(
-            x, self.baseLine,
-            x+1, self.baseLine-1
+            x, self.baseLine, x+1, self.baseLine-1
         )
 
         #print(IDs)
@@ -314,9 +315,11 @@ class histGraph(Frame):
         self.onMasterHover(None)
 
     def setLoading(self):
+        self.settingsIcon.disableIcon()
         self.loading = True
 
     def setNotLoading(self):
+        self.settingsIcon.enableIcon()
         self.loading = False
 
     def onCnvEnter(self, event):
@@ -400,7 +403,7 @@ class histGraph(Frame):
         print("MAX DEBT ACQUIRED", self.maxDebt)
     
     def makeSlots(self, days, reset=False):
-        self.loading = True
+        self.setLoading()
         if reset:
             self.reset()
 
@@ -429,17 +432,12 @@ class histGraph(Frame):
         self.drawDebtGap()
         self.drawQuotaLines()
 
-        if not days.isDatabaseLoaded():
-            self.settingsIcon.disableIcon()
-        else:
-            self.settingsIcon.enableIcon()
-        
         self.canvas.tag_raise('date label')
         graphWidth = max(self.scrollWidth, self.width)
         self.canvas.config(scrollregion=(0, 0, graphWidth, 1))
         self.canvas.xview('moveto', 1)
         self.lastUpdate = time.time()
-        self.loading = False
+        self.setNotLoading()
 
 
 class SettingsMenuIcon(dk.Button):
@@ -453,19 +451,24 @@ class SettingsMenuIcon(dk.Button):
         self.origin = origin
         self.pyTracker = pyTracker
         self.showSettings = False
+        self.tempDisabled = False
         self.enabled = False
         self.menu = None
 
     def disableIcon(self):
         self.enabled = False
         self.config(state='disabled')
+
         if self.showSettings:
+            self.tempDisabled = True
             self.toggle()
 
     def enableIcon(self):
         self.enabled = True
         self.config(state='normal')
-        if not self.showSettings:
+
+        if self.tempDisabled and not self.showSettings:
+            self.tempDisabled = False
             self.toggle()
 
     def load(self, menu):
