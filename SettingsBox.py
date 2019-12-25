@@ -66,14 +66,29 @@ class SettingsBox(Frame):
         self.passwordEntry.grid(row=200, column=200, pady=(2, 0))
 
         self.connectBttn = dk.Button(
-            self.innerWrapper, text='Connect', bg='grey42', fg='white',
-            font=self.bttnFont, hoverBg='#1b9eea', pressBg='#417aeb',
-            onRelease=self.onConnectPress
+            self.innerWrapper, font=self.bttnFont, text='Connect',
+            bg='grey42', hoverBg='#1b9eea', pressBg='#417aeb',
+            hoverFg='white', pressFg='white', fg='grey99',
+            highlightcolor='white'
         )
+        print('CONNECTBTTN', self.connectBttn.fg)
         self.connectBttn.grid(
             row=300, column=200, pady=(2, 0),
             ipady=(2, 3), sticky='ew'
         )
+
+        """
+        self.potato = dk.Button(
+            self.innerWrapper, font=self.bttnFont, text='Connect',
+            bg='grey42', hoverBg='#1b9eea', pressBg='#417aeb',
+            hoverFg='pink', pressFg='#417aeb', fg='grey99',
+            highlightcolor='white'
+        )
+        self.potato.grid(
+            row=400, column=200, pady=(2, 0),
+            ipady=(2, 3), sticky='ew'
+        )
+        """
 
         self.defaultBorderCll = 'grey32'
         self.errorBorderCll = '#f44034'
@@ -82,21 +97,51 @@ class SettingsBox(Frame):
         self.validate()
         self.grid(padx=5, pady=5)
 
+    def setConnectedState(self):
+        #self.passwordEntry.config(state='disabled')
+        ""
+        self.connectBttn.config(
+            text='Disconnect', font=self.bttnFont,
+            hoverBg='#ff9b5d', pressBg='#f44034'
+        )
+        self.validate()
+
+    def setDisconnectedState(self):
+        self.passwordEntry.config(state='normal')
+        self.connectBttn.config(
+            text='Connect', font=self.bttnFont,
+            hoverBg='#1b9eea', pressBg='#417aeb'
+        )
+
     def loadHistory(self, history):
         self.history = history
+        print("LOAD HIST", history.isAuthenticated())
+        self.serverVar.set(history.getServername())
+        self.usernameVar.set(history.getUsername())
+        self.passwordVar.set("password")
+        self.setConnectedState()
+        self.validate()
 
     def validate(self, *args, **kwargs):
         server = self.serverVar.get().strip()
         username = self.usernameVar.get().strip()
         password = self.passwordVar.get()
 
+        #print("VALIDATE", self.history, self.history is None)
+
         if self.history is None:
             self.connectBttn.config(state='disabled')
+            self.passwordEntry.config(state='normal')
         elif not self.history.isAuthenticated():
+            self.passwordEntry.config(state='normal')
             if server == "" or username == "" or password == "":
                 self.connectBttn.config(state='disabled')
             else:
                 self.connectBttn.config(state='normal')
+        else:
+            # hist is authenticated
+            self.passwordEntry.config(state='disabled')
+            self.connectBttn.config(state='normal')
 
     def onConnectPress(self, *args):
         server = self.serverEntry.get()

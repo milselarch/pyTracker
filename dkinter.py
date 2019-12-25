@@ -39,6 +39,8 @@ class Button(Frame):
             self.tagName = "%s:%s" % (self.dkType, str(self.ID))
 
         self.tagNames.append(self.tagName)
+
+        self.fg = 'black'
         
         self.default = {
             'text':None
@@ -158,8 +160,7 @@ class Button(Frame):
         but are filled in kwargs which get passed on to config
         """
 
-        if kwargs['bg'] == None:
-            label = Label(self)
+        if kwargs['bg'] is None:
             bg = self.cget('bg')
             #print(bg,"BELIgirENT")
             kwargs['bg'] = bg
@@ -173,12 +174,18 @@ class Button(Frame):
         if kwargs['pressFg'] == None:
             kwargs['pressFg'] = kwargs['fg']
 
+        if 'fg' not in kwargs:
+            kwargs['fg'] = self.fg
+        elif kwargs['fg'] is None:
+            kwargs['fg'] = self.fg
+
         #print('FILL REMAINDER',kwargs)
 
         self.hoverBg = kwargs['hoverBg']
         self.hoverFg = kwargs['hoverFg']
         self.pressFg = kwargs['pressFg']
         self.pressBg = kwargs['pressBg']
+        self.fg = kwargs['fg']
 
         self.border = kwargs['highlightthickness']
         del kwargs['highlightthickness']
@@ -204,16 +211,16 @@ class Button(Frame):
         del kwargs['pressFg']
         #print(kwargs)
 
-        #print(self.pressed,self.hovered)
-        if self.pressed == True:
+        # print("Ppress-hover", self.pressed, self.hovered, kwargs)
+        if self.pressed:
             kwargs['bg'] = self.pressBg
             kwargs['fg'] = self.pressFg
-        elif self.hovered == True:
+        elif self.hovered:
             kwargs['bg'] = self.hoverBg
             kwargs['fg'] = self.hoverFg
 
-        #print(self.kwargs,kwargs)
-        self.lbl.config(*args,**kwargs)
+        # print(self.kwargs, kwargs)
+        self.lbl.config(*args, **kwargs)
         self.holder.config(bg=kwargs['bg'])
 
         self['bg'] = self.borderColor
@@ -234,10 +241,10 @@ class Button(Frame):
         #print('RELEASED',self.pressed,self.hovered)
         if self.hovered == False:
             #print('CHEAK FAlSE')
-            self.configColour(self.kwargs['bg'],self.kwargs['fg'])
+            self.configColour(self.kwargs['bg'], self.kwargs['fg'])
         else:
             #print('CHEAK TRUE')
-            self.configColour(self.hoverBg,self.hoverFg)
+            self.configColour(self.hoverBg, self.hoverFg)
 
         event = self.configEvent(event)
         self.onRelease(event)
@@ -245,8 +252,9 @@ class Button(Frame):
     def _leave(self,event):
         self.hovered = False
         #print('LEAVE',self.pressed,self.hovered)
-        if self.pressed == False:
-            self.configColour(self.kwargs['bg'],self.kwargs['fg'])
+        if not self.pressed:
+            self.configColour(self.kwargs['bg'], self.kwargs['fg'])
+
         event = self.configEvent(event)
         self.onLeave(event)
         
@@ -254,7 +262,8 @@ class Button(Frame):
         self.hovered = True
         #print('ENTER',self.pressed,self.hovered)
         if self.pressed == False:
-            self.configColour(self.hoverBg,self.hoverFg)
+            self.configColour(self.hoverBg, self.hoverFg)
+
         event = self.configEvent(event)
         self.onEnter(event)
 
@@ -262,10 +271,10 @@ class Button(Frame):
         event.widget = self
         return(event)
 
-    def configColour(self,bg,fg):
+    def configColour(self, bg, fg):
         if self.enable == True:
             #print('CONFIGURING COLOUR')
-            self.lbl.config(bg=bg,fg=fg)
+            self.lbl.config(bg=bg, fg=fg)
             self.holder.config(bg=bg)
             #self['bg'] = bg
         #self.update_idletasks()

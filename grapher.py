@@ -455,7 +455,7 @@ class SettingsMenuIcon(dk.Button):
         self.enabled = False
         self.menu = None
 
-        self.loadingColor = 'grey92'
+        self.loadingColor = '#ff5d5d'
 
     def disableIcon(self):
         self.enabled = False

@@ -144,7 +144,7 @@ class DataApp(dk.PlusFrame):
         if autoreject and not self.isWriteQueueEmpty():
             return False
 
-        print("PUT REQEUEST", request)
+        # print("PUT REQEUEST", request)
         self.writeQueue.put(request)
         return True
 
@@ -156,7 +156,7 @@ class DataApp(dk.PlusFrame):
 
         self.loadIcon.setstatus(True)
         data = self.readQueue.get()
-        print("POLLDATA", data)
+        # print("POLLDATA", data)
         request = data['request']
 
         if 'callback' in request:

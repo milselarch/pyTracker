@@ -78,8 +78,7 @@ class TimeSlot(object):
             'ordering': self.ordering,
             'stamp': self.stamp,
             'deleted': self.deleted,
-            'syncID': self.syncID,
-            'ID': self.ID
+            'syncID': self.syncID
         }
 
     def encode(self):

@@ -33,6 +33,7 @@ class History(TxtHistory.History):
         self.username = None
         self.access_token = None
         self.refresh_token = None
+        self.passlength = 8
 
     def isAuthenticated(self):
         return self.access_token is not None
@@ -71,11 +72,11 @@ class History(TxtHistory.History):
             self.cursor.execute("""
                 INSERT INTO users (
                     username, server, priority, 
-                    accessToken, refreshToken
-                ) VALUES (?, ?, ?, ?, ?)
+                    accessToken, refreshToken, passlength
+                ) VALUES (?, ?, ?, ?, ?, ?)
             """, (
                 username, server, priority, access_token,
-                refresh_token
+                refresh_token, len(password)
             ))
 
         return result
@@ -152,6 +153,7 @@ class History(TxtHistory.History):
             salt VARCHAR(128) DEFAULT "" NOT NULL,
             accessToken VARCHAR (2048) DEFAULT "" NOT NULL,
             refreshToken VARCHAR (2048) DEFAULT "" NOT NULL,
+            passlength INTEGER NOT NULL DEFAULT 8,
             UNIQUE(username, server)
             );
         """)
@@ -245,9 +247,35 @@ class History(TxtHistory.History):
         if makeTables:
             self.makeTables()
 
+    def loadCredentials(self):
+        self.cursor.execute("""
+            SELECT (
+                server, username, accessToken,
+                refreshToken, passlength
+            ) FROM users ORDER BY priority DESC LIMIT 1
+        """)
+
+        result = self.cursor.fetchone()
+        if result is None:
+            self.refresh_token = None
+            self.access_token = None
+            self.username = None
+            self.server = None
+            return False
+
+        server, username, accessToken, refreshToken, plength = result
+        self.refresh_token = refreshToken
+        self.access_token = accessToken
+        self.username = username
+        self.server = server
+        self.passlength = plength
+        return True
+
     def readDatabase(self, databaseFile=None):
         self.loadingFile = False
         self.openDatabase(databaseFile)
+        self.loadCredentials()
+
         self.cursor.execute("""
             SELECT epochDays, status, comment FROM days
             ORDER BY epochDays

@@ -25,6 +25,12 @@ class ThreadedHist(threading.Thread):
         elif type(item) == str:
             return self.history.mapping[item]
 
+    def getServername(self):
+        return self.history.server
+
+    def getUsername(self):
+        return self.history.username
+
     def isDatabaseLoaded(self):
         return self.history.isDatabaseLoaded()
 
@@ -118,7 +124,7 @@ class ThreadedHist(threading.Thread):
             self.history.slotDelete(slot)
 
         elif cmd == Q_TYPES.UPDATE_TRANSACTIONS:
-            print("TRANS-COVERTING")
+            # print("TRANS-COVERTING")
             self.history.coverTransactions()
 
         elif cmd == Q_TYPES.LOGIN:
