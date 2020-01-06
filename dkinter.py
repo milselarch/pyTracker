@@ -89,6 +89,9 @@ class Button(Frame):
         self.enable = True
     def disableEventCll(self):
         self.enable = False
+
+    def isDisabled(self):
+        return self.lbl.cget('state') == 'disabled'
     
     def bind(self, event, func, add=None):
         #print('BINDED',event,func)

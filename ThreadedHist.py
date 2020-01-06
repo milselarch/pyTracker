@@ -15,6 +15,7 @@ class ThreadedHist(threading.Thread):
         self.history = History.History()
         self.inputQueue = writer
         self.outputQueue = reader
+        self.processing = False
 
     def __len__(self):
         return len(self.history)
@@ -26,10 +27,17 @@ class ThreadedHist(threading.Thread):
             return self.history.mapping[item]
 
     def getServername(self):
-        return self.history.server
+        server = self.history.server
+        server = '' if server is None else server
+        return server
 
     def getUsername(self):
-        return self.history.username
+        username = self.history.username
+        username = '' if username is None else username
+        return username
+
+    def getFakepass(self):
+        return '-' * self.history.passlength
 
     def isDatabaseLoaded(self):
         return self.history.isDatabaseLoaded()
@@ -132,6 +140,13 @@ class ThreadedHist(threading.Thread):
                 server=request['server'], username=request['username'],
                 password=request['password']
             )
+
+        elif cmd == Q_TYPES.LOGOUT:
+            self.history.remoteLogout()
+
+        elif cmd == Q_TYPES.SERVER_PING:
+            payload = self.history.serverPing()
+
         else:
             error = True
 
@@ -147,6 +162,7 @@ class ThreadedHist(threading.Thread):
                 time.sleep(0.1)
                 continue
 
+            self.processing = True
             request = self.inputQueue.get()
             cmd = request['cmd']
             response = {'cmd': cmd, 'request': request}
@@ -158,7 +174,9 @@ class ThreadedHist(threading.Thread):
                 response['error'] = e
             finally:
                 self.outputQueue.put(response)
+                self.processing = False
 
-
+    def isBusy(self):
+        return self.processing or not self.inputQueue.empty()
 
 

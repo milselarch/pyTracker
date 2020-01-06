@@ -35,6 +35,10 @@ class ServerDatabase(object):
         self.users = {}
         self.cursor = self.database.cursor()
 
+    def executeQuery(self, *args, **kwargs):
+        self.cursor.ping(reconnect=True)
+        self.cursor.execute(*args, **kwargs)
+
     def randomString(self, length=10):
         """Generate a random string of fixed length """
         chars = string.ascii_letters + string.digits
@@ -44,7 +48,7 @@ class ServerDatabase(object):
         )
 
     def login(self, username, origin, password):
-        self.cursor.execute("""
+        self.executeQuery("""
             SELECT ID, passHash, salt FROM users
             WHERE username = %s
         """, (username,))
@@ -79,7 +83,7 @@ class ServerDatabase(object):
     def addUser(self, username, password):
         salt = self.randomString(16)
         passHash = self.makeHash(username, password, salt)
-        self.cursor.execute("""
+        self.executeQuery("""
             INSERT INTO users (username, passHash, salt)
             VALUES (%s ,%s, %s)
         """, (
@@ -94,7 +98,7 @@ class ServerDatabase(object):
         self.addUser(username, password)
 
     def attachDeviceToUser(self, username, device):
-        self.cursor.execute("""
+        self.executeQuery("""
             INSERT INTO devices (username, deviceMAC)
             VALUES (%s ,%s)
         """, (username, device))

@@ -6,6 +6,7 @@ import CmdTypes
 import TxtHistory
 import TimeSlot
 import TimeDay
+import mTypes
 import requests
 import config
 
@@ -29,6 +30,8 @@ class History(TxtHistory.History):
         self.database = None
         self.cursor = None
 
+        self.lastTokenRefresh = None
+
         self.server = None
         self.username = None
         self.access_token = None
@@ -41,25 +44,33 @@ class History(TxtHistory.History):
     def isDatabaseLoaded(self):
         return self.lastFilename.endswith('.db')
 
+    def patchAddress(self, address):
+        if address.startswith('http://'):
+            assert address.startswith((
+                'http://localhost:',
+                'http://127.0.0.1:'
+            ))
+
+        elif address.startswith(('localhost:', '127.0.0.1:')):
+            address = f"http://{address}"
+        elif not address.startswith('https://'):
+            address = f"https://{address}"
+
+        # print("SERVER", address)
+        return address
+
     def remoteLogin(self, server, username, password):
         self.server = server
         self.username = username
         self.password = password
 
-        if server.startswith('http://'):
-            assert server.startswith(('localhost:', '127.0.0.1:'))
-        elif server.startswith(('localhost:', '127.0.0.1:')):
-            server = f"http://{server}"
-        elif not server.startswith('https://'):
-            server = f"https://{server}"
-
-        # print("SERVER", server)
+        server = self.patchAddress(server)
         result = requests.post(f"{server}/login", json={
             'username': username, 'password': password,
             'device': conf["ID"]
         })
 
-        # print("RES TEXT", result.text)
+        print("RES TEXT", result.text)
         jsonResult = result.json()
         if jsonResult['error'] is False:
             access_token = jsonResult['access_token']
@@ -80,6 +91,12 @@ class History(TxtHistory.History):
             ))
 
         return result
+
+    def remoteLogout(self):
+        self.access_token = None
+        self.cursor.execute("""
+            UPDATE users SET accessToken = ''
+        """)
 
     def stampMake(self):
         if self.fakeStart is None:
@@ -247,12 +264,81 @@ class History(TxtHistory.History):
         if makeTables:
             self.makeTables()
 
+    def serverTokenRefresh(self):
+        assert self.username is not None
+        assert self.server is not None
+        assert self.refresh_token is not None
+
+        server = self.patchAddress(self.server)
+        result = requests.post(
+            f"{server}/refresh", headers={
+                'Authorization': f"Bearer {self.refresh_token}"
+            }
+        )
+
+        print("REQ-HEAD", result.request.headers)
+        print("REQ-BODY", result.request.body)
+
+        message = None
+        json_result = result.json()
+        if 'msg' in json_result:
+            message = json_result['msg']
+        if message == "Signature verification failed":
+            self.forgetCredentials()
+            return json_result, False
+
+        print("RES-REF", result.text)
+        self.access_token = json_result['access_token']
+        self.cursor.execute("""
+               UPDATE users
+               SET accessToken = ?
+               WHERE username = ?
+               AND server = ?
+           """, (self.access_token, self.username, self.server))
+
+        self.lastTokenRefresh = time.clock()
+        return json_result, True
+
+    def serverPing(self):
+        if not self.isAuthenticated():
+            return False
+
+        if self.lastTokenRefresh is None:
+            ping_result, ping_success = self.serverTokenRefresh()
+            if not ping_success:
+                return False
+
+        assert self.lastTokenRefresh is not None
+        server = self.patchAddress(self.server)
+        result = requests.post(f"{server}/ping", json={
+            'username': self.username,
+            'access_token': self.access_token,
+            'device': conf["ID"]
+        })
+
+        jsonResult = result.json()
+        if not jsonResult['valid']:
+            self.forgetCredentials()
+
+        return result
+
+    def forgetCredentials(self):
+        self.access_token = None
+        self.refresh_token = None
+        self.cursor.execute("""
+            UPDATE users
+            SET refreshToken = '', accessToken = ''
+            WHERE username = ?
+            AND server = ?
+        """, (self.username, self.server))
+
     def loadCredentials(self):
         self.cursor.execute("""
-            SELECT (
+            SELECT
                 server, username, accessToken,
                 refreshToken, passlength
-            ) FROM users ORDER BY priority DESC LIMIT 1
+            FROM users
+            ORDER BY priority DESC LIMIT 1
         """)
 
         result = self.cursor.fetchone()
@@ -263,7 +349,13 @@ class History(TxtHistory.History):
             self.server = None
             return False
 
+        # print("RES", result)
         server, username, accessToken, refreshToken, plength = result
+        refreshToken = None if refreshToken == '' else refreshToken
+        accessToken = None if accessToken == '' else accessToken
+        username = None if username == '' else username
+        server = None if server == '' else server
+
         self.refresh_token = refreshToken
         self.access_token = accessToken
         self.username = username

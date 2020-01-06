@@ -1,6 +1,7 @@
 import mTypes
 
 CmdTypes = mTypes.Enum(
+    'SERVER_PING',
     'UPDATE_TRANSACTIONS',
     'DAY_REPLACE',
     'DAY_EDIT',
@@ -9,6 +10,7 @@ CmdTypes = mTypes.Enum(
     'SWAP_SLOTS',
     'EDIT_SLOT',
     'LOGIN',
+    'LOGOUT',
     'READ_DB',
     'READ_TXT',
     'READ'

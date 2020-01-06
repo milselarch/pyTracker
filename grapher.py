@@ -57,6 +57,8 @@ class histGraph(Frame):
         self.factor = 0.88
         self.cTotal = 1
 
+        self.lastCovered = -1
+        self.lastConnected = -1
         self.maxDebt = None
         self.days = None
 
@@ -106,28 +108,60 @@ class histGraph(Frame):
         clockNow = time.time()
         # print("PINTATIO", empty, self.days, self.loading)
 
-        if empty and (self.days is not None) and not self.loading:
-            loadType = self.days.getLoadType()
-            timePassed = clockNow - self.lastUpdate
+        if not empty:
+            pass
+        elif self.days is None:
+            pass
+        elif self.loading:
+            pass
+        elif self.days.getLoadType() != 'database':
+            pass
+        else:
+            time_passed = clockNow - self.lastUpdate
+            self.lastUpdate = clockNow
+            # print("NEW RREQUASDSAD")
 
-            # print("LOADTYPE", loadType, timePassed)
-            if (loadType == 'database') and (timePassed > 5):
-                self.lastUpdate = clockNow
-                # print("NEW RREQUASDSAD")
-                self.master.putRequest({
-                    'cmd': QTYPES.UPDATE_TRANSACTIONS,
-                    'callback': self.updateTransactions
-                })
+            if self.lastCovered == -1:
+                self.putCoverTxRequest()
+            elif not self.days.isAuthenticated():
+                self.putCoverTxRequest()
+            elif self.lastConnected == -1:
+                self.putPingRequest()
 
-                #print("GRABS", self.master.writeQueue.get())
+            elif time_passed > 5:
+                if self.lastConnected > self.lastCovered:
+                    self.putCoverTxRequest()
+                elif not self.days.isAuthenticated():
+                    self.putCoverTxRequest()
+                else:
+                    self.putPingRequest()
 
-        #elif self.scrollState == 'begin':
-        #    self.canvas.xview_moveto(0)
         self.after(20, self.loop)
 
-    def updateTransactions(self, data):
-        # print("DATEASASSSSSs")
-        pass
+    def putCoverTxRequest(self):
+        self.master.putRequest({
+            'cmd': QTYPES.UPDATE_TRANSACTIONS,
+            'callback': self.onUpdateTransactions
+        })
+
+    def putPingRequest(self):
+        self.master.putRequest({
+            'cmd': QTYPES.SERVER_PING,
+            'callback': self.onServerPing
+        })
+
+    def onUpdateTransactions(self, data):
+        # print("TXS-COVERED")
+        self.lastCovered = time.clock()
+
+    def onServerPing(self, data):
+        self.lastConnected = time.clock()
+        payload = data['payload']
+
+        if payload is False:
+            self.settingsBox.logoutFully()
+
+        print("PING DATA", data)
 
     def make(self):
         #width = self.width
@@ -295,7 +329,9 @@ class histGraph(Frame):
         )
 
         #print(IDs)
-        if len(IDs) == 0: return
+        if len(IDs) == 0:
+            return
+
         date = None
 
         for ID in IDs:
@@ -309,7 +345,7 @@ class histGraph(Frame):
 
         # print("ACC DATE", date)
         day = self.days[date]
-        return(day)
+        return day
 
     def onCnvLeave(self, event):
         self.onMasterHover(None)

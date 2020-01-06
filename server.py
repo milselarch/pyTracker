@@ -24,12 +24,20 @@ database = ServerDatabase()
 
 # Standard login endpoint. Will return a fresh access token and
 # a refresh token
+
+
 @app.route('/login', methods=['POST'])
 def login():
+    response = {'error': False, 'msg': None}
+
+    if request.json is None:
+        response['error'] = True
+        response['msg'] = "No JSON params"
+        return jsonify(response), 401
+
     device = request.json.get('device', None)
     username = request.json.get('username', None)
     password = request.json.get('password', None)
-    response = {'error': False, 'msg': None}
 
     user = database.login(username, device, password)
     if user is None:
@@ -68,6 +76,8 @@ def refresh():
 # correct username and password). Unlike the standard login endpoint,
 # this will only return a new access token, so that we don't keep
 # generating new refresh tokens, which entirely defeats their point.
+
+
 @app.route('/fresh-login', methods=['POST'])
 def fresh_login():
     device = request.json.get('device', None)

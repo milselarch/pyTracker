@@ -69,7 +69,7 @@ class SettingsBox(Frame):
             self.innerWrapper, font=self.bttnFont, text='Connect',
             bg='grey42', hoverBg='#1b9eea', pressBg='#417aeb',
             hoverFg='white', pressFg='white', fg='grey99',
-            highlightcolor='white'
+            highlightcolor='white', onRelease=self.onConnectPress
         )
         print('CONNECTBTTN', self.connectBttn.fg)
         self.connectBttn.grid(
@@ -93,21 +93,32 @@ class SettingsBox(Frame):
         self.defaultBorderCll = 'grey32'
         self.errorBorderCll = '#f44034'
         self['bg'] = self.defaultBorderCll
+        self.connected = False
 
         self.validate()
         self.grid(padx=5, pady=5)
 
     def setConnectedState(self):
-        #self.passwordEntry.config(state='disabled')
-        ""
+        self.serverEntry.config(state='disabled')
+        self.usernameEntry.config(state='disabled')
+        self.passwordEntry.config(state='disabled')
+        self.connected = True
+
         self.connectBttn.config(
             text='Disconnect', font=self.bttnFont,
             hoverBg='#ff9b5d', pressBg='#f44034'
         )
         self.validate()
 
+    def logoutFully(self):
+        self.setDisconnectedState()
+        self.passwordVar.set("")
+        self.validate()
+
     def setDisconnectedState(self):
         self.passwordEntry.config(state='normal')
+        self.connected = False
+
         self.connectBttn.config(
             text='Connect', font=self.bttnFont,
             hoverBg='#1b9eea', pressBg='#417aeb'
@@ -115,11 +126,16 @@ class SettingsBox(Frame):
 
     def loadHistory(self, history):
         self.history = history
-        print("LOAD HIST", history.isAuthenticated())
+        # print("LOAD HIST", history.isAuthenticated())
         self.serverVar.set(history.getServername())
         self.usernameVar.set(history.getUsername())
         self.passwordVar.set("password")
-        self.setConnectedState()
+
+        if history.isAuthenticated():
+            self.setConnectedState()
+        else:
+            self.setDisconnectedState()
+
         self.validate()
 
     def validate(self, *args, **kwargs):
@@ -140,19 +156,34 @@ class SettingsBox(Frame):
                 self.connectBttn.config(state='normal')
         else:
             # hist is authenticated
+            self.passwordVar.set(self.history.getFakepass())
             self.passwordEntry.config(state='disabled')
             self.connectBttn.config(state='normal')
 
     def onConnectPress(self, *args):
+        if self.connectBttn.isDisabled():
+            return
+
         server = self.serverEntry.get()
         username = self.usernameEntry.get()
         password = self.passwordEntry.get()
+        print("CONNECT", self.connected, server, username, password)
 
-        self.pyTracker.putRequest({
-            'cmd': Q_TYPES.LOGIN, 'callback': self.afterConnect,
-            'username': username, 'password': password,
-            'server': server
-        }, True)
+        if not self.connected:
+            self.pyTracker.putRequest({
+                'cmd': Q_TYPES.LOGIN, 'callback': self.afterConnect,
+                'username': username, 'password': password,
+                'server': server
+            }, True)
+
+        else:
+            if not self.history.isBusy():
+                self.pyTracker.putRequest({
+                    'cmd': Q_TYPES.LOGOUT,
+                    'callback': self.afterDisconnect
+                }, True)
+
+            print("BLOB", server)
 
     def afterConnect(self, response):
         print("ADT-CCC", response)
@@ -175,4 +206,8 @@ class SettingsBox(Frame):
             else:
                 messagebox.showerror("Server Error!", errormsg)
         else:
+            self.setConnectedState()
             self['bg'] = self.defaultBorderCll
+
+    def afterDisconnect(self, response):
+        self.setDisconnectedState()
