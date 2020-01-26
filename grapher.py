@@ -1,5 +1,6 @@
 from tkinter import *
 from tkinter import ttk
+from tkinter import messagebox
 
 import time
 import copy
@@ -117,15 +118,15 @@ class histGraph(Frame):
         elif self.days.getLoadType() != 'database':
             pass
         else:
+            authenticated = self.days.isAuthenticated()
             time_passed = clockNow - self.lastUpdate
             self.lastUpdate = clockNow
             # print("NEW RREQUASDSAD")
 
             if self.lastCovered == -1:
                 self.putCoverTxRequest()
-            elif not self.days.isAuthenticated():
-                self.putCoverTxRequest()
-            elif self.lastConnected == -1:
+            elif authenticated and self.lastConnected == -1:
+                print("PUT PING REQUEST")
                 self.putPingRequest()
 
             elif time_passed > 5:
@@ -155,6 +156,10 @@ class histGraph(Frame):
         self.lastCovered = time.clock()
 
     def onServerPing(self, data):
+        if data['error'] is not None:
+            messagebox.showerror("Connect Error!", data['error'])
+
+        print("PING RESP", data)
         self.lastConnected = time.clock()
         payload = data['payload']
 
@@ -211,10 +216,10 @@ class histGraph(Frame):
     def setScrollBar(self,scrollbar):
         self.canvas.config(
             xscrollcommand=scrollbar.set
-            )
+        )
         scrollbar.config(
             command=self.xview
-            )
+        )
 
     def xview(self, *args, **kwargs):
         """

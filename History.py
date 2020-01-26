@@ -73,8 +73,8 @@ class History(TxtHistory.History):
         print("RES TEXT", result.text)
         jsonResult = result.json()
         if jsonResult['error'] is False:
-            access_token = jsonResult['access_token']
-            refresh_token = jsonResult['refresh_token']
+            self.access_token = jsonResult['access_token']
+            self.refresh_token = jsonResult['refresh_token']
             priority = self.stampMake()
 
             self.cursor.execute("""
@@ -86,16 +86,17 @@ class History(TxtHistory.History):
                     accessToken, refreshToken, passlength
                 ) VALUES (?, ?, ?, ?, ?, ?)
             """, (
-                username, server, priority, access_token,
-                refresh_token, len(password)
+                username, server, priority, self.access_token,
+                self.refresh_token, len(password)
             ))
 
         return result
 
     def remoteLogout(self):
         self.access_token = None
+        self.refresh_token = None
         self.cursor.execute("""
-            UPDATE users SET accessToken = ''
+            UPDATE users SET accessToken = '', refreshToken = ''
         """)
 
     def stampMake(self):
@@ -316,6 +317,7 @@ class History(TxtHistory.History):
             'device': conf["ID"]
         })
 
+        print("PING-RES", result.text)
         jsonResult = result.json()
         if not jsonResult['valid']:
             self.forgetCredentials()

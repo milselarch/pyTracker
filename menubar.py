@@ -90,11 +90,11 @@ class Menubar(Frame):
 
         for icon in icons:
             self.icons.append(icon)
-            print("LOAD ICON")
+            #print("LOAD ICON")
             icon.load(self)
             #icon.bind_class(icon.tagName, '<Enter>', icon._enter)
             #icon.bind_class(icon.tagName, '<Leave>', icon._leave)
-            print(icon.tagNames)
+            #print(icon.tagNames)
 
     def setName(self,name):
         self.nameLbl.config(text=name)

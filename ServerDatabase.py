@@ -36,7 +36,7 @@ class ServerDatabase(object):
         self.cursor = self.database.cursor()
 
     def executeQuery(self, *args, **kwargs):
-        self.cursor.ping(reconnect=True)
+        self.database.ping(reconnect=True)
         self.cursor.execute(*args, **kwargs)
 
     def randomString(self, length=10):

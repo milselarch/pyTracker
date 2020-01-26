@@ -185,11 +185,19 @@ class Day(object):
     def getDebtHours(self):
         return self.getDebt(False)
 
+    def getDayInflationRate(self):
+        dayDate = self.getDatetime()
+        dayDelta = datetime.timedelta(days=1)
+        prevDayDate = dayDate - dayDelta
+        birthDate = Datetime(1998, 2, 21)
+        inflation = dayDelta / (prevDayDate - birthDate)
+        return inflation
+
     def getSurplus(self, seconds=True):
         return sum([
             slot.surplus * slot.getDuration(seconds=seconds)
             for slot in self.timeSlots
-            ])
+        ])
 
     def slotAdd(self, slot):
         # print(slot.encode(), self.date)
@@ -254,11 +262,13 @@ class Day(object):
         self.dental = copy.deepcopy(sessions)
 
     def getDebt(self, seconds=True):
+        surplus = self.getSurplus()
+
         if self.debt is None:
             if self.prevDay is not None:
                 day, propagateDays = self.prevDay, []
 
-                while day.debt is None:
+                while (day is not None) and (day.debt is None):
                     # collect all days with unfilled debt
                     propagateDays.append(day)
                     day = day.prevDay
@@ -268,10 +278,11 @@ class Day(object):
 
                 assert self.prevDay.debt is not None
                 prevDebt = self.prevDay.getDebt()
-                self.debt = prevDebt + self.getSurplus()
+                inflation = 1 + self.getDayInflationRate()
+                self.debt = prevDebt * inflation + surplus
             else:
                 # first day's debt is surplus
-                self.debt = self.getSurplus()
+                self.debt = surplus
 
         assert self.debt is not None
         return self.debt if seconds else self.debt / 3600

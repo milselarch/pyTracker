@@ -129,11 +129,12 @@ class SettingsBox(Frame):
         # print("LOAD HIST", history.isAuthenticated())
         self.serverVar.set(history.getServername())
         self.usernameVar.set(history.getUsername())
-        self.passwordVar.set("password")
 
         if history.isAuthenticated():
+            self.passwordVar.set(history.getFakepass())
             self.setConnectedState()
         else:
+            self.passwordVar.set("")
             self.setDisconnectedState()
 
         self.validate()
@@ -146,16 +147,23 @@ class SettingsBox(Frame):
         #print("VALIDATE", self.history, self.history is None)
 
         if self.history is None:
+            print("HISTORY OFF", self.history)
+            self.passwordEntry.config(state='normal')
             self.connectBttn.config(state='disabled')
-            self.passwordEntry.config(state='normal')
+
         elif not self.history.isAuthenticated():
+            print("HISTORY UNAUTHENTICATED")
             self.passwordEntry.config(state='normal')
+            # self.passwordVar.set('')
+
             if server == "" or username == "" or password == "":
                 self.connectBttn.config(state='disabled')
             else:
                 self.connectBttn.config(state='normal')
+
         else:
             # hist is authenticated
+            print("VALIDATE OFF")
             self.passwordVar.set(self.history.getFakepass())
             self.passwordEntry.config(state='disabled')
             self.connectBttn.config(state='normal')
@@ -176,14 +184,11 @@ class SettingsBox(Frame):
                 'server': server
             }, True)
 
-        else:
-            if not self.history.isBusy():
-                self.pyTracker.putRequest({
-                    'cmd': Q_TYPES.LOGOUT,
-                    'callback': self.afterDisconnect
-                }, True)
-
-            print("BLOB", server)
+        elif not self.history.isBusy():
+            self.pyTracker.putRequest({
+                'cmd': Q_TYPES.LOGOUT,
+                'callback': self.afterDisconnect
+            }, True)
 
     def afterConnect(self, response):
         print("ADT-CCC", response)
@@ -206,6 +211,7 @@ class SettingsBox(Frame):
             else:
                 messagebox.showerror("Server Error!", errormsg)
         else:
+            print("SET CONNECT STATE")
             self.setConnectedState()
             self['bg'] = self.defaultBorderCll
 
