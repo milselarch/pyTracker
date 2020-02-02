@@ -147,6 +147,16 @@ class ThreadedHist(threading.Thread):
         elif cmd == Q_TYPES.SERVER_PING:
             payload = self.history.serverPing()
 
+        elif cmd == Q_TYPES.DAY_EDIT:
+            day = request['day']
+            try:
+                if day.getIsFake():
+                    payload = self.history.dayMake(day)
+                else:
+                    payload = self.history.dayEdit(day)
+            except Exception as e:
+                traceback.print_exc(file=sys.stdout)
+
         else:
             error = True
 

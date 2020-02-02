@@ -154,11 +154,24 @@ class Day(object):
         string = dateobj.strftime("%d-%m-%Y")
         return string
 
+    def setComments(self, comments):
+        self.setReasons(reasons=comments)
+
+    def setReasons(self, reasons):
+        if type(reasons) == list:
+            reasons = tuple(reasons)
+
+        self.reasons = reasons
+
+    def getComments(self):
+        return self.getReasons()
+
     def getReasons(self):
         reasons = self.reasons
         if type(reasons) in (list, tuple):
             reasons = "\n".join(reasons)
 
+        reasons = reasons.strip()
         return reasons
 
     def encode(self):

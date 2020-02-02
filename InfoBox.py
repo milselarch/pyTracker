@@ -20,6 +20,7 @@ class InfoBox(Frame):
         self.cmdWriter = cmdWriter
         self.hideIcon = None
 
+        self.commentsUpdated = False
         self.hourListWidth = None
         self.hourListUpdated = False
         self.lblWidth = None
@@ -45,7 +46,7 @@ class InfoBox(Frame):
         if self.hideIcon is None:
             self.hideIcon = HideMenuIcon(self, master)
 
-        return (self.hideIcon,)
+        return self.hideIcon
 
     def onMouseWheel(self,event):
         #print(str(self.hourList))
@@ -93,6 +94,13 @@ class InfoBox(Frame):
         self.gridHourList(True)
 
         self.commentWrapper = Frame(self, bg='white')
+        self.commentsSaveBttn = dk.Button(
+            self.commentWrapper, width=1, bg='white',
+            onEnter=self.onCommentsEnter, onLeave=self.onCommentsLeave,
+            onPress=self.onCommentsPress,
+            onRelease=self.onCommentsRelease
+        )
+
         self.commentBox = Frame(self.commentWrapper, bg='grey82')
         self.commentWhite = Frame(self.commentBox, bg='white')
         self.comments = Text(
@@ -101,6 +109,7 @@ class InfoBox(Frame):
             fg='grey32', highlightcolor='white',
             selectbackground='grey32', highlightthickness=0
             )
+        self.comments.bind('<KeyRelease>', self.validateComments)
         self.comments.grid(
             row=100, column=100, padx=3, pady=3, sticky='nsew'
             )
@@ -110,8 +119,10 @@ class InfoBox(Frame):
         self.commentWhite.grid(
             padx=2, pady=2, row=100, column=100, sticky='nsew'
             )
-        self.commentBox.grid(row=100,column=100,sticky='ew')
+        self.commentBox.grid(row=100, column=100, sticky='ew')
+        self.commentsSaveBttn.grid(row=100, column=200, sticky='nsw')
         self.commentWrapper.columnconfigure(100, weight=1)
+        self.commentWrapper.columnconfigure(200, weight=0)
         self.commentBox.columnconfigure(100, weight=1)
         self.commentWhite.columnconfigure(100, weight=1)
         
@@ -130,6 +141,72 @@ class InfoBox(Frame):
             )
 
         self.preload()
+
+    def commentsUpdate(self, enable=False):
+        if self.currentDay is None:
+            return
+
+        if enable:
+            self.comments.config(state='normal')
+        else:
+            self.comments.config(state='disabled')
+
+    def onCommentsEnter(self, *args):
+        if self.commentsUpdated:
+            self.commentBox.config(bg='#f36c51')
+        else:
+            self.commentBox.config(bg='grey82')
+
+    def onCommentsLeave(self, *args):
+        if self.commentsUpdated:
+            self.commentBox.config(bg='#ff9b5d')
+        else:
+            self.commentBox.config(bg='grey82')
+
+    def onCommentsPress(self, *args):
+        if self.commentsUpdated:
+            self.commentBox.config(bg='#f44034')
+        else:
+            self.commentBox.config(bg='grey82')
+
+    def onCommentsRelease(self, *args):
+        if self.commentsUpdated:
+            self.commentBox.config(bg='#f36c51')
+            comments = self.comments.get('1.0', END)
+            self.currentDay.setComments(comments)
+
+            self.cmdWriter({
+                'cmd': Q_TYPES.DAY_EDIT,
+                'callback': self.onDayEdited,
+                'day': self.currentDay
+            })
+        else:
+            self.commentBox.config(bg='grey82')
+
+    def onDayEdited(self, response):
+        self.validateComments()
+
+    def validateComments(self, *args):
+        if self.currentDay is None:
+            return
+        if not self.currentDay.editable:
+            return
+
+        comments = self.comments.get('1.0', END).strip()
+
+        if comments != self.currentDay.getComments():
+            self.commentBox.config(bg='#ff9b5d')
+            # hoverBg='#f36c51', pressBg='#ef583a'
+            self.commentsUpdated = True
+            self.commentsSaveBttn.config(
+                bg='#ff9b5d', hoverBg='#f36c51', pressBg='#f44034'
+            )
+        else:
+            self.commentsUpdated = False
+            self.commentBox.config(bg='grey82')
+            self.commentsSaveBttn.config(
+                bg='white', hoverBg='white', pressBg='white'
+            )
 
     def enableAddButton(self, enable=True):
         if enable:
@@ -280,8 +357,9 @@ class InfoBox(Frame):
 
             self.hourList.update()
             self.comments.delete('0.0', END)
-            self.comments.insert(END, '\n'.join(day.reasons))
+            self.comments.insert(END, day.getReasons())
 
+        self.commentsUpdate(enable=day.editable)
         self.enableAddButton(enable=day.editable)
 
     def onSlotEdit(self, payload):
