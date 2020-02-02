@@ -151,6 +151,9 @@ class InfoBox(Frame):
         else:
             self.comments.config(state='disabled')
 
+        if not self.commentsUpdated:
+            self.commentBox.config(bg='grey82')
+
     def onCommentsEnter(self, *args):
         if self.commentsUpdated:
             self.commentBox.config(bg='#f36c51')
@@ -358,6 +361,7 @@ class InfoBox(Frame):
             self.hourList.update()
             self.comments.delete('0.0', END)
             self.comments.insert(END, day.getReasons())
+            self.validateComments()
 
         self.commentsUpdate(enable=day.editable)
         self.enableAddButton(enable=day.editable)
