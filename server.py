@@ -13,6 +13,7 @@ from ServerDatabase import User
 import config
 import re
 
+# https://flask-jwt-extended.readthedocs.io/en/stable/token_freshness/
 conf = config.config()
 
 app = Flask(__name__)
@@ -59,15 +60,14 @@ def login():
     response['refresh_token'] = refresh_token
     return jsonify(response), 200
 
-
 # Refresh token endpoint. This will generate a new access token from
 # the refresh token, but will mark that access token as non-fresh,
 # as we do not actually verify a password in this endpoint.
 @app.route('/refresh', methods=['POST'])
 @jwt_refresh_token_required
 def refresh():
-    ID = get_jwt_identity()
-    new_token = create_access_token(identity=ID, fresh=False)
+    current_user = get_jwt_identity()
+    new_token = create_access_token(identity=current_user, fresh=False)
     ret = {'access_token': new_token}
     return jsonify(ret), 200
 
@@ -76,8 +76,6 @@ def refresh():
 # correct username and password). Unlike the standard login endpoint,
 # this will only return a new access token, so that we don't keep
 # generating new refresh tokens, which entirely defeats their point.
-
-
 @app.route('/fresh-login', methods=['POST'])
 def fresh_login():
     device = request.json.get('device', None)
@@ -108,6 +106,13 @@ def protected():
 def protected_fresh():
     identity = get_jwt_identity()
     return jsonify(fresh_logged_in_as=identity), 200
+
+
+@app.route('/ping', methods=['POST'])
+@jwt_required
+def ping():
+    ret = {'success': True}
+    return jsonify(ret), 200
 
 
 if __name__ == '__main__':

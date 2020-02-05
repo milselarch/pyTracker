@@ -106,36 +106,41 @@ class histGraph(Frame):
             self.canvas.xview_moveto(1)
 
         empty = self.pyTracker.isWriteQueueEmpty()
-        clockNow = time.time()
-        # print("PINTATIO", empty, self.days, self.loading)
+        time_passed, authenticated, clockNow = -1, None, None
+        pollable = True
 
         if not empty:
-            pass
+            pollable = False
         elif self.days is None:
-            pass
+            pollable = False
         elif self.loading:
-            pass
+            pollable = False
         elif self.days.getLoadType() != 'database':
-            pass
+            pollable = False
         else:
+            clockNow = time.time()
             authenticated = self.days.isAuthenticated()
             time_passed = clockNow - self.lastUpdate
-            self.lastUpdate = clockNow
-            # print("NEW RREQUASDSAD")
 
+        if time_passed < 5:
+            # print("SKIP", time_passed)
+            pollable = False
+
+        if pollable:
             if self.lastCovered == -1:
                 self.putCoverTxRequest()
             elif authenticated and self.lastConnected == -1:
                 print("PUT PING REQUEST")
                 self.putPingRequest()
 
-            elif time_passed > 5:
-                if self.lastConnected > self.lastCovered:
-                    self.putCoverTxRequest()
-                elif not self.days.isAuthenticated():
-                    self.putCoverTxRequest()
-                else:
-                    self.putPingRequest()
+            elif self.lastConnected > self.lastCovered:
+                self.putCoverTxRequest()
+            elif not self.days.isAuthenticated():
+                self.putCoverTxRequest()
+            else:
+                self.putPingRequest()
+
+            self.lastUpdate = clockNow
 
         self.after(20, self.loop)
 
@@ -157,7 +162,9 @@ class histGraph(Frame):
 
     def onServerPing(self, data):
         if data['error'] is not None:
+            self.settingsBox.logoutFully()
             messagebox.showerror("Connect Error!", data['error'])
+            return
 
         print("PING RESP", data)
         self.lastConnected = time.clock()
@@ -477,7 +484,7 @@ class histGraph(Frame):
         graphWidth = max(self.scrollWidth, self.width)
         self.canvas.config(scrollregion=(0, 0, graphWidth, 1))
         self.canvas.xview('moveto', 1)
-        self.lastUpdate = time.time()
+        # self.lastUpdate = time.time()
         self.setNotLoading()
 
 
