@@ -55,6 +55,9 @@ class ThreadedHist(threading.Thread):
     def isAuthenticated(self):
         return self.history.isAuthenticated()
 
+    def logout(self):
+        self.history.logoutLocal()
+
     def handleRequest(self, request, response):
         # print("REQUEST", request)
         cmd = request['cmd']
@@ -142,7 +145,10 @@ class ThreadedHist(threading.Thread):
             )
 
         elif cmd == Q_TYPES.LOGOUT:
-            self.history.remoteLogout()
+            self.history.logoutFully()
+
+        elif cmd == Q_TYPES.LOGOUT_TEMP:
+            self.history.logoutLocal()
 
         elif cmd == Q_TYPES.SERVER_PING:
             payload = self.history.serverPing()

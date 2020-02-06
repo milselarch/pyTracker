@@ -92,9 +92,12 @@ class History(TxtHistory.History):
 
         return result
 
-    def remoteLogout(self):
+    def logoutLocal(self):
         self.access_token = None
         self.refresh_token = None
+
+    def logoutFully(self):
+        self.logoutLocal()
         self.cursor.execute("""
             UPDATE users SET accessToken = '', refreshToken = ''
         """)
