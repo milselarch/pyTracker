@@ -3,6 +3,7 @@ from tkinter import ttk
 from tkinter import filedialog
 import tkinter.messagebox
 
+import datetime
 import CmdTypes
 import queue
 import time
@@ -19,6 +20,8 @@ LoadingIcon = importlib.__import__('LoadingIcon')
 ThreadHist = importlib.__import__('ThreadedHist')
 QTYPES = CmdTypes.CmdTypes
 
+Datetime = datetime.datetime
+
 
 class DataApp(dk.PlusFrame):
     def __init__(self, master):
@@ -26,6 +29,7 @@ class DataApp(dk.PlusFrame):
         self['bg'] = 'white'
 
         self.configData = config.config()
+        self.lastLoadDate = None
 
         self.readQueue = queue.Queue()
         self.writeQueue = queue.Queue()
@@ -60,6 +64,7 @@ class DataApp(dk.PlusFrame):
         self.update()
         self.master.minsize(1000, self.winfo_height())
         self.pollQueue()
+        self.pollReload()
 
         try:
             self.master.state('zoomed')
@@ -112,6 +117,9 @@ class DataApp(dk.PlusFrame):
 
         self.master.columnconfigure(300, weight=0)
         self.master.rowconfigure(100, weight=0)
+
+    def pollReload(self):
+        pass
 
     def onDefault(self):
         filename = filedialog.askopenfilename(
@@ -189,6 +197,7 @@ class DataApp(dk.PlusFrame):
 
         self.loading = False
         self.graph.setNotLoading()
+        self.lastLoadDate = Datetime.now()
 
     def openFile(self, filename=None):
         print('FILE OPEN', filename)

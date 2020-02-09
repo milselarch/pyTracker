@@ -374,7 +374,7 @@ class History(TxtHistory.History):
         self.loadCredentials()
 
         self.cursor.execute("""
-            SELECT epochDays, status, comment FROM days
+            SELECT ID, epochDays, status, comment FROM days
             ORDER BY epochDays
         """)
 
@@ -383,7 +383,8 @@ class History(TxtHistory.History):
         days = []
 
         for rawDay in rawDays:
-            epochDays, dayStatus, comment = rawDay
+            dayID, epochDays, dayStatus, comment = rawDay
+            # print("RAWDAY", rawDay)
             if dayStatus in ('0', '1'):
                 dayStatus = {'0': False, '1': True}[dayStatus]
 
@@ -402,9 +403,10 @@ class History(TxtHistory.History):
             timeSlots = []
 
             day = TimeDay.Day(
+                ID=dayID,
                 editable=True,
                 date=dateString,
-                reasons=[comment],
+                reasons=comment,
                 valid=dayStatus,
                 debt=None
             )
@@ -479,7 +481,8 @@ class History(TxtHistory.History):
 
         self.cursor.execute("""
             INSERT INTO days (
-                epochDays, stamp, updateStamp, status, comment
+                epochDays, stamp, updateStamp, status,
+                comment, dayHash
             ) VALUES (?, ?, ?, ?, ?)
         """, (
             epochDays, stamp, updateStamp, dayStatus, reasons
@@ -491,7 +494,13 @@ class History(TxtHistory.History):
         """, (stamp,))
 
         ID = int(self.cursor.fetchone()[0])
+
+        day.setID(ID)
         dayHash = day.getHash(operation)
+
+        self.cursor.execute("""
+            UPDATE days SET dayHash = ? WHERE ID = ?
+        """, (dayHash, ID))
         self.cursor.execute("""
             INSERT INTO transactions (
                 localID, stamp, slotHash, operation, origin, data
@@ -502,13 +511,18 @@ class History(TxtHistory.History):
         ))
 
         day.unfake()
-        day.setID(ID)
         return day
 
     def dayEdit(self, day):
+        print("EDITD", str(day.encode()))
+        if day.getIsFake():
+            print("FAKE DAY MAKE")
+            self.dayMake(day, ignoreFake=True)
+
         updateStamp = self.stampMake()
         operation = QTYPES.DAY_EDIT
 
+        dayHash = day.getHash(operation)
         reasons = day.getReasons()
         epochDays = day.getEpochDays()
         dayStatus = day.getRawValid()
@@ -517,13 +531,13 @@ class History(TxtHistory.History):
         self.cursor.execute("""
             UPDATE days SET
                 epochDays = ?, updateStamp = ?, status = ?,
-                comment = ?
+                comment = ?, dayHash = ?
             WHERE ID = ?
         """, (
-            epochDays, updateStamp, dayStatus, reasons, ID
+            epochDays, updateStamp, dayStatus, reasons,
+            dayHash, ID
         ))
 
-        dayHash = day.getHash(operation)
         self.cursor.execute("""
             INSERT INTO transactions (
                 localID, stamp, slotHash, operation, origin, data

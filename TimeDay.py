@@ -37,6 +37,13 @@ class Day(object):
         debt=0, fake=False, editable=False, ID=None,
         timeSlots=None, asEpochDays=False
     ):
+        print("FFS", fake, editable)
+        if editable:
+            if not fake:
+                assert type(ID) == int
+            else:
+                assert ID is None
+
         assert ID is None or type(ID) == int
         if timeSlots is None:
             timeSlots = []
