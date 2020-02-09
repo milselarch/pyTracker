@@ -120,6 +120,7 @@ class histGraph(Frame):
         else:
             clockNow = time.time()
             authenticated = self.days.isAuthenticated()
+            # print(f"AUTH {authenticated}")
             time_passed = clockNow - self.lastUpdate
 
         if time_passed < 5:
@@ -135,7 +136,7 @@ class histGraph(Frame):
 
             elif self.lastConnected > self.lastCovered:
                 self.putCoverTxRequest()
-            elif not self.days.isAuthenticated():
+            elif not authenticated:
                 self.putCoverTxRequest()
             else:
                 self.putPingRequest()
@@ -161,9 +162,10 @@ class histGraph(Frame):
         self.lastCovered = time.clock()
 
     def onServerPing(self, data):
-        if data['error'] is not None:
+        if not data['error'] is False:
+            self.days.logout()
             self.settingsBox.logoutFully()
-            messagebox.showerror("Connect Error!", data['error'])
+            messagebox.showerror("Connect Error!", data)
             return
 
         print("PING RESP", data)

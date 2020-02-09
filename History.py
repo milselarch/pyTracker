@@ -318,11 +318,15 @@ class History(TxtHistory.History):
             'username': self.username,
             'access_token': self.access_token,
             'device': conf["ID"]
+        }, headers={
+            'Authorization': f"Bearer {self.access_token}"
         })
 
-        print("PING-RES", result.text)
+        # print("PING-RES", result.text)
         jsonResult = result.json()
-        if not jsonResult['valid']:
+        if 'valid' not in jsonResult:
+            self.forgetCredentials()
+        elif not jsonResult['valid']:
             self.forgetCredentials()
 
         return result

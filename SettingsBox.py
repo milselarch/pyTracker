@@ -116,6 +116,8 @@ class SettingsBox(Frame):
         self.validate()
 
     def setDisconnectedState(self):
+        self.serverEntry.config(state='normal')
+        self.usernameEntry.config(state='normal')
         self.passwordEntry.config(state='normal')
         self.connected = False
 
