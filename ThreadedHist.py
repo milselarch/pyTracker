@@ -73,6 +73,7 @@ class ThreadedHist(threading.Thread):
                 payload = True
             except FileNotFoundError:
                 payload = FileNotFoundError
+                error = FileNotFoundError
 
         elif cmd == Q_TYPES.READ_TXT:
             filename = request['filename']
@@ -136,7 +137,10 @@ class ThreadedHist(threading.Thread):
 
         elif cmd == Q_TYPES.UPDATE_TRANSACTIONS:
             # print("TRANS-COVERTING")
-            self.history.coverTransactions()
+            try:
+                self.history.coverTransactions()
+            except Exception as e:
+                error = e
 
         elif cmd == Q_TYPES.LOGIN:
             payload = self.history.remoteLogin(
