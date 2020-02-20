@@ -136,7 +136,11 @@ class ThreadedHist(threading.Thread):
 
         elif cmd == Q_TYPES.UPDATE_TRANSACTIONS:
             # print("TRANS-COVERTING")
-            self.history.coverTransactions()
+            try:
+                self.history.coverTransactions()
+            except Exception as e:
+                traceback.print_exc(file=sys.stdout)
+                error = e
 
         elif cmd == Q_TYPES.LOGIN:
             payload = self.history.remoteLogin(
@@ -152,6 +156,9 @@ class ThreadedHist(threading.Thread):
 
         elif cmd == Q_TYPES.SERVER_PING:
             payload = self.history.serverPing()
+
+        elif cmd == Q_TYPES.SERVER_PING_OR_UPDATE:
+            pass
 
         elif cmd == Q_TYPES.DAY_EDIT:
             day = request['day']

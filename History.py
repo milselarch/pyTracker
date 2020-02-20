@@ -97,6 +97,7 @@ class History(TxtHistory.History):
         self.refresh_token = None
 
     def logoutFully(self):
+        print("LOGOUT FULLY")
         self.logoutLocal()
         self.cursor.execute("""
             UPDATE users SET accessToken = '', refreshToken = ''
@@ -146,7 +147,10 @@ class History(TxtHistory.History):
             stamp INTEGER UNIQUE NOT NULL,
             updateStamp INTEGER UNIQUE NOT NULL,
             status VARCHAR(64) NOT NULL,
-            comment VARCHAR(2048) DEFAULT "" NOT NULL
+            comment VARCHAR(2048) DEFAULT "" NOT NULL,
+            dayHash	VARCHAR(512) DEFAULT "" NOT NULL,
+            syncHash VARCHAR(512) DEFAULT "" NOT NULL,
+            syncID INTEGER DEFAULT NULL UNIQUE
             );
 
         CREATE TABLE IF NOT EXISTS transactions(
@@ -222,7 +226,33 @@ class History(TxtHistory.History):
         )
         """)
 
+    def coverDays(self):
+        self.cursor.execute("""
+            SELECT ID, epochDays, status, comment
+            FROM days WHERE NOT (
+                (status == 'F' OR comment == '') AND
+                dayHash = ''
+            )
+        """)
+
+        while True:
+            row = self.cursor.fetchone()
+            if row is None:
+                break
+
+            ID, epochDays, status, comment = row
+            if status == '1' or status == '0':
+                status = bool(int(status))
+
+            day = TimeDay.Day(
+                date=epochDays, reasons=comment,
+                valid=status, asEpochDays=True
+            )
+
+            self.dayEdit(day)
+
     def coverTransactions(self):
+        self.coverDays()
         self.getUnupdatedSlots()
 
         while True:
@@ -322,10 +352,10 @@ class History(TxtHistory.History):
             'Authorization': f"Bearer {self.access_token}"
         })
 
-        # print("PING-RES", result.text)
         jsonResult = result.json()
+        print("PING-RES", result.text, jsonResult)
         if 'valid' not in jsonResult:
-            self.forgetCredentials()
+            self.logoutLocal()
         elif not jsonResult['valid']:
             self.forgetCredentials()
 
@@ -486,7 +516,7 @@ class History(TxtHistory.History):
         self.cursor.execute("""
             INSERT INTO days (
                 epochDays, stamp, updateStamp, status,
-                comment, dayHash
+                comment
             ) VALUES (?, ?, ?, ?, ?)
         """, (
             epochDays, stamp, updateStamp, dayStatus, reasons
@@ -522,6 +552,7 @@ class History(TxtHistory.History):
         if day.getIsFake():
             print("FAKE DAY MAKE")
             self.dayMake(day, ignoreFake=True)
+            return day
 
         updateStamp = self.stampMake()
         operation = QTYPES.DAY_EDIT

@@ -1,6 +1,7 @@
 import mTypes
 
 CmdTypes = mTypes.Enum(
+    'SERVER_PING_OR_UPDATE',
     'SERVER_PING',
     'UPDATE_TRANSACTIONS',
     'DAY_REPLACE',

@@ -119,6 +119,7 @@ class SettingsBox(Frame):
         self.serverEntry.config(state='normal')
         self.usernameEntry.config(state='normal')
         self.passwordEntry.config(state='normal')
+        self.passwordVar.set("")
         self.connected = False
 
         self.connectBttn.config(
@@ -188,7 +189,7 @@ class SettingsBox(Frame):
 
         elif not self.history.isBusy():
             self.pyTracker.putRequest({
-                'cmd': Q_TYPES.LOGOUT,
+                'cmd': Q_TYPES.LOGOUT_TEMP,
                 'callback': self.afterDisconnect
             }, True)
 

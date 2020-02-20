@@ -9,17 +9,30 @@ import hmac
 
 
 class User(object):
-    def __init__(self, ID, username, origin):
+    def __init__(self, ID, username, origin, database=None):
         assert '-' not in username
         assert '-' not in origin
 
         self.id = ID
         self.origin = origin
         self.username = username
+        self.database = database
+
+    def assignDatabase(self, database):
+        self.database = database
+
+    def getLastestTx(self):
+        assert self.database is not None
+        return self.database.getLastestTx(self.username)
 
     @property
     def identity(self):
         return f"{self.username}-{self.origin}"
+
+    @staticmethod
+    def fromIdentity(identity):
+        username, origin = identity.split('-')
+        return username, origin
 
     def __repr__(self):
         return "User(ID='%s')" % self.id
@@ -47,6 +60,33 @@ class ServerDatabase(object):
             for i in range(length)
         )
 
+    def getLastestTx(self, username):
+        self.executeQuery("""
+            SELECT ID, stamp, hash, origin FROM transactions
+            WHERE username = %s
+        """, (username,))
+
+        result = self.cursor.fetchone()
+        if result is None:
+            return
+
+        return result
+
+    def identityLogin(self, identity):
+        username, origin = identity.split('-')
+        self.executeQuery("""
+            SELECT ID, passHash, salt FROM users
+            WHERE username = %s
+        """, (username,))
+
+        result = self.cursor.fetchone()
+        if result is None:
+            return
+
+        ID, passHash, salt = result
+        user = User(ID, username, origin, database=self)
+        return user
+
     def login(self, username, origin, password):
         self.executeQuery("""
             SELECT ID, passHash, salt FROM users
@@ -62,7 +102,7 @@ class ServerDatabase(object):
         ID = int(ID)
 
         if actualHash == passHash:
-            user = User(ID, username, origin)
+            user = User(ID, username, origin, database=self)
             self.users[ID] = user
             return user
 
