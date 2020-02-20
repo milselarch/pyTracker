@@ -1,6 +1,8 @@
 from tkinter import *
 from tkinter import ttk
 from tkinter import filedialog
+from tkinter import messagebox
+
 import tkinter.messagebox
 
 import datetime
@@ -174,6 +176,11 @@ class DataApp(dk.PlusFrame):
         self.after(100, self.pollQueue)
 
     def loadGraph(self, data):
+        if not (data['error'] is False):
+            # print("LOAD ERROR", data)
+            messagebox.showerror("Load Error!", data)
+            return
+
         self.loading = True
         cmd = data['cmd']
         print("COMMAND", cmd)

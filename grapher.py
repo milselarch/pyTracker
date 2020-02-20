@@ -447,9 +447,8 @@ class histGraph(Frame):
         )
 
     def getMaxDebt(self):
-        self.maxDebt = max([
-            abs(day.getDebt()) for day in self.days
-        ])
+        debts = [abs(day.getDebt()) for day in self.days]
+        self.maxDebt = 1 if len(debts) == 0 else max(debts)
         print("MAX DEBT ACQUIRED", self.maxDebt)
     
     def makeSlots(self, days, reset=False):

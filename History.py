@@ -37,6 +37,7 @@ class History(TxtHistory.History):
         self.access_token = None
         self.refresh_token = None
         self.passlength = 8
+        self.days = []
 
     def isAuthenticated(self):
         return self.access_token is not None
@@ -292,6 +293,7 @@ class History(TxtHistory.History):
             self.databaseFile = databaseFile
 
         self.lastFilename = databaseFile
+        print("DB file", databaseFile)
         self.database = sqlite3.connect(databaseFile)
         self.cursor = self.database.cursor()
 
@@ -413,6 +415,7 @@ class History(TxtHistory.History):
         """)
 
         rawDays = self.cursor.fetchall()
+        # print("RAWDAYS", rawDays)
         self.mapping = {}
         days = []
 
@@ -431,6 +434,7 @@ class History(TxtHistory.History):
                 ORDER BY ordering, stamp, ID
             """, (epochDays,))
 
+            # print(f"EDAYS {[epochDays]}")
             rawDate = Datetime.fromtimestamp(epochDays * 24 * 3600)
             dateString = self.stringFromDate(rawDate)
             rawSlots = self.cursor.fetchall()
