@@ -158,7 +158,7 @@ class ThreadedHist(threading.Thread):
             payload = self.history.serverPing()
 
         elif cmd == Q_TYPES.SERVER_PING_OR_UPDATE:
-            pass
+            self.history.getLatestServerTx()
 
         elif cmd == Q_TYPES.DAY_EDIT:
             day = request['day']

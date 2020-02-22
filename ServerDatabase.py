@@ -63,7 +63,7 @@ class ServerDatabase(object):
     def getLastestTx(self, username):
         self.executeQuery("""
             SELECT ID, stamp, hash, origin FROM transactions
-            WHERE username = %s
+            WHERE username = %s ORDER BY stamp DESC LIMIT 1
         """, (username,))
 
         result = self.cursor.fetchone()

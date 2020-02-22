@@ -335,6 +335,34 @@ class History(TxtHistory.History):
         self.lastTokenRefresh = time.clock()
         return json_result, True
 
+    def getLatestServerTx(self):
+        if not self.isAuthenticated():
+            return False
+
+        if self.lastTokenRefresh is None:
+            ping_result, ping_success = self.serverTokenRefresh()
+            if not ping_success:
+                return False
+
+        assert self.lastTokenRefresh is not None
+        server = self.patchAddress(self.server)
+        result = requests.post(f"{server}/last-update", json={
+            'username': self.username,
+            'access_token': self.access_token,
+            'device': conf["ID"]
+        }, headers={
+            'Authorization': f"Bearer {self.access_token}"
+        })
+
+        jsonResult = result.json()
+        print("PING-RES", result.text, jsonResult)
+        if 'valid' not in jsonResult:
+            self.logoutLocal()
+        elif not jsonResult['valid']:
+            self.forgetCredentials()
+
+        return result
+
     def serverPing(self):
         if not self.isAuthenticated():
             return False
