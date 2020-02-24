@@ -58,48 +58,30 @@ class ThreadedHist(threading.Thread):
     def logout(self):
         self.history.logoutLocal()
 
-    def handleRequest(self, request, response):
+    def handleRequest(self, request):
         # print("REQUEST", request)
         cmd = request['cmd']
         payload = None
-        error = False
 
         if cmd == Q_TYPES.READ_DB:
             filename = request['filename']
-            response['filename'] = filename
-
-            try:
-                self.history.readDatabase(filename)
-                payload = True
-            except FileNotFoundError:
-                payload = FileNotFoundError
-                error = FileNotFoundError
+            self.history.readDatabase(filename)
+            payload = filename
 
         elif cmd == Q_TYPES.READ_TXT:
             filename = request['filename']
-            response['filename'] = filename
-
-            try:
-                self.history.read(filename)
-                payload = True
-            except FileNotFoundError:
-                payload = FileNotFoundError
+            self.history.read(filename)
+            payload = filename
 
         elif cmd == Q_TYPES.READ:
-            try:
-                filename = self.filename()
+            filename = self.filename()
 
-                if filename.endswith('.txt'):
-                    self.history.read()
-                elif filename.endswith('.db'):
-                    self.history.readDatabase()
-                else:
-                    payload = FileExistsError
-
-            except FileNotFoundError:
-                payload = FileNotFoundError
-            except Exception as e:
-                traceback.print_exc(file=sys.stdout)
+            if filename.endswith('.txt'):
+                self.history.read()
+            elif filename.endswith('.db'):
+                self.history.readDatabase()
+            else:
+                raise FileExistsError
 
         elif cmd == Q_TYPES.SWAP_SLOTS:
             slot1 = request['slot1']
@@ -137,10 +119,7 @@ class ThreadedHist(threading.Thread):
 
         elif cmd == Q_TYPES.UPDATE_TRANSACTIONS:
             # print("TRANS-COVERTING")
-            try:
-                self.history.coverTransactions()
-            except Exception as e:
-                error = e
+            self.history.coverTransactions()
 
         elif cmd == Q_TYPES.LOGIN:
             payload = self.history.remoteLogin(
@@ -154,27 +133,32 @@ class ThreadedHist(threading.Thread):
         elif cmd == Q_TYPES.LOGOUT_TEMP:
             self.history.logoutLocal()
 
-        elif cmd == Q_TYPES.SERVER_PING:
-            payload = self.history.serverPing()
-
         elif cmd == Q_TYPES.SERVER_PING_OR_UPDATE:
+            # lastSyncID, lastSyncHash = self.getLastSyncedTx()
             self.history.getLatestServerTx()
 
         elif cmd == Q_TYPES.DAY_EDIT:
             day = request['day']
-            try:
-                if day.getIsFake():
-                    payload = self.history.dayMake(day)
-                else:
-                    payload = self.history.dayEdit(day)
-            except Exception as e:
-                traceback.print_exc(file=sys.stdout)
+            if day.getIsFake():
+                payload = self.history.dayMake(day)
+            else:
+                payload = self.history.dayEdit(day)
 
-        else:
-            error = True
+            # traceback.print_exc(file=sys.stdout)
 
-        response['error'] = error
-        response['payload'] = payload
+        return payload
+
+    def safeHandleRequest(self, request, response):
+        try:
+            payload = self.handleRequest(request)
+            response['payload'] = payload
+            response['error'] = False
+        except Exception as e:
+            tb = traceback.format_exc()
+            response['traceback'] = tb
+            response['error'] = e
+            print(tb)
+
         return response
 
     def run(self):
@@ -191,7 +175,7 @@ class ThreadedHist(threading.Thread):
             response = {'cmd': cmd, 'request': request}
 
             try:
-                self.handleRequest(request, response)
+                self.safeHandleRequest(request, response)
             except Exception as e:
                 traceback.print_tb(e.__traceback__)
                 response['error'] = e

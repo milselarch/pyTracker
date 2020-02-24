@@ -60,6 +60,22 @@ class History(TxtHistory.History):
         # print("SERVER", address)
         return address
 
+    def coverAccount(self):
+        assert self.username is not None
+        assert self.server is not None
+
+        self.cursor.execute("""
+            UPDATE timeslots
+            SET username = ?, server = ?
+            WHERE username IS NULL
+        """, (self.username, self.server))
+
+        self.cursor.execute("""
+            UPDATE transactions
+            SET username = ?, server = ?
+            WHERE username IS NULL
+        """, (self.username, self.server))
+
     def remoteLogin(self, server, username, password):
         self.server = server
         self.username = username
@@ -79,10 +95,14 @@ class History(TxtHistory.History):
             priority = self.stampMake()
 
             self.cursor.execute("""
-                DELETE FROM users WHERE username = ? AND server = ?
-            """, (username, server))
+                INSERT OR IGNORE INTO users (
+                    username, priority
+                ) VALUES (
+                    ?, SELECT 1 + MAX(priority) FROM users
+                )
+            """, (username,))
             self.cursor.execute("""
-                INSERT INTO users (
+                INSERT INTO servers (
                     username, server, priority, 
                     accessToken, refreshToken, passlength
                 ) VALUES (?, ?, ?, ?, ?, ?)
@@ -90,6 +110,8 @@ class History(TxtHistory.History):
                 username, server, priority, self.access_token,
                 self.refresh_token, len(password)
             ))
+
+            self.coverAccount()
 
         return result
 
@@ -122,6 +144,37 @@ class History(TxtHistory.History):
 
     def makeTables(self):
         self.cursor.executescript("""
+        CREATE TABLE IF NOT EXISTS users(
+            username VARCHAR(128) PRIMARY KEY DEFAULT NULL,
+            priority INTEGER UNIQUE DEFAULT 1 NOT NULL
+            );
+            
+        CREATE TABLE IF NOT EXISTS servers(
+            server VARCHAR(512) PRIMARY KEY NOT NULL,
+            username VARCHAR(128) NOT NULL,
+            priority INTEGER UNIQUE DEFAULT 1 NOT NULL,
+            passhash VARCHAR(512) DEFAULT "" NOT NULL,
+            passlength INTEGER DEFAULT 8 NOT NULL,
+            salt VARCHAR(128) DEFAULT "" NOT NULL,
+            accessToken VARCHAR (2048) DEFAULT "" NOT NULL,
+            refreshToken VARCHAR (2048) DEFAULT "" NOT NULL,
+            FOREIGN KEY (username) REFERENCES users(username)
+            );
+            
+        CREATE TABLE IF NOT EXISTS syncs(
+            ID INTEGER NOT NULL,
+            hash VARCHAR(512) NOT NULL,
+            stamp INTEGER UNIQUE NOT NULL,
+            username VARCHAR(128) NOT NULL,
+            server VARCHAR (512) NOT NULL,
+            data TEXT NOT NULL,
+            
+            FOREIGN KEY (username) REFERENCES users(username),
+            FOREIGN KEY (server) REFERENCES servers(server),
+            PRIMARY KEY (username, server, ID, hash),
+            UNIQUE (username, server, ID)
+            );
+            
         CREATE TABLE IF NOT EXISTS timeslots(
             ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
             epochDays INTEGER NOT NULL,
@@ -132,26 +185,39 @@ class History(TxtHistory.History):
             title VARCHAR(512) NOT NULL,
             duration INTEGER NOT NULL,
             surplus INTEGER NOT NULL,
-            syncID INTEGER UNIQUE DEFAULT NULL,
-            syncHash VARCHAR(512) DEFAULT "" NOT NULL,
             slotHash VARCHAR(512) DEFAULT "" NOT NULL,
+            
+            username VARCHAR(128) DEFAULT NULL,
+            server VARCHAR (512) DEFAULT NULL,
+            syncID INTEGER UNIQUE DEFAULT NULL,
+            syncHash VARCHAR(512) DEFAULT NULL,
+            
             saved BOOLEAN DEFAULT FALSE NOT NULL,
             deleted BOOLEAN DEFAULT FALSE NOT NULL,
-
+            
+            FOREIGN KEY (syncID, syncHash, username, server)
+            REFERENCES syncs(ID, hash, username, server),
             CHECK(saved IN ('TRUE', 'FALSE')),
             CHECK(deleted IN ('TRUE', 'FALSE'))
             );
 
         CREATE TABLE IF NOT EXISTS days(
             ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-            epochDays INTEGER UNIQUE NOT NULL,
-            stamp INTEGER UNIQUE NOT NULL,
+            epochDays INTEGER NOT NULL,
+            stamp INTEGER NOT NULL,
             updateStamp INTEGER UNIQUE NOT NULL,
             status VARCHAR(64) NOT NULL,
             comment VARCHAR(2048) DEFAULT "" NOT NULL,
             dayHash	VARCHAR(512) DEFAULT "" NOT NULL,
-            syncHash VARCHAR(512) DEFAULT "" NOT NULL,
-            syncID INTEGER DEFAULT NULL UNIQUE
+            
+            username VARCHAR(128) DEFAULT NULL,
+            server VARCHAR (512) DEFAULT NULL,
+            syncHash VARCHAR(512) DEFAULT NULL,
+            syncID INTEGER DEFAULT NULL UNIQUE,
+            
+            FOREIGN KEY (syncID, syncHash, username, server)
+            REFERENCES syncs(ID, hash, username, server),
+            UNIQUE(epochDays, stamp, username, server)
             );
 
         CREATE TABLE IF NOT EXISTS transactions(
@@ -159,28 +225,19 @@ class History(TxtHistory.History):
             stamp INTEGER UNIQUE NOT NULL,
             syncStamp INTEGER UNIQUE DEFAULT NULL,
             localID INTEGER NOT NULL,
-            syncID INTEGER UNIQUE DEFAULT NULL,
             origin VARCHAR (512) NOT NULL,
             slotHash VARCHAR(512) DEFAULT "" NOT NULL,
-            syncHash VARCHAR(512) DEFAULT "" NOT NULL,
-            syncUser VARCHAR(128) DEFAULT "",
             operation VARCHAR(128) NOT NULL,
             data TEXT NOT NULL,
-
+            
+            username VARCHAR(128) DEFAULT NULL,
+            server VARCHAR (512) DEFAULT NULL,
+            syncHash VARCHAR(512) DEFAULT NULL,
+            syncID INTEGER DEFAULT NULL UNIQUE,
+            
+            FOREIGN KEY (syncID, syncHash, username, server)
+            REFERENCES syncs(ID, hash, username, server),
             FOREIGN KEY (localID) REFERENCES timeslots(ID)
-            );
-
-        CREATE TABLE IF NOT EXISTS users(
-            ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-            priority INTEGER DEFAULT 1 NOT NULL,
-            server VARCHAR (512) DEFAULT "" NOT NULL,
-            username VARCHAR(128) DEFAULT "" NOT NULL,
-            passhash VARCHAR(512) DEFAULT "" NOT NULL,
-            salt VARCHAR(128) DEFAULT "" NOT NULL,
-            accessToken VARCHAR (2048) DEFAULT "" NOT NULL,
-            refreshToken VARCHAR (2048) DEFAULT "" NOT NULL,
-            passlength INTEGER NOT NULL DEFAULT 8,
-            UNIQUE(username, server)
             );
         """)
 
@@ -224,7 +281,16 @@ class History(TxtHistory.History):
         ) AS t2 ON (
            t.localID = t2.localID AND
            t.stamp = t2.stamp
-        )
+        
+        """)
+
+    def getLastSyncedTx(self):
+        self.cursor.execute("""
+            SELECT ID, epochDays, status, comment
+            FROM days WHERE NOT (
+                (status == 'F' OR comment == '') AND
+                dayHash = ''
+            )
         """)
 
     def coverDays(self):
@@ -326,11 +392,13 @@ class History(TxtHistory.History):
         print("RES-REF", result.text)
         self.access_token = json_result['access_token']
         self.cursor.execute("""
-               UPDATE users
+               UPDATE servers
                SET accessToken = ?
                WHERE username = ?
                AND server = ?
-           """, (self.access_token, self.username, self.server))
+           """, (
+            self.access_token, self.username, self.server
+        ))
 
         self.lastTokenRefresh = time.clock()
         return json_result, True
@@ -406,8 +474,9 @@ class History(TxtHistory.History):
             SELECT
                 server, username, accessToken,
                 refreshToken, passlength
-            FROM users
-            ORDER BY priority DESC LIMIT 1
+            FROM users JOIN servers USING(username)
+            ORDER BY users.priority, servers.priority
+            DESC LIMIT 1
         """)
 
         result = self.cursor.fetchone()
@@ -430,6 +499,7 @@ class History(TxtHistory.History):
         self.username = username
         self.server = server
         self.passlength = plength
+        self.coverAccount()
         return True
 
     def readDatabase(self, databaseFile=None):
