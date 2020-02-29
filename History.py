@@ -95,15 +95,17 @@ class History(TxtHistory.History):
             priority = self.stampMake()
 
             self.cursor.execute("""
-                INSERT OR IGNORE INTO users (
-                    username, priority
+                INSERT OR REPLACE INTO users (
+                    priority, username
                 ) VALUES (
-                    ?, SELECT 1 + MAX(priority) FROM users
+                    (SELECT 1 + IFNULL(MAX(priority), 0) FROM users),
+                    ?
                 )
             """, (username,))
+
             self.cursor.execute("""
                 INSERT INTO servers (
-                    username, server, priority, 
+                    username, server, priority,
                     accessToken, refreshToken, passlength
                 ) VALUES (?, ?, ?, ?, ?, ?)
             """, (
@@ -281,7 +283,7 @@ class History(TxtHistory.History):
         ) AS t2 ON (
            t.localID = t2.localID AND
            t.stamp = t2.stamp
-        
+        )
         """)
 
     def getLastSyncedTx(self):
@@ -540,6 +542,7 @@ class History(TxtHistory.History):
 
             day = TimeDay.Day(
                 ID=dayID,
+                fake=False,
                 editable=True,
                 date=dateString,
                 reasons=comment,
@@ -656,6 +659,7 @@ class History(TxtHistory.History):
             self.dayMake(day, ignoreFake=True)
             return day
 
+        assert not day.getIsFake() and day.ID is not None
         updateStamp = self.stampMake()
         operation = QTYPES.DAY_EDIT
 
@@ -674,6 +678,11 @@ class History(TxtHistory.History):
             epochDays, updateStamp, dayStatus, reasons,
             dayHash, ID
         ))
+
+        print(
+            ID, updateStamp, dayHash, operation,
+            conf["ID"], str(day.encode())
+        )
 
         self.cursor.execute("""
             INSERT INTO transactions (

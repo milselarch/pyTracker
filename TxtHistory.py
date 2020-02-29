@@ -130,16 +130,20 @@ class History(object):
 
     def getDay(
             self, rawSlots, date, valid, reasons,
-            debt=None, fake=False, editable=False
+            debt=None, fake=False, editable=False, ID=None
         ):
         # chunk this wth the data
         slots, i = [], 0
         #print(debt)
 
         day = TimeDay.Day(
-            date, reasons, valid,
-            debt=debt, fake=fake, editable=editable
+            date, reasons, valid, debt=debt, fake=True,
+            editable=editable
         )
+
+        if fake is False:
+            ID = Day.toEpochDays(date) if ID is None else ID
+            day.unfakeWithID(ID)
         
         while i < len(rawSlots):
             rawSlot = rawSlots[i]
@@ -260,11 +264,13 @@ class History(object):
                 nextDate = self.dateFromString(nextDay.date)
                 date = self.dateFromString(day.date)
                 daysPassed = (nextDate - date).days
+
                 if daysPassed < 0:
                     print('NON-CHRONOLOGICAL', day.date, nextDay.date)
                 elif daysPassed == 0:
                     print('DUPLICATE DATE', nextDay.date)
 
+                print("DAYSPASS", daysPassed, day.epochDays, nextDay.epochDays)
                 assert daysPassed >= 1
 
                 extraDays = 1
@@ -358,6 +364,7 @@ class History(object):
             slots, reasons = self.getSlots(data[k])
 
             if k != 0:
+                ID = Day.toEpochDays(prevDate)
                 day = self.getDay(
                     slots, prevDate, prevValid, reasons, prevDebt
                 )

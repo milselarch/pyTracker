@@ -34,15 +34,14 @@ class Day(object):
 
     def __init__(
         self, date, reasons, valid,
-        debt=0, fake=False, editable=False, ID=None,
+        debt=0, fake=True, editable=False, ID=None,
         timeSlots=None, asEpochDays=False
     ):
         # print("FFS", fake, editable)
-        if editable:
-            if not fake:
-                assert type(ID) == int
-            else:
-                assert ID is None
+        if not fake:
+            assert type(ID) == int
+        else:
+            assert ID is None
 
         assert ID is None or type(ID) == int
         if timeSlots is None:
@@ -126,10 +125,8 @@ class Day(object):
             self.timeSlots
         ))
 
-    def getDatetime(self, date=None):
-        if date is None:
-            date = self.date
-
+    @staticmethod
+    def toDatetime(date):
         pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
         groups = pattern.match(date).groups()
         dd, mm, yy = [int(value) for value in groups]
@@ -142,8 +139,20 @@ class Day(object):
 
         return date
 
+    def getDatetime(self, datestr=None):
+        datestr = self.date if datestr is None else datestr
+        return self.toDatetime(datestr)
+
     def getStamp(self):
         return self.getDatetime().timestamp()
+
+    @classmethod
+    def toEpochDays(cls, dateobj):
+        if type(dateobj) == str:
+            dateobj = cls.toDatetime(dateobj)
+
+        days = (dateobj - datetime.datetime(1970, 1, 1)).days
+        return days
 
     def getEpochDays(self, dateobj=None):
         date = dateobj
@@ -152,8 +161,7 @@ class Day(object):
         elif type(dateobj) == str:
             date = self.getDatetime(dateobj)
 
-        days = (date - datetime.datetime(1970, 1, 1)).days
-        return days
+        return self.toEpochDays(date)
 
     def toDatestring(self, epochDays):
         epoch = datetime.datetime(1970, 1, 1)
@@ -400,15 +408,19 @@ class Day(object):
         return valid
 
     def setID(self, ID):
-        assert self.ID is None
         assert type(ID) == int
         self.ID = ID
 
     def unfake(self):
+        assert self.ID is not None
         self.fake = False
 
     def getRawValid(self):
         return self.valid
+
+    def unfakeWithID(self, ID):
+        self.setID(ID)
+        self.unfake()
 
     def getIsFake(self):
         return self.fake
