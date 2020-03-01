@@ -82,15 +82,18 @@ class TimeSlot(object):
         }
 
     def encode(self):
-        return str(self.toDict()).encode()
+        return str(self.toDict())
+
+    def getSwapEncode(self, slot1, slot2):
+        return str({
+            'slot1': slot1.toDict(),
+            'slot2': slot2.toDict()
+        }).encode()
 
     def getSwapHash(self, slot1, slot2, header=""):
-        return self.getHash(
-            header=header,
-            data=str({
-                'slot1': slot1.toDict(),
-                'slot2': slot2.toDict()
-            }).encode()
+        encoding = self.getSwapEncode(slot1, slot2)
+        return encoding, self.getHash(
+            header=header, data=encoding
         )
 
     def getUUID(self):
@@ -98,12 +101,15 @@ class TimeSlot(object):
 
     def getHash(self, header="", data=None):
         if data is None:
-            data = self.encode()
+            strdata = self.encode()
+            strdata = strdata.encode()
+        else:
+            strdata = data
 
         m = hashlib.shake_128()
         encoded_header = str(header).encode()
         m.update(encoded_header)
-        m.update(data)
+        m.update(strdata)
         return m.hexdigest(32)
 
     def setName(self, name):

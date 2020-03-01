@@ -10,6 +10,7 @@ CmdTypes = mTypes.Enum(
     'DELETE_SLOT',
     'SWAP_SLOTS',
     'EDIT_SLOT',
+    'MAKE_SLOT',
     'LOGIN',
     'LOGOUT_TEMP',
     'LOGOUT',

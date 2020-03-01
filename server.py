@@ -114,15 +114,16 @@ def ping():
     ret = {'success': True, 'valid': True}
     return jsonify(ret), 200
 
+
 @app.route('/last-update', methods=['POST'])
 @jwt_required
 def last_update():
     identity = get_jwt_identity()
     user = database.identityLogin(identity)
-    lastTx = user.getLastestTx()
+    last_tx = user.getLastestTx()
     ret = {
         'success': True, 'valid': True,
-        'lastTx': lastTx
+        'lastTx': last_tx
     }
 
     return jsonify(ret), 200

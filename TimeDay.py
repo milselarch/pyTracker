@@ -194,10 +194,9 @@ class Day(object):
         assert type(reasons) == str
 
         return {
-            'ID': self.ID,
             'date': self.date,
             'reasons': reasons,
-            'valid': self.valid,
+            'valid': self.valid
             }
 
     def encodeExtras(self):

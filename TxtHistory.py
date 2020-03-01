@@ -235,8 +235,10 @@ class History(object):
 
     def patchDays(self, days):
         DEFAULT_DAY_STATUS = 'F'
+        dtref = Datetime.now() + datetime.timedelta(hours=2)
+        todayStringDate = self.stringFromDate(dtref)
         patchedDays = []
-        todayStringDate = self.stringFromDate(Datetime.now())
+
         lastDay = days[-1]
         today = self.getDay(
             editable=lastDay.editable,
@@ -270,7 +272,7 @@ class History(object):
                 elif daysPassed == 0:
                     print('DUPLICATE DATE', nextDay.date)
 
-                print("DAYSPASS", daysPassed, day.epochDays, nextDay.epochDays)
+                # print("DAYSPASS", daysPassed, day.epochDays, nextDay.epochDays)
                 assert daysPassed >= 1
 
                 extraDays = 1
