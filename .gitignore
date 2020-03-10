@@ -18,6 +18,8 @@ builds
 .idea
 .idea/
 .idea/*
+data/config.py
+
 slot history.txt
 history.db
 history.db-journal
