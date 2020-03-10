@@ -1,6 +1,6 @@
 from tkinter import *
 from tkinter.filedialog import askopenfilename
-from tkinter.filedialog import asksaveasfilename
+from tkinter.filedialog import asksaveasfile
 from tkinter.filedialog import askopenfile
 from tkinter.messagebox import showerror
 
@@ -18,13 +18,15 @@ class Menubar(Frame):
     def __init__(
         self,master,
         onOpen=lambda *args:None,
-        onDefault=lambda *args: None
+        onDefault=lambda *args: None,
+        onExport=lambda *args: None
     ):
         
         Frame.__init__(self,master)
         self['bg'] = 'white'
 
         self.onDefault = onDefault
+        self.onExport = onExport
         self.onOpen = onOpen
 
         self.icons = []
@@ -65,6 +67,9 @@ class Menubar(Frame):
             label="open database", command=self.openDatabase
             )
         self.filemenu.menu.add_command(
+            label="export txt", command=self.textExport
+        )
+        self.filemenu.menu.add_command(
             label="default", command=self.onDefault
             )
         #self.add_cascade(label="File", menu=self.filemenu)
@@ -100,7 +105,6 @@ class Menubar(Frame):
         self.nameLbl.config(text=name)
 
     def openFile(self,*args):
-        print(*args)
         filename = askopenfilename(
             parent=self, initialdir=''
             ,filetypes=[("Text files", "*.txt")]
@@ -113,3 +117,11 @@ class Menubar(Frame):
             , filetypes=[("SQlite files", "*.db")]
         )
         self.onOpen(filename)
+
+    def textExport(self, *args):
+        fileobj = asksaveasfile(
+            parent=self, initialdir='',
+            mode='w', defaultextension=".txt",
+            filetypes=[("Text files", "*.txt")]
+        )
+        self.onExport(fileobj)

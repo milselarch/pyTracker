@@ -147,7 +147,8 @@ class History(TxtHistory.History):
             stamp INTEGER UNIQUE NOT NULL,
             updateStamp INTEGER UNIQUE NOT NULL,
             status VARCHAR(64) NOT NULL,
-            comment VARCHAR(2048) DEFAULT "" NOT NULL
+            comment VARCHAR(2048) DEFAULT "" NOT NULL,
+            dayHash	VARCHAR(512) DEFAULT "" NOT NULL
             );
 
         CREATE TABLE IF NOT EXISTS transactions(

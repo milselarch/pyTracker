@@ -75,7 +75,8 @@ class DataApp(dk.PlusFrame):
 
     def make(self):
         self.menuFrame = MenuBar.Menubar(
-            self, onOpen=self.openFile, onDefault=self.onDefault
+            self, onOpen=self.openFile, onDefault=self.onDefault,
+            onExport=self.onExport
         )
         self.menuFrame.grid(row=1, column=100, sticky='ew')
 
@@ -143,6 +144,11 @@ class DataApp(dk.PlusFrame):
 
         self.configData.writeOut()
         self.openFile(filename)
+
+    def onExport(self, fileobj):
+        self.invokeHist({
+            'cmd': QTYPES.EXPORT_TXT_FILE, 'fileobj': fileobj
+        })
 
     def isReadQueueEmpty(self):
         return self.readQueue.empty()

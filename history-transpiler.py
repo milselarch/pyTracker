@@ -1,4 +1,5 @@
 import importlib
+import argparse
 import sqlite3
 import time
 import json
@@ -53,8 +54,16 @@ def transpile(src, dest):
 
 
 if __name__ == "__main__":
-    # "D:\Google Drive\Python\pyTracker\slot history.txt",
-    transpile(
-        "./slot-history-new.txt",
-        "history.db"
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        '--infile', nargs='?',
+        const='./slot-history-new.txt', type=str
     )
+    parser.add_argument(
+        '--outfile', nargs='?', const='history.db', type=str
+    )
+
+    # python3.6 history-transpiler.py --infile sample.txt --outfile potato.db
+    # "D:\Google Drive\Python\pyTracker\slot history.txt",
+    args = parser.parse_args()
+    transpile(args.infile, args.outfile)

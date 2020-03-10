@@ -1,6 +1,7 @@
 import mTypes
 
 CmdTypes = mTypes.Enum(
+    'EXPORT_TXT_FILE',
     'SERVER_PING',
     'UPDATE_TRANSACTIONS',
     'DAY_REPLACE',

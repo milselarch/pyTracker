@@ -311,9 +311,7 @@ class Day(object):
         if self.dentalSessions is None:
             session = FrozenDict(_freeze=False)
             session.loadTemplate(self.FLAGS, default=0)
-            pattern = re.compile(
-                "dental care: ([BWF])?([BWF])?([BWF])?(?: .*)?$"
-            )
+            pattern = re.compile("dental care: ([WBF]{1,5})(?: .*)?$")
 
             for slot in self.timeSlots:
                 regex = pattern.match(slot['name'])
@@ -321,6 +319,8 @@ class Day(object):
                     continue
 
                 matches = regex.groups()
+                assert len(matches) == 1
+                matches = tuple(matches[0])
                 # print(matches)
 
                 for flag in matches:

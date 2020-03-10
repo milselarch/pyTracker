@@ -89,22 +89,24 @@ class History(object):
         if 'C ' in date:
             date = date[date.index('C ')+1:].strip()
             valid = 'C'
-        if 'S ' in date:
+        elif 'S ' in date:
             date = date[date.index('S ')+1:].strip()
-        if 'F ' in date:
+        elif 'F ' in date:
             date = date[date.index('F ')+1:].strip()
             valid = 'F'
-        if 'X ' in date:
+        elif 'X ' in date:
             date = date[date.index('X ')+1:].strip()
             valid = False
-        if 'N ' in date:
+        elif 'N ' in date:
             date = date[date.index('N ')+1:].strip()
             valid = False
-        
+
         if ' ' in date:
-            #print(date)
+            print('DEBT-SHOW', date)
             debt = date[date.index(' '):].strip()
-            if debt[-1] == '.': debt.replace('.','.5')
+            if debt[-1] == '.':
+                debt.replace('.', '.5')
+
             debt = float(debt)
             
             #print(debt)
@@ -230,9 +232,11 @@ class History(object):
         return dateString
 
     def patchDays(self, days):
+        dtref = Datetime.now() + datetime.timedelta(hours=2)
+        todayStringDate = self.stringFromDate(dtref)
         DEFAULT_DAY_STATUS = 'F'
         patchedDays = []
-        todayStringDate = self.stringFromDate(Datetime.now())
+
         lastDay = days[-1]
         today = self.getDay(
             editable=lastDay.editable,
@@ -376,3 +380,55 @@ class History(object):
 
         if output:
             return
+
+    def exportFile(self, fileobj):
+        strdays = []
+
+        for day in self.days:
+            valid = day.getRawValid()
+            if valid is False:
+                valid = ''
+            elif valid is True:
+                valid = ''
+
+            valid = '' if valid == '' else valid + ' '
+            daystr = f'{valid}{day.date}'
+            daystr += '\n----------------\n'
+
+            for slot in day.timeSlots:
+                if slot.deleted:
+                    continue
+
+                duration = slot.getDuration()
+                hours = round(duration // 3600)
+                minutes = round((duration // 60) % 60)
+                seconds = round(duration % 60)
+
+                surplus = ''
+                if slot.surplus == 1:
+                    surplus = '+'
+                elif slot.surplus == -1:
+                    surplus = '-'
+
+                header = f"{hours}:{minutes}:{seconds}"
+                slotstr = f'{header} {surplus}{slot.name}'
+                daystr += slotstr + '\n'
+
+            comments = day.getComments()
+            if type(comments) == tuple:
+                comments = '\n'.join(comments)
+
+            const = '----------------\n'
+            while const in comments:
+                comments.replace(const, '')
+
+            if comments != '':
+                daystr += '\n' + comments + '\n'
+
+            strdays.append(daystr)
+
+        strdays = strdays[::-1]
+        histstr = '\n'.join(strdays)
+        fileobj.write(histstr)
+        return histstr
+

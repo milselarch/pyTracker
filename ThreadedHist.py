@@ -167,6 +167,10 @@ class ThreadedHist(threading.Thread):
             except Exception as e:
                 traceback.print_exc(file=sys.stdout)
 
+        elif cmd == Q_TYPES.EXPORT_TXT_FILE:
+            fileobj = request['fileobj']
+            self.history.exportFile(fileobj)
+
         else:
             error = True
 
