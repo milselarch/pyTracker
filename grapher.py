@@ -38,7 +38,7 @@ class histGraph(Frame):
         self.histBars = []
 
         self.width = 1000
-        self.height = 450
+        self.height = 470
         self.baseLine = 320
         self.leftOffset = 50
         self.rightOffset = 50
