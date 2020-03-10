@@ -5,9 +5,12 @@ from tkinter import messagebox
 import time
 import copy
 import platform
+import requests
 import importlib
 import CmdTypes
 import HistBar
+import urllib3
+
 QTYPES = CmdTypes.CmdTypes
 
 dk = importlib.__import__('dkinter')
@@ -38,7 +41,7 @@ class histGraph(Frame):
         self.histBars = []
 
         self.width = 1000
-        self.height = 450
+        self.height = 470
         self.baseLine = 320
         self.leftOffset = 50
         self.rightOffset = 50
@@ -162,10 +165,27 @@ class histGraph(Frame):
         self.lastCovered = time.clock()
 
     def onServerPing(self, data):
+        CONN_ERROR = requests.exceptions.ConnectionError
+        MAX_RETRY_ERROR = urllib3.exceptions.MaxRetryError
+
         if not data['error'] is False:
+            error = data['error']
             self.days.logout()
             self.settingsBox.logoutFully()
-            messagebox.showerror("Connect Error!", data)
+
+            if isinstance(error, CONN_ERROR):
+                messagebox.showerror(
+                    "Connection Failed",
+                    "No connection could be made to the server"
+                )
+            elif isinstance(error, MAX_RETRY_ERROR):
+                messagebox.showerror(
+                    "Connection Retries Failed",
+                    "Connection retries failed to connect to server"
+                )
+            else:
+                messagebox.showerror("Connect Error!", data)
+
             return
 
         print("PING RESP", data)

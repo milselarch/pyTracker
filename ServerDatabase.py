@@ -1,3 +1,5 @@
+from Transaction import Transaction
+
 import os
 import pymysql
 import getpass
@@ -62,15 +64,25 @@ class ServerDatabase(object):
 
     def getLastestTx(self, username):
         self.executeQuery("""
-            SELECT ID, stamp, hash, origin FROM transactions
-            WHERE username = %s ORDER BY stamp DESC LIMIT 1
+            SELECT (
+                ID, stamp, hash, origin, operation, data
+            ) FROM transactions WHERE username = %s
+            ORDER BY stamp DESC LIMIT 1
         """, (username,))
 
         result = self.cursor.fetchone()
         if result is None:
             return
 
-        return result
+        ID, stamp, hash, origin, operation, data = result
+        transaction = Transaction(
+            origin=origin, slotHash=hash, rawdata=data,
+            operation=operation, syncHash=True, syncID=ID,
+            syncStamp=stamp
+        )
+
+        rawtx = transaction.encode()
+        return rawtx
 
     def identityLogin(self, identity):
         username, origin = identity.split('-')

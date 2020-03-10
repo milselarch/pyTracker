@@ -173,6 +173,7 @@ class History(TxtHistory.History):
             stamp INTEGER UNIQUE NOT NULL,
             username VARCHAR(128) NOT NULL,
             server VARCHAR (512) NOT NULL,
+            operation VARCHAR(128) NOT NULL,
             data TEXT NOT NULL,
             
             FOREIGN KEY (username) REFERENCES users(username),
@@ -402,20 +403,34 @@ class History(TxtHistory.History):
         return json_result, True
 
     def serverUpdate(self):
+        lastServerTx = None
+
         if self.server_has_tx is None:
             response = self.getLatestServerTx()
             if response is False:
                 return False
 
-            last_tx = response['lastTx']
+            lastServerTx = response['lastTx']
+            lastServerTx = Transaction(**lastServerTx)
 
-            if last_tx is None:
-                self.server_has_tx = False
-            else:
-                self.server_has_tx = True
+        if lastServerTx is None:
+            self.server_has_tx = False
+            return self.pushTransactions()
 
-        if not self.server_has_tx:
-            self.pushTransactions()
+        assert self.server_has_tx
+        self.server_has_tx = True
+        lasySyncedTx = self.getLastSyncedTx()
+        lastTx.syncI
+
+    def getLastSyncedTx(self):
+        self.cursor.execute("""
+            SELECT (
+                origin, slotHash, operation, data
+            ) FROM transactions WHERE (
+                syncHash IS NULL AND
+                username = ? AND server = ?
+            ) ORDER BY ID
+        """, (self.username, self.server))
 
     def pushTransactions(self):
         self.cursor.execute("""
@@ -446,6 +461,9 @@ class History(TxtHistory.History):
         }, headers={
             'Authorization': f"Bearer {self.access_token}"
         })
+
+        jsonResult = result.json()
+        return jsonResult
 
     def getFirstUnsyncedTx(self):
         assert self.username is not None

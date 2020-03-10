@@ -3,6 +3,9 @@ class Transaction(object):
         self, origin, slotHash, operation, rawdata,
         syncHash=None, syncStamp=None, syncID=None
     ):
+        if syncHash is True:
+            syncHash = slotHash
+
         self.origin = origin
         self.slotHash = slotHash
         self.operation = operation
