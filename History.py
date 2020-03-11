@@ -558,14 +558,25 @@ class History(TxtHistory.History):
 
         return day
 
+    def slotMaxID(self):
+        cursor = self.database.cursor()
+        cursor.execute("SELECT MAX(ID) FROM timeslots LIMIT 1")
+        maxID = cursor.fetchone()[0]
+        maxID = 0 if maxID is None else maxID
+        maxID = int(maxID)
+        return maxID
+
     def slotMake(
         self, epochDays, title, duration, surplus,
         saved=True, parentDay=None, tieToParent=False,
-        stamp=None, ordering=None
+        stamp=None, ordering=None, slotID=None,
+        commit=True
     ):
         updateStamp = self.stampMake()
         if parentDay is not None and parentDay.getIsFake():
             self.dayMake(parentDay)
+        if slotID is None:
+            slotID = self.slotMaxID() + 1
         if stamp is None:
             stamp = self.stampMake()
         if ordering is None:
@@ -575,38 +586,27 @@ class History(TxtHistory.History):
         cursor = self.database.cursor()
         saved = "TRUE" if saved else "FALSE"
 
-        cursor.execute("""
-            INSERT INTO timeslots (
-                epochDays, stamp, origin, title, duration,
-                surplus, saved, ordering, updateStamp
-            ) VALUES (
-                ?, ?, ?, ?, ?, ?, ?, ?, ?
-            )
-        """, (
-            epochDays, stamp, conf["ID"], title,
-            duration, surplus, saved, ordering,
-            updateStamp
-        ))
-
-        self.database.commit()
-
-        cursor.execute("""
-            SELECT ID FROM timeslots
-            WHERE stamp = ?
-            LIMIT 1
-        """, (stamp,))
-
-        ID = int(cursor.fetchone()[0])
         slot = TimeSlot(
-            ID=ID, parentDay=parentDay, name=title,
+            ID=slotID, parentDay=parentDay, name=title,
             duration=duration, surplus=surplus, stamp=stamp,
             ordering=stamp, tieToParent=tieToParent
         )
 
         slotHash = slot.getHash(operation)
         cursor.execute("""
-            UPDATE timeslots SET slotHash = ? WHERE ID = ?
-        """, (slotHash, slot.ID))
+            INSERT INTO timeslots (
+                ID, epochDays, stamp, origin, title,
+                duration, surplus, saved, ordering,
+                updateStamp, slotHash
+            ) VALUES (
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            )
+        """, (
+            slotID, epochDays, stamp, conf["ID"], title,
+            duration, surplus, saved, ordering,
+            updateStamp, slotHash
+        ))
+
         cursor.execute("""
             INSERT INTO transactions (
                 localID, stamp, slotHash, operation, origin, data
@@ -616,7 +616,9 @@ class History(TxtHistory.History):
             conf["ID"], str(slot.encode())
         ))
 
-        self.database.commit()
+        if commit:
+            self.database.commit()
+
         return slot
 
     def slotDelete(self, slot):
