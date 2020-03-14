@@ -166,7 +166,7 @@ class SettingsBox(Frame):
 
         else:
             # hist is authenticated
-            print("VALIDATE OFF")
+            # print("VALIDATE OFF")
             self.passwordVar.set(self.history.getFakepass())
             self.passwordEntry.config(state='disabled')
             self.connectBttn.config(state='normal')

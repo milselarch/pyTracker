@@ -8,6 +8,7 @@ from flask_jwt_extended import (
 
 from werkzeug.security import safe_str_cmp
 
+from Transaction import Transaction
 from ServerDatabase import ServerDatabase
 from ServerDatabase import User
 import config
@@ -127,6 +128,36 @@ def last_update():
     }
 
     return jsonify(ret), 200
+
+
+@app.route('/push-transactions', methods=['POST'])
+@jwt_required
+def push_transactions():
+    identity = get_jwt_identity()
+    user = database.identityLogin(identity)
+    client_last_tx = request.json.get('last_tx', None)
+    last_tx = user.getLastestTx()
+
+    rawTransactions = request.json.get('transactions', [])
+    response = {'caughtup': False}
+    transactions = []
+
+    if client_last_tx is not None:
+        client_last_tx = Transaction(**client_last_tx)
+
+    if client_last_tx != last_tx:
+        return jsonify(response), 200
+
+    for rawTx in rawTransactions:
+        transaction = Transaction(**rawTx)
+        transactions.append(transaction)
+
+    syncs = user.pushTransactions(transactions)
+    response['transactions'] = [
+        transaction.toExtraDict() for transaction in syncs
+    ]
+
+    return jsonify(response), 200
 
 
 if __name__ == '__main__':

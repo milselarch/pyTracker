@@ -493,6 +493,7 @@ class HourLabel(dk.PlusFrame):
             highlightthickness=0
         )
 
+        self.nameEdit.bind('<Control-a>', self.selectEditName)
         self.nameEdit.grid(
             row=100, column=100, padx=(self.innerLeftPad, self.rightPad),
             pady=3, sticky='nsew'
@@ -598,6 +599,10 @@ class HourLabel(dk.PlusFrame):
         self.editWrapper.columnconfigure(100, weight=1)
         self.editBox.columnconfigure(100, weight=1)
         self.editWhite.columnconfigure(100, weight=1)
+
+    def selectEditName(self, event):
+        self.nameEdit.tag_add("sel", "1.0", "end")
+        return "break"
 
     def onDelete(self, *args):
         assert self.ID is not None

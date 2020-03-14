@@ -134,7 +134,7 @@ class histGraph(Frame):
             if self.lastCovered == -1:
                 self.putCoverTxRequest()
             elif authenticated and self.lastConnected == -1:
-                print("PUT PING REQUEST")
+                # print("PUT PING REQUEST")
                 self.putPingOrUpdateRequest()
 
             elif self.lastConnected > self.lastCovered:
@@ -155,6 +155,7 @@ class histGraph(Frame):
         })
 
     def putPingOrUpdateRequest(self):
+        return
         self.master.putRequest({
             'cmd': QTYPES.SERVER_PING_OR_UPDATE,
             'callback': self.onServerPing

@@ -93,7 +93,7 @@ class Day(object):
 
     def getHash(self, header="", data=None):
         if data is None:
-            data = self.encode()
+            data = self.toDict()
 
         m = hashlib.shake_128()
         encoded_header = str(header).encode()
@@ -190,6 +190,9 @@ class Day(object):
         return reasons
 
     def encode(self):
+        return str(self.toDict())
+
+    def toDict(self):
         reasons = self.getReasons()
         assert type(reasons) == str
 

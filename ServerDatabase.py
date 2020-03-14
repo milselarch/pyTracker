@@ -7,6 +7,7 @@ import hashlib
 import string
 import random
 import argparse
+import time
 import hmac
 
 
@@ -24,8 +25,13 @@ class User(object):
         self.database = database
 
     def getLastestTx(self):
-        assert self.database is not None
         return self.database.getLastestTx(self.username)
+
+    def pushTransactions(self, transactions):
+        assert self.database is not None
+        return self.database.pushTransactions(
+            self.username, transactions
+        )
 
     @property
     def identity(self):
@@ -54,6 +60,10 @@ class ServerDatabase(object):
         self.database.ping(reconnect=True)
         self.cursor.execute(*args, **kwargs)
 
+    def executeMany(self, *args, **kwargs):
+        self.database.ping(reconnect=True)
+        self.cursor.executemany(*args, **kwargs)
+
     def randomString(self, length=10):
         """Generate a random string of fixed length """
         chars = string.ascii_letters + string.digits
@@ -64,15 +74,16 @@ class ServerDatabase(object):
 
     def getLastestTx(self, username):
         self.executeQuery("""
-            SELECT (
-                ID, stamp, hash, origin, operation, data
-            ) FROM transactions WHERE username = %s
+            SELECT
+                ID, stamp, hash, origin,
+                operation, data
+            FROM transactions WHERE username = %s
             ORDER BY stamp DESC LIMIT 1
         """, (username,))
 
         result = self.cursor.fetchone()
         if result is None:
-            return
+            return None
 
         ID, stamp, hash, origin, operation, data = result
         transaction = Transaction(
@@ -81,7 +92,7 @@ class ServerDatabase(object):
             syncStamp=stamp
         )
 
-        rawtx = transaction.encode()
+        rawtx = transaction.toDict()
         return rawtx
 
     def identityLogin(self, identity):
@@ -125,9 +136,9 @@ class ServerDatabase(object):
         return self.users[ID]
 
     def makeHash(self, username, password, salt):
-        salt = salt.encode('utf-8')
-        username = username.encode('utf-8')
-        password = password.encode('utf-8')
+        salt = salt.toDict('utf-8')
+        username = username.toDict('utf-8')
+        password = password.toDict('utf-8')
         h = hmac.new(username, password, hashlib.sha256)
         h.update(salt)
         return h.hexdigest()
@@ -161,6 +172,67 @@ class ServerDatabase(object):
         device = input("device-origin: ")
         self.attachDeviceToUser(username, device)
 
+    def getMaxTxID(self):
+        self.executeQuery("SELECT MAX(ID) from transactions")
+        result = self.cursor.fetchone()
+        if result is None:
+            return 0
+        else:
+            maxID = result[0]
+            return maxID
+
+    def getLastSync(self, username):
+        self.executeQuery("""
+            SELECT 
+                ID, stamp, localhash, hash,
+                origin, operation, data
+            FROM transactions
+            WHERE username = %s
+            ORDER BY ID DESC LIMIT 1
+        """, (username,))
+
+        result = self.cursor.fetchone()
+        if result is not None:
+            ID, stamp, lhash, shash, origin, op, data = result
+            return Transaction(
+                origin=origin, slotHash=lhash, operation=op,
+                rawdata=data, syncHash=shash, syncStamp=stamp,
+                syncID=ID
+            )
+        else:
+            return None
+
+    def pushTransactions(self, username, transactions):
+        txID, prevHash = 0, Transaction.GENESIS_HASH
+        lastTx = self.getLastSync(username)
+        txparams = []
+
+        if lastTx is not None:
+            txID = lastTx.syncID
+            prevHash = lastTx.syncHash
+
+        for tx in transactions:
+            txID += 1
+            assert isinstance(tx, Transaction)
+            syncHash = tx.getSyncHashFromPrev(prevHash)
+            tx.fillSyncInfo(txID, syncHash)
+
+            txparams.append([
+                tx.syncStamp, tx.slotHash, tx.syncHash,
+                username, tx.origin, tx.operation, tx.rawdata
+            ])
+
+            prevHash = tx.syncHash
+
+        self.executeMany("""
+            INSERT INTO transactions (
+                stamp, localhash, hash, username, origin,
+                operation, data
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """, txparams)
+
+        return transactions
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
@@ -174,5 +246,3 @@ if __name__ == '__main__':
         database.manualInputUser()
     if args.devicebind:
         database.manualAttachDeviceToUser()
-
-

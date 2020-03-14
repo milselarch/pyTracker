@@ -92,7 +92,7 @@ class ThreadedHist(threading.Thread):
             slot = request['slot']
             self.history.slotEdit(slot)
 
-        elif cmd == Q_TYPES.CREATE_SLOT:
+        elif cmd == Q_TYPES.MAKE_SLOT:
             day = request['day']
             epochDays = day.getEpochDays()
 

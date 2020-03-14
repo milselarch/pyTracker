@@ -28,10 +28,11 @@ Datetime = datetime.datetime
 
 class TimeSlot(object):
     def __init__(
-        self, parentDay, name, duration, surplus,
+        self, parentDay=None, name='', duration=0, surplus=0,
         ID=None, ordering=None, stamp=None,
         durationAsHours=False, tieToParent=True,
-        deleted=False, syncID=None
+        deleted=False, syncID=None, syncHash=None,
+        syncStamp=None
     ):
         if durationAsHours:
             duration *= 3600
@@ -39,6 +40,7 @@ class TimeSlot(object):
         deleted = bool(deleted)
         assert not tieToParent or parentDay.validate(self)
         assert ID is None or type(ID) == int
+        assert len(name) > 0
 
         self.callbacks = []
         self.day = None
@@ -49,8 +51,11 @@ class TimeSlot(object):
         self.ordering = ordering
         self.deleted = deleted
         self.stamp = stamp
-        self.syncID = syncID
         self.ID = ID
+
+        self.syncID = syncID
+        self.syncHash = syncHash,
+        self.syncStamp = syncStamp
 
         self.bound = False
 
