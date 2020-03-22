@@ -18,15 +18,16 @@ class HourLabel(dk.PlusFrame):
 
     def __init__(
         self, master, cmdWriter, selectable,
-        slotInfo, infoBox, *args, **kwargs
+        slotInfo, infoBox, *args, day=None, **kwargs
     ):
         dk.PlusFrame.__init__(self, master)
-        __class__.labelIndex += 1
+        self.__class__.labelIndex += 1
         master.hourLabel = self
-        self.ID = __class__.labelIndex
+        self.ID = self.__class__.labelIndex
         self.cmdWriter = cmdWriter
         self.infoBox = infoBox
         self.master = master
+        self.day = day
 
         self.active = False
         self.hovering = False
@@ -70,7 +71,8 @@ class HourLabel(dk.PlusFrame):
         self.bind('<Enter>', self.onEnter)
         self.bind('<Leave>', self.onLeave)
         self.make()
-        self.loadSlotInfo(slotInfo)
+
+        self.loadSlotInfo(slotInfo, day=day)
         self.bind_tree(self, '<Button-1>', self.onPress)
         self.grid()
 
@@ -210,9 +212,12 @@ class HourLabel(dk.PlusFrame):
             ordering = self.slotInfo['ordering']
             assert ordering != prevOrdering
 
-            prevSlotInfo.setOrdering(ordering)
-            self.slotInfo.setOrdering(prevOrdering)
+            prevSlotInfo.setOrdering(ordering, trigger=False)
+            self.slotInfo.setOrdering(prevOrdering , trigger=False)
             self.master.moveUp(self)
+
+            if self.day is not None:
+                self.day.reorder(trigger=False)
 
             self.cmdWriter({
                 'cmd': Q_TYPES.SWAP_SLOTS,
@@ -402,7 +407,7 @@ class HourLabel(dk.PlusFrame):
                 #,bg='black'
                 )
 
-    def loadSlotInfo(self, slotInfo, selectable=None):
+    def loadSlotInfo(self, slotInfo, selectable=None, day=None):
         if selectable is not None:
             self.selectable = selectable
 
@@ -419,13 +424,16 @@ class HourLabel(dk.PlusFrame):
             ID=ID, name=slotInfo['name'],
             duration=duration,
             surplus=slotInfo['surplus'],
-            isDental=slotInfo.isDental()
+            isDental=slotInfo.isDental(),
+            day=day
         )
 
     def load(
-        self, ID, name, duration, surplus, isDental=False
+        self, ID, name, duration, surplus,
+        isDental=False, day=None
     ):
         self.ID = ID
+        self.day = day
         self.name = name
         self.duration = duration
         self.surplus = surplus

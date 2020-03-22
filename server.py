@@ -139,13 +139,14 @@ def push_transactions():
     last_tx = user.getLastestTx()
 
     rawTransactions = request.json.get('transactions', [])
-    response = {'caughtup': False}
+    response = {'error': False, 'caughtup': False}
     transactions = []
 
     if client_last_tx is not None:
         client_last_tx = Transaction(**client_last_tx)
 
     if client_last_tx != last_tx:
+        response['error'] = True
         return jsonify(response), 200
 
     for rawTx in rawTransactions:
@@ -157,6 +158,23 @@ def push_transactions():
         transaction.toExtraDict() for transaction in syncs
     ]
 
+    return jsonify(response), 200
+
+
+@app.route('/push-transactions', methods=['POST'])
+@jwt_required
+def pull_transactions():
+    identity = get_jwt_identity()
+    user = database.identityLogin(identity)
+    response = {'error': False}
+
+    client_last_tx = request.json.get('last_tx', None)
+    if client_last_tx is not None:
+        client_last_tx = Transaction(**client_last_tx)
+        user.verifyTx(client_last_tx)
+
+    unsynced = user.getTransactionsAfter(client_last_tx)
+    response['unsynced'] = [tx.toExtraDict() for tx in unsynced]
     return jsonify(response), 200
 
 

@@ -155,7 +155,6 @@ class histGraph(Frame):
         })
 
     def putPingOrUpdateRequest(self):
-        return
         self.master.putRequest({
             'cmd': QTYPES.SERVER_PING_OR_UPDATE,
             'callback': self.onServerPing

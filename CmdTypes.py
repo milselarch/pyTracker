@@ -5,6 +5,8 @@ CmdTypes = mTypes.Enum(
     'SERVER_PING',
     'UPDATE_TRANSACTIONS',
 
+    'DAY_REORDER',
+
     'DAY_REPLACE',
     'DAY_EDIT',
     'SWAP_SLOTS',

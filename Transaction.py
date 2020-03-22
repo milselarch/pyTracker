@@ -37,13 +37,6 @@ class Transaction(object):
         timenow = int(time.time() * 1000)
         return timenow
 
-    def setSyncStamp(self, syncStamp=None):
-        if syncStamp is None:
-            syncStamp = self.stampNow()
-
-        assert self.syncStamp is None
-        self.syncStamp = syncStamp
-
     @staticmethod
     def getHash(*args, length=32):
         m = hashlib.shake_128()
@@ -53,13 +46,19 @@ class Transaction(object):
 
         return m.hexdigest(length)
 
-    def getSyncHashFromPrev(self, prevHash):
-        op = self.operation
-        DAY_TXS = [QTYPES.DAY_REPLACE, QTYPES.DAY_EDIT]
-        SLOT_TXS = [
+    @property
+    def DAY_TXS(self):
+        return QTYPES.DAY_REPLACE, QTYPES.DAY_EDIT
+
+    @property
+    def SLOT_TXS(self):
+        return (
             QTYPES.MAKE_SLOT, QTYPES.DELETE_SLOT,
             QTYPES.EDIT_SLOT
-        ]
+        )
+
+    def getSyncHashFromPrev(self, prevHash):
+        op = self.operation
 
         if op == QTYPES.SWAP_SLOTS:
             """
@@ -75,12 +74,12 @@ class Transaction(object):
             swaphash = TimeSlot.getSwapHash(slot1, slot2, op)
             assert swaphash == self.slotHash
 
-        elif op in SLOT_TXS:
+        elif op in self.SLOT_TXS:
             slot = TimeSlot(**self.rawdata)
             slotHash = slot.getHash(header=op)
             assert slotHash == self.slotHash
 
-        elif op in DAY_TXS:
+        elif op in self.DAY_TXS:
             day = Day(**self.rawdata)
             dayHash = day.getHash(header=op)
             assert dayHash == self.slotHash
@@ -91,6 +90,13 @@ class Transaction(object):
         assert self.syncID is not None
         return self.getHash(
             prevHash, self.syncID, self.slotHash
+        )
+
+    def syncInfoFilled(self):
+        return (
+            (self.syncID is not None) and
+            (self.syncStamp is not None) and
+            (self.syncHash is not None)
         )
 
     def setSyncHashFromPrev(self, prevHash=0):
@@ -104,9 +110,16 @@ class Transaction(object):
     def setSyncID(self, syncID):
         self.syncID = syncID
 
-    def fillSyncInfo(self, syncID, syncHash):
+    def setSyncStamp(self, syncStamp=None):
+        if syncStamp is None:
+            syncStamp = self.stampNow()
+
+        assert self.syncStamp is None
+        self.syncStamp = syncStamp
+
+    def fillSyncInfo(self, syncID, syncHash, syncStamp=None):
         self.setSyncID(syncID)
-        self.setSyncStamp()
+        self.setSyncStamp(syncStamp)
         self.setSyncHash(syncHash)
 
     def toDict(self):

@@ -2,6 +2,7 @@ import copy
 import threading
 import datetime
 import hashlib
+import CmdTypes
 from mTypes import FrozenDict
 import mTypes
 import sqlite3
@@ -10,6 +11,8 @@ import time
 import re
 
 conf = config.config()
+
+QTYPES = CmdTypes.CmdTypes
 
 """
 v0-20:
@@ -163,7 +166,8 @@ class Day(object):
 
         return self.toEpochDays(date)
 
-    def toDatestring(self, epochDays):
+    @staticmethod
+    def toDatestring(epochDays):
         epoch = datetime.datetime(1970, 1, 1)
         dateobj = epoch + datetime.timedelta(days=epochDays)
         string = dateobj.strftime("%d-%m-%Y")
@@ -229,11 +233,15 @@ class Day(object):
             for slot in self.timeSlots
         ])
 
-    def slotAdd(self, slot):
+    def slotAdd(self, slot, trigger=True):
         # print(slot.encode(), self.date)
         assert slot not in self.timeSlots
         self.timeSlots.append(slot)
         slot.addCallback(self.onSlotChange)
+
+        for callback in self.callbacks:
+            self.resetAllCarries()
+            callback(self, slot, QTYPES.MAKE_SLOT)
 
     def resetCarries(self):
         self.dentalSessions = None
@@ -250,6 +258,31 @@ class Day(object):
         for callback in self.callbacks:
             self.resetAllCarries()
             callback(self, slot, changeType)
+
+    def reorder(self, trigger=False):
+        needsReorder, prevOrdering = False, -1
+        slots, orderMapping = [], {}
+
+        for slot in self.timeSlots:
+            assert slot.ordering not in orderMapping
+            orderMapping[slot.ordering] = slot
+            if prevOrdering >= slot.ordering:
+                needsReorder = True
+
+            prevOrdering = slot.ordering
+
+        orderings = sorted(orderMapping.keys())
+        if needsReorder:
+            for ordering in orderings:
+                slots.append(orderMapping[ordering])
+
+            self.timeSlots = slots
+
+        if needsReorder and trigger:
+            for callback in self.callbacks:
+                callback(self, None, QTYPES.DAY_REORDER)
+
+        return needsReorder
 
     def addCallback(self, newCallback, check=True):
         assert check and not (newCallback in self.callbacks)

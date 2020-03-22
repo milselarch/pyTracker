@@ -33,6 +33,14 @@ class User(object):
             self.username, transactions
         )
 
+    def getTransactionsAfter(self, lastTx):
+        return self.database.pullTransactionsAfter(
+            self.username, lastTx
+        )
+
+    def verifyTx(self, tx):
+        return self.database.verifyTransaction(self.username, tx)
+
     @property
     def identity(self):
         return f"{self.username}-{self.origin}"
@@ -232,6 +240,54 @@ class ServerDatabase(object):
         """, txparams)
 
         return transactions
+
+    def getTransactionsAfter(self, username, lastTx):
+        transactions, lastTxID = [], 0
+        if lastTx is not None:
+            lastTxID = lastTx.syncID
+
+        self.executeQuery("""
+            SELECT 
+                ID, stamp, localhash, hash,
+                origin, operation, data
+            FROM transactions
+            WHERE username = %s AND ID > %s
+            ORDER BY ID ASC
+        """, (username, lastTxID))
+
+        while True:
+            result = self.cursor.fetchone()
+            if result is None:
+                break
+
+            ID, stamp, lhash, shash, origin, op, data = result
+            transactions.append(Transaction(
+                origin=origin, slotHash=lhash, operation=op,
+                rawdata=data, syncHash=shash, syncStamp=stamp,
+                syncID=ID
+            ))
+
+        return transactions
+
+    def verifyTransaction(self, username, tx):
+        self.executeQuery("""
+            SELECT 
+                ID, stamp, localhash, hash,
+                origin, operation, data
+            FROM transactions
+            WHERE username = %s AND ID = %s
+            LIMIT 1
+        """, (username, tx.syncID))
+
+        result = self.cursor.fetchone()
+        ID, stamp, lhash, shash, origin, op, data = result
+        transaction = Transaction(
+            origin=origin, slotHash=lhash, operation=op,
+            rawdata=data, syncHash=shash, syncStamp=stamp,
+            syncID=ID
+        )
+
+        assert transaction == tx
 
 
 if __name__ == '__main__':
