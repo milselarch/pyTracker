@@ -16,6 +16,7 @@ def transpile(src, dest):
     inHist = History.History()
     outHist = History.History(fake_time=True)
     outHist.openDatabase(dest, makeTables=True)
+    slotID = outHist.slotMaxID()
     inHist.read(src)
     turn = 0
 
@@ -47,6 +48,7 @@ def transpile(src, dest):
             )
 
             timePassed += duration + 60
+            slotID += 1
             turn += 1
 
     outHist.commit()

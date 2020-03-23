@@ -987,6 +987,14 @@ class History(TxtHistory.History):
         self.database.commit()
         return day
 
+    def slotMaxID(self):
+        cursor = self.database.cursor()
+        cursor.execute("SELECT MAX(ID) FROM timeslots LIMIT 1")
+        maxID = cursor.fetchone()[0]
+        maxID = 0 if maxID is None else maxID
+        maxID = int(maxID)
+        return maxID
+
     def slotMake(
         self, epochDays, title, duration, surplus,
         saved=True, parentDay=None, tieToParent=False,
@@ -1022,7 +1030,6 @@ class History(TxtHistory.History):
         )
 
         slotHash = slot.getHash(operation)
-
         cursor.execute("""
             INSERT INTO timeslots (
                 ID, epochDays, stamp, origin, title, duration,
