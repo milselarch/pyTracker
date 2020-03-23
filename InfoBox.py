@@ -239,7 +239,7 @@ class InfoBox(Frame):
         """
 
         self.cmdWriter({
-            'cmd': Q_TYPES.CREATE_SLOT, 'callback': self.slotOnAdded,
+            'cmd': Q_TYPES.MAKE_SLOT, 'callback': self.slotOnAdded,
             'day': self.currentDay, 'stamp': None, 'title': 'test',
             'duration': 3601, 'surplus': 0, 'saved': False,
             'ordering': None
@@ -260,7 +260,7 @@ class InfoBox(Frame):
 
         """
         self.cmdWriter.put({
-            'cmd': Q_TYPES.CREATE_SLOT, 'day': self.currentDay,
+            'cmd': Q_TYPES.MAKE_SLOT, 'day': self.currentDay,
             'callback': self.slotOnAdd
         })
         """
@@ -395,7 +395,7 @@ class InfoBox(Frame):
             slotFrame = HourLabel.HourLabel(
                 listItem, selectable=day.editable,
                 slotInfo=slot, cmdWriter=self.onSlotEdit,
-                infoBox=self
+                infoBox=self, day=day
             )
 
             slotFrame.setOnResize(self.setListUpdate)
@@ -423,7 +423,7 @@ class InfoBox(Frame):
         else:
             listItem.remember()
             listItem.frame.loadSlotInfo(
-                slot, selectable=day.editable
+                slot, selectable=day.editable, day=day
             )
 
         return listItem

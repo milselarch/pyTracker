@@ -1,6 +1,10 @@
+import ServerDatabase
+from Transaction import Transaction
+
 import datetime
 import sqlite3
 import time
+import json
 
 import CmdTypes
 import TxtHistory
@@ -18,14 +22,20 @@ TimeSlot = TimeSlot.TimeSlot
 Day = TimeDay.Day
 
 
+class TxMismatchError(Exception):
+    pass
+
+
 class History(TxtHistory.History):
-    def __init__(self, fakeTime=False):
-        assert type(fakeTime) is bool
+    def __init__(self, fake_time=False, assume_id=True):
+        assert type(fake_time) is bool
         self.databaseFile = None
         self.fakeStart = None
         self.fakeCount = 0
         self.loadingFile = False
-        self.fakeTime = fakeTime
+        self.fakeTime = fake_time
+        self.assumeID = assume_id
+        self.slotLastID = None
 
         self.database = None
         self.cursor = None
@@ -36,8 +46,15 @@ class History(TxtHistory.History):
         self.username = None
         self.access_token = None
         self.refresh_token = None
+        self.server_has_tx = None
         self.passlength = 8
         self.days = []
+
+    def getDevice(self):
+        return conf["ID"]
+
+    def getServer(self):
+        return self.patchAddress(self.server)
 
     def isAuthenticated(self):
         return self.access_token is not None
@@ -60,12 +77,31 @@ class History(TxtHistory.History):
         # print("SERVER", address)
         return address
 
+    def coverAccount(self):
+        assert self.username is not None
+        assert self.server is not None
+
+        self.cursor.execute("""
+            UPDATE timeslots
+            SET username = ?, server = ?
+            WHERE username IS NULL
+        """, (self.username, self.server))
+
+        self.cursor.execute("""
+            UPDATE transactions
+            SET username = ?, server = ?
+            WHERE username IS NULL
+        """, (self.username, self.server))
+
     def remoteLogin(self, server, username, password):
+        server = self.patchAddress(server)
+        assert server == self.patchAddress(server)
+
         self.server = server
         self.username = username
         self.password = password
+        self.server_has_tx = None
 
-        server = self.patchAddress(server)
         result = requests.post(f"{server}/login", json={
             'username': username, 'password': password,
             'device': conf["ID"]
@@ -79,17 +115,25 @@ class History(TxtHistory.History):
             priority = self.stampMake()
 
             self.cursor.execute("""
-                DELETE FROM users WHERE username = ? AND server = ?
-            """, (username, server))
+                INSERT OR REPLACE INTO users (
+                    priority, username
+                ) VALUES (
+                    (SELECT 1 + IFNULL(MAX(priority), 0) FROM users),
+                    ?
+                )
+            """, (username,))
+
             self.cursor.execute("""
-                INSERT INTO users (
-                    username, server, priority, 
+                INSERT INTO servers (
+                    username, server, priority,
                     accessToken, refreshToken, passlength
                 ) VALUES (?, ?, ?, ?, ?, ?)
             """, (
                 username, server, priority, self.access_token,
                 self.refresh_token, len(password)
             ))
+
+            self.coverAccount()
 
         return result
 
@@ -98,6 +142,7 @@ class History(TxtHistory.History):
         self.refresh_token = None
 
     def logoutFully(self):
+        print("LOGOUT FULLY")
         self.logoutLocal()
         self.cursor.execute("""
             UPDATE users SET accessToken = '', refreshToken = ''
@@ -121,6 +166,42 @@ class History(TxtHistory.History):
 
     def makeTables(self):
         self.cursor.executescript("""
+        CREATE TABLE IF NOT EXISTS users(
+            username VARCHAR(128) PRIMARY KEY DEFAULT NULL,
+            priority INTEGER UNIQUE DEFAULT 1 NOT NULL
+            );
+            
+        CREATE TABLE IF NOT EXISTS servers(
+            server VARCHAR(512) PRIMARY KEY NOT NULL,
+            username VARCHAR(128) NOT NULL,
+            priority INTEGER UNIQUE DEFAULT 1 NOT NULL,
+            passhash VARCHAR(512) DEFAULT "" NOT NULL,
+            passlength INTEGER DEFAULT 8 NOT NULL,
+            salt VARCHAR(128) DEFAULT "" NOT NULL,
+            accessToken VARCHAR (2048) DEFAULT "" NOT NULL,
+            refreshToken VARCHAR (2048) DEFAULT "" NOT NULL,
+            FOREIGN KEY (username) REFERENCES users(username)
+            );
+            
+        CREATE TABLE IF NOT EXISTS syncs(
+            localID INTEGER,
+            username VARCHAR(128) NOT NULL,
+            server VARCHAR (512) NOT NULL,
+            
+            origin VARCHAR(512) NOT NULL,
+            localHash VARCHAR(512) NOT NULL,
+            operation VARCHAR(128) NOT NULL,
+            rawdata TEXT NOT NULL,
+            syncHash VARCHAR(512) NOT NULL,
+            syncStamp INTEGER NOT NULL,
+            syncID INTEGER NOT NULL,
+            
+            FOREIGN KEY (username) REFERENCES users(username),
+            FOREIGN KEY (server) REFERENCES servers(server),
+            PRIMARY KEY (username, server, syncID, syncHash),
+            UNIQUE (username, server, localID)
+            );
+            
         CREATE TABLE IF NOT EXISTS timeslots(
             ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
             epochDays INTEGER NOT NULL,
@@ -131,53 +212,63 @@ class History(TxtHistory.History):
             title VARCHAR(512) NOT NULL,
             duration INTEGER NOT NULL,
             surplus INTEGER NOT NULL,
-            syncID INTEGER UNIQUE DEFAULT NULL,
-            syncHash VARCHAR(512) DEFAULT "" NOT NULL,
             slotHash VARCHAR(512) DEFAULT "" NOT NULL,
+            
+            username VARCHAR(128) DEFAULT NULL,
+            server VARCHAR (512) DEFAULT NULL,
+            syncID INTEGER UNIQUE DEFAULT NULL,
+            syncHash VARCHAR(512) DEFAULT NULL,
+            
             saved BOOLEAN DEFAULT FALSE NOT NULL,
             deleted BOOLEAN DEFAULT FALSE NOT NULL,
-
+            
+            FOREIGN KEY (syncID, syncHash, username, server)
+            REFERENCES syncs(syncID, hash, username, server),
             CHECK(saved IN ('TRUE', 'FALSE')),
             CHECK(deleted IN ('TRUE', 'FALSE'))
             );
 
         CREATE TABLE IF NOT EXISTS days(
             ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-            epochDays INTEGER UNIQUE NOT NULL,
-            stamp INTEGER UNIQUE NOT NULL,
+            epochDays INTEGER NOT NULL,
+            stamp INTEGER NOT NULL,
             updateStamp INTEGER UNIQUE NOT NULL,
             status VARCHAR(64) NOT NULL,
             comment VARCHAR(2048) DEFAULT "" NOT NULL,
-            dayHash	VARCHAR(512) DEFAULT "" NOT NULL
+            dayHash	VARCHAR(512) DEFAULT "" NOT NULL,
+            
+            username VARCHAR(128) DEFAULT NULL,
+            server VARCHAR (512) DEFAULT NULL,
+            syncHash VARCHAR(512) DEFAULT NULL,
+            syncID INTEGER DEFAULT NULL UNIQUE,
+            
+            FOREIGN KEY (syncID, syncHash, username, server)
+            REFERENCES syncs(syncID, hash, username, server),
+            UNIQUE(epochDays, stamp, username, server)
             );
 
         CREATE TABLE IF NOT EXISTS transactions(
             ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
             stamp INTEGER UNIQUE NOT NULL,
-            syncStamp INTEGER UNIQUE DEFAULT NULL,
+            syncStamp INTEGER DEFAULT NULL,
             localID INTEGER NOT NULL,
-            syncID INTEGER UNIQUE DEFAULT NULL,
             origin VARCHAR (512) NOT NULL,
             slotHash VARCHAR(512) DEFAULT "" NOT NULL,
-            syncHash VARCHAR(512) DEFAULT "" NOT NULL,
-            syncUser VARCHAR(128) DEFAULT "",
             operation VARCHAR(128) NOT NULL,
             data TEXT NOT NULL,
-
-            FOREIGN KEY (localID) REFERENCES timeslots(ID)
-            );
-
-        CREATE TABLE IF NOT EXISTS users(
-            ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-            priority INTEGER DEFAULT 1 NOT NULL,
-            server VARCHAR (512) DEFAULT "" NOT NULL,
-            username VARCHAR(128) DEFAULT "" NOT NULL,
-            passhash VARCHAR(512) DEFAULT "" NOT NULL,
-            salt VARCHAR(128) DEFAULT "" NOT NULL,
-            accessToken VARCHAR (2048) DEFAULT "" NOT NULL,
-            refreshToken VARCHAR (2048) DEFAULT "" NOT NULL,
-            passlength INTEGER NOT NULL DEFAULT 8,
-            UNIQUE(username, server)
+            
+            username VARCHAR(128) DEFAULT NULL,
+            server VARCHAR (512) DEFAULT NULL,
+            syncHash VARCHAR(512) DEFAULT NULL,
+            syncID INTEGER DEFAULT NULL,
+            
+            FOREIGN KEY (syncID, syncHash, username, server)
+            REFERENCES syncs(syncID, hash, username, server),
+            FOREIGN KEY (localID) REFERENCES timeslots(ID),
+            FOREIGN KEY (server) REFERENCES servers(server),
+            FOREIGN KEY (username) REFERENCES users(username),
+            UNIQUE (username, server, syncStamp),
+            UNIQUE (username, server, syncHash)
             );
         """)
 
@@ -185,6 +276,7 @@ class History(TxtHistory.History):
         self.cursor.execute("""
         SELECT 
             ID AS localID,
+            epochDays AS epochDays,
             stamp AS stamp,
             title AS title,
             duration AS duration,
@@ -202,6 +294,7 @@ class History(TxtHistory.History):
 
         SELECT 
             timeslots.ID AS localID,
+            timeslots.epochDays AS epochDays,
             timeslots.stamp AS stamp,
             timeslots.title AS title,
             timeslots.duration AS duration,
@@ -224,7 +317,32 @@ class History(TxtHistory.History):
         )
         """)
 
+    def coverDays(self):
+        self.cursor.execute("""
+            SELECT ID, epochDays, status, comment
+            FROM days WHERE NOT (
+                (status = 'F' OR comment = '')
+            ) AND dayHash = ''
+        """)
+
+        while True:
+            row = self.cursor.fetchone()
+            if row is None:
+                break
+
+            ID, epochDays, status, comment = row
+            if status == '1' or status == '0':
+                status = bool(int(status))
+
+            day = TimeDay.Day(
+                date=epochDays, reasons=comment,
+                valid=status, asEpochDays=True
+            )
+
+            self.dayEdit(day)
+
     def coverTransactions(self):
+        self.coverDays()
         self.getUnupdatedSlots()
 
         while True:
@@ -232,8 +350,8 @@ class History(TxtHistory.History):
             if row is None:
                 break
 
-            (ID, stamp, title, duration, surplus,
-                ordering, deleted, syncID
+            (ID, epochDays, stamp, title, duration,
+                surplus, ordering, deleted, syncID
             ) = row
 
             assert deleted in ('TRUE', 'FALSE')
@@ -243,7 +361,7 @@ class History(TxtHistory.History):
                 parentDay=None, name=title, duration=duration,
                 surplus=surplus, ID=ID, ordering=ordering,
                 tieToParent=False, stamp=stamp, deleted=deleted,
-                syncID=syncID
+                syncID=syncID, epochDays=epochDays
             )
 
             self.slotEdit(slot, commit=False)
@@ -276,7 +394,7 @@ class History(TxtHistory.History):
         assert self.server is not None
         assert self.refresh_token is not None
 
-        server = self.patchAddress(self.server)
+        server = self.getServer()
         result = requests.post(
             f"{server}/refresh", headers={
                 'Authorization': f"Bearer {self.refresh_token}"
@@ -297,14 +415,271 @@ class History(TxtHistory.History):
         print("RES-REF", result.text)
         self.access_token = json_result['access_token']
         self.cursor.execute("""
-               UPDATE users
+               UPDATE servers
                SET accessToken = ?
                WHERE username = ?
                AND server = ?
-           """, (self.access_token, self.username, self.server))
+           """, (
+            self.access_token, self.username, self.server
+        ))
 
+        self.database.commit()
         self.lastTokenRefresh = time.clock()
         return json_result, True
+
+    def serverUpdate(self):
+        lastServerTx = None
+
+        if self.server_has_tx is None:
+            response = self.getLatestServerTx()
+            if response is False:
+                return False
+
+            print('LATEST-TX-RESP', response)
+            lastServerTx = response['lastTx']
+
+        if lastServerTx is None:
+            self.server_has_tx = False
+            return self.pushLocalTransactions()
+
+        assert self.server_has_tx
+        assert lastServerTx is not None
+        self.server_has_tx = True
+        lastServerTx = Transaction(**lastServerTx)
+        lastSyncedTx = self.getLastSyncedTx()
+
+        if lastServerTx.syncID > lastSyncedTx.syncID:
+            # local database lags server syncs
+            self.pullRemoteTransactions()
+            raise NotImplemented
+
+        assert lastServerTx.syncID >= lastSyncedTx.syncID
+
+    def getLastSyncedTx(self):
+        self.cursor.execute("""
+            SELECT 
+                localID, origin, slotHash, operation,
+                data, syncID, syncHash, syncStamp
+            FROM transactions WHERE 
+                syncHash IS NOT NULL AND
+                username = ? AND server = ?
+            ORDER BY stamp DESC LIMIT 1
+        """, (self.username, self.server))
+
+        row = self.cursor.fetchone()
+        if row is None:
+            return None
+
+        localID, origin, lHash, ops, data, SID, sHash, stamp = row
+        transaction = Transaction(
+            origin, lHash, ops, data, syncID=SID,
+            syncHash=sHash, syncStamp=stamp
+        )
+
+        return transaction
+
+    def getRawLastSyncedTx(self):
+        synctx = self.getLastSyncedTx()
+        if synctx is not None:
+            return synctx.toExtraDict()
+        else:
+            return None
+
+    def getUnsyncedLocalTxs(self):
+        self.cursor.execute("""
+            SELECT (
+                ID, origin, slotHash, operation, data
+            ) FROM transactions WHERE (
+                syncHash IS NULL AND (
+                    (username = ? AND server = ?) OR
+                    (username IS NULL AND server IS NULL)
+                )
+            ) ORDER BY ID
+        """, (self.username, self.server))
+
+        transactions = []
+
+        while True:
+            row = self.cursor.fetchone()
+            if row is None:
+                break
+
+            localID, origin, slotHash, operation, rawdata = row
+            transactions.append(Transaction(
+                origin=origin, slotHash=slotHash, operation=operation,
+                rawdata=rawdata, localID=localID
+            ))
+
+        return transactions
+
+    def pullRemoteTransactions(self):
+        rawLastSyncedTx = self.getRawLastSyncedTx()
+        server = self.getServer()
+        result = requests.post(f"{server}/pull-transactions", json={
+            'last_tx': rawLastSyncedTx
+        }, headers={
+            'Authorization': f"Bearer {self.access_token}"
+        })
+
+        jsonResult = result.json()
+        transactions = jsonResult['transactions']
+        for tx in transactions:
+            self.syncRemoteTransaction(tx)
+
+    def getMatchingDay(self, epochDays):
+        datestr = Day.toDatestring(epochDays)
+        day = self.mapping[datestr]
+        return day
+
+    def syncRemoteTransaction(self, tx):
+        assert isinstance(tx, Transaction)
+        assert tx.localID is not None
+        assert tx.syncInfoFilled()
+
+        if tx.operation in tx.SLOT_TXS:
+            slot = TimeSlot(**tx.rawdata)
+            day = self.getMatchingDay(slot.epochDays)
+            day.slotAdd(slot)
+        elif tx.operation in tx.DAY_TXS:
+            raise NotImplemented
+
+        self.cursor.execute("""
+            INSERT INTO syncs (
+                localID, username, server, origin,
+                localHash, operation, rawdata, syncHash,
+                syncStamp, syncID
+            ) VALUES (
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            )
+        """, (
+            tx.localID, self.username, self.server,
+            self.getDevice(), tx.slotHash, tx.operation, tx.rawdata,
+            tx.syncHash, tx.syncStamp, tx.syncID
+        ))
+
+        self.cursor.execute("""
+            UPDATE transactions
+            SET syncID = ?, syncHash = ?, syncStamp=?
+            WHERE
+                localID = ? AND slotHash = ? AND
+                operation = ? AND origin = ? AND data = ?
+            LIMIT 1
+        """, (
+            tx.syncID, tx.syncHash, tx.syncStamp,
+            tx.localID, tx.slotHash, tx.operation,
+            tx.origin, tx.rawdata
+        ))
+
+        self.database.commit()
+
+    def pushLocalTransactions(self):
+        unsyncedTxs = self.getUnsyncedLocalTxs()
+        rawTxs = [tx.toExtraDict() for tx in unsyncedTxs]
+        rawLastSyncedTx = self.getRawLastSyncedTx()
+
+        server = self.getServer()
+        result = requests.post(f"{server}/push-transactions", json={
+            'transactions': rawTxs, 'last_tx': rawLastSyncedTx
+        }, headers={
+            'Authorization': f"Bearer {self.access_token}"
+        })
+
+        jsonResult = result.json()
+        if jsonResult['caughtup'] is False:
+            raise TxMismatchError
+
+        syncRawTxs = jsonResult['transactions']
+        for k in range(len(syncRawTxs)):
+            syncRawTx = syncRawTxs[k]
+            transaction = unsyncedTxs[k]
+            localID = int(syncRawTx['localID'])
+
+            assert localID == transaction.localID
+            transaction.fillSyncInfo(
+                syncID=localID, syncHash=syncRawTx['syncHash'],
+                syncStamp=int(syncRawTx['syncStamp']),
+            )
+
+            self.syncLocalTransaction(transaction)
+
+        return jsonResult
+
+    def syncLocalTransaction(self, tx):
+        assert isinstance(tx, Transaction)
+        assert tx.localID is not None
+        assert tx.syncInfoFilled()
+
+        self.cursor.execute("""
+            INSERT INTO syncs (
+                localID, username, server, origin,
+                localHash, operation, rawdata, syncHash,
+                syncStamp, syncID
+            ) VALUES (
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            )
+        """, (
+            tx.localID, self.username, self.server,
+            self.getDevice(), tx.slotHash, tx.operation, tx.rawdata,
+            tx.syncHash, tx.syncStamp, tx.syncID
+        ))
+
+        self.cursor.execute("""
+            UPDATE transactions
+            SET syncID = ?, syncHash = ?, syncStamp=?
+            WHERE
+                localID = ? AND slotHash = ? AND
+                operation = ? AND origin = ? AND data = ?
+            LIMIT 1
+       """, (
+            tx.syncID, tx.syncHash, tx.syncStamp,
+            tx.localID, tx.slotHash, tx.operation,
+            tx.origin, tx.rawdata
+        ))
+
+        self.database.commit()
+
+    def getFirstUnsyncedTx(self):
+        assert self.username is not None
+        assert self.server is not None
+
+        self.cursor.execute("""
+            SELECT (
+                origin, slotHash, operation, data
+            ) FROM transactions WHERE (
+                syncHash IS NULL AND
+                username = ? AND server = ?
+            ) ORDER BY ID LIMIT 1
+        """, (self.username, self.server))
+
+    def getLatestServerTx(self):
+        # {'lastTx': None, 'success': True, 'valid': True}
+        if not self.isAuthenticated():
+            return False
+
+        if self.lastTokenRefresh is None:
+            ping_result, ping_success = self.serverTokenRefresh()
+            if not ping_success:
+                return False
+
+        assert self.lastTokenRefresh is not None
+        server = self.getServer()
+        result = requests.post(f"{server}/last-update", json={
+            'username': self.username,
+            'access_token': self.access_token,
+            'device': conf["ID"]
+        }, headers={
+            'Authorization': f"Bearer {self.access_token}"
+        })
+
+        print("PING-RES", result.text)
+
+        jsonResult = result.json()
+        if 'valid' not in jsonResult:
+            self.logoutLocal()
+        elif not jsonResult['valid']:
+            self.forgetCredentials()
+
+        return jsonResult
 
     def serverPing(self):
         if not self.isAuthenticated():
@@ -325,10 +700,10 @@ class History(TxtHistory.History):
             'Authorization': f"Bearer {self.access_token}"
         })
 
-        # print("PING-RES", result.text)
         jsonResult = result.json()
+        print("PING-RES", result.text, jsonResult)
         if 'valid' not in jsonResult:
-            self.forgetCredentials()
+            self.logoutLocal()
         elif not jsonResult['valid']:
             self.forgetCredentials()
 
@@ -349,8 +724,9 @@ class History(TxtHistory.History):
             SELECT
                 server, username, accessToken,
                 refreshToken, passlength
-            FROM users
-            ORDER BY priority DESC LIMIT 1
+            FROM users JOIN servers USING(username)
+            ORDER BY users.priority, servers.priority
+            DESC LIMIT 1
         """)
 
         result = self.cursor.fetchone()
@@ -368,14 +744,18 @@ class History(TxtHistory.History):
         username = None if username == '' else username
         server = None if server == '' else server
 
+        server = self.patchAddress(server)
+
         self.refresh_token = refreshToken
         self.access_token = accessToken
         self.username = username
         self.server = server
         self.passlength = plength
+        self.coverAccount()
         return True
 
     def readDatabase(self, databaseFile=None):
+        startTime = time.time()
         self.loadingFile = False
         self.openDatabase(databaseFile)
         self.loadCredentials()
@@ -386,6 +766,7 @@ class History(TxtHistory.History):
         """)
 
         rawDays = self.cursor.fetchall()
+        rawSlotMapping = self.readRawSlots()
         # print("RAWDAYS", rawDays)
         self.mapping = {}
         days = []
@@ -396,23 +777,14 @@ class History(TxtHistory.History):
             if dayStatus in ('0', '1'):
                 dayStatus = {'0': False, '1': True}[dayStatus]
 
-            self.cursor.execute("""
-                SELECT 
-                    stamp, title, duration, surplus,
-                    ID, ordering, deleted
-                FROM timeslots 
-                WHERE (epochDays = ? AND deleted = "FALSE")
-                ORDER BY ordering, stamp, ID
-            """, (epochDays,))
-
             # print(f"EDAYS {[epochDays]}")
             rawDate = Datetime.fromtimestamp(epochDays * 24 * 3600)
             dateString = self.stringFromDate(rawDate)
             rawSlots = self.cursor.fetchall()
-            timeSlots = []
 
             day = TimeDay.Day(
                 ID=dayID,
+                fake=False,
                 editable=True,
                 date=dateString,
                 reasons=comment,
@@ -420,16 +792,20 @@ class History(TxtHistory.History):
                 debt=None
             )
 
+            rawSlots = []
+            if epochDays in rawSlotMapping:
+                rawSlots = rawSlotMapping[epochDays]
+
             for rawSlot in rawSlots:
-                assert rawSlot[6] == 'FALSE'
+                assert rawSlot[7] == 'FALSE'
 
                 day.addRawSlot({
-                    'stamp': rawSlot[0],
-                    'name': rawSlot[1],
-                    'duration': rawSlot[2],
-                    'surplus': rawSlot[3],
-                    'ID': rawSlot[4],
-                    'ordering': rawSlot[5],
+                    'stamp': rawSlot[1],
+                    'name': rawSlot[2],
+                    'duration': rawSlot[3],
+                    'surplus': rawSlot[4],
+                    'ID': rawSlot[5],
+                    'ordering': rawSlot[6],
                     'deleted': False
                 })
 
@@ -440,7 +816,35 @@ class History(TxtHistory.History):
         # days = self.fillDebt(days)
         self.days = days
         self.loadingFile = True
+
+        endTime = time.time()
+        duration = round(endTime - startTime, 2)
+        print(f'READ DB DONE {duration}s')
         return days
+
+    def readRawSlots(self):
+        self.cursor.execute("""
+            SELECT 
+                epochDays, stamp, title, duration,
+                surplus, ID, ordering, deleted
+            FROM timeslots 
+            WHERE deleted = "FALSE" AND (
+                (username = ? AND server = ?) OR
+                (username IS NULL OR server IS NULL)
+            ) ORDER BY epochDays, ordering, stamp, ID
+        """, (self.username, self.server))
+
+        rawSlots = self.cursor.fetchall()
+        rawSlotMapping = {}
+
+        for rawSlot in rawSlots:
+            epochDays = int(rawSlot[0])
+            if epochDays not in rawSlotMapping:
+                rawSlotMapping[epochDays] = []
+
+            rawSlotMapping[epochDays].append(rawSlot)
+
+        return rawSlotMapping
 
     def slotEdit(self, slot, commit=True):
         assert isinstance(slot, TimeSlot)
@@ -469,7 +873,8 @@ class History(TxtHistory.History):
             SET
                 slotHash = ?, stamp = ?, title = ?,
                 duration = ?, surplus = ?, ordering = ?,
-                updateStamp = ?
+                updateStamp = ?, syncHash = NULL, syncStamp = NULL,
+                syncID = NULL
             WHERE ID = ?
         """, (
             slotHash, slot.stamp, slot.name, slot.duration,
@@ -516,18 +921,21 @@ class History(TxtHistory.History):
             ) VALUES (?, ?, ?, ?, ?, ?)
         """, (
             ID, updateStamp, dayHash, operation,
-            conf["ID"], str(day.encode())
+            conf["ID"], day.encode()
         ))
 
         day.unfake()
+        self.database.commit()
         return day
 
     def dayEdit(self, day):
-        print("EDITD", str(day.encode()))
+        print("EDITD", day.encode())
         if day.getIsFake():
             print("FAKE DAY MAKE")
             self.dayMake(day, ignoreFake=True)
+            return day
 
+        assert not day.getIsFake() and day.ID is not None
         updateStamp = self.stampMake()
         operation = QTYPES.DAY_EDIT
 
@@ -540,12 +948,18 @@ class History(TxtHistory.History):
         self.cursor.execute("""
             UPDATE days SET
                 epochDays = ?, updateStamp = ?, status = ?,
-                comment = ?, dayHash = ?
+                comment = ?, dayHash = ?, syncID = NULL,
+                syncHash = NULL, syncStamp = NULL
             WHERE ID = ?
         """, (
             epochDays, updateStamp, dayStatus, reasons,
             dayHash, ID
         ))
+
+        print(
+            ID, updateStamp, dayHash, operation,
+            conf["ID"], day.encode()
+        )
 
         self.cursor.execute("""
             INSERT INTO transactions (
@@ -553,9 +967,10 @@ class History(TxtHistory.History):
             ) VALUES (?, ?, ?, ?, ?, ?)
         """, (
             ID, updateStamp, dayHash, operation,
-            conf["ID"], str(day.encode())
+            conf["ID"], day.encode()
         ))
 
+        self.database.commit()
         return day
 
     def slotMaxID(self):
@@ -569,40 +984,47 @@ class History(TxtHistory.History):
     def slotMake(
         self, epochDays, title, duration, surplus,
         saved=True, parentDay=None, tieToParent=False,
-        stamp=None, ordering=None, slotID=None,
-        commit=True
+        stamp=None, ordering=None, commit=True
     ):
+        assert type(commit) is bool
         updateStamp = self.stampMake()
+
         if parentDay is not None and parentDay.getIsFake():
             self.dayMake(parentDay)
-        if slotID is None:
-            slotID = self.slotMaxID() + 1
         if stamp is None:
             stamp = self.stampMake()
         if ordering is None:
             ordering = stamp
 
-        operation = "MAKE"
         cursor = self.database.cursor()
+        maxID = self.slotLastID
+
+        if (not self.assumeID) or (self.slotLastID is None):
+            cursor.execute('SELECT MAX(ID) FROM timeslots LIMIT 1')
+            maxID = cursor.fetchone()[0]
+            maxID = 1 if maxID is None else int(maxID)
+            self.slotLastID = maxID
+
+        operation = QTYPES.MAKE_SLOT
         saved = "TRUE" if saved else "FALSE"
+        ID = maxID + 1
 
         slot = TimeSlot(
-            ID=slotID, parentDay=parentDay, name=title,
-            duration=duration, surplus=surplus, stamp=stamp,
-            ordering=stamp, tieToParent=tieToParent
+            ID=ID, parentDay=parentDay, name=title,
+            epochDays=epochDays, duration=duration, surplus=surplus,
+            stamp=stamp, ordering=stamp, tieToParent=tieToParent
         )
 
         slotHash = slot.getHash(operation)
         cursor.execute("""
             INSERT INTO timeslots (
-                ID, epochDays, stamp, origin, title,
-                duration, surplus, saved, ordering,
-                updateStamp, slotHash
+                ID, epochDays, stamp, origin, title, duration,
+                surplus, saved, ordering, updateStamp, slotHash
             ) VALUES (
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             )
         """, (
-            slotID, epochDays, stamp, conf["ID"], title,
+            ID, epochDays, stamp, conf["ID"], title,
             duration, surplus, saved, ordering,
             updateStamp, slotHash
         ))
@@ -613,17 +1035,18 @@ class History(TxtHistory.History):
             ) VALUES (?, ?, ?, ?, ?, ?)
         """, (
             slot.ID, updateStamp, slotHash, operation,
-            conf["ID"], str(slot.encode())
+            conf["ID"], slot.encode()
         ))
 
-        if commit:
+        if commit is True:
             self.database.commit()
 
+        self.slotLastID += 1
         return slot
 
     def slotDelete(self, slot):
         cursor = self.database.cursor()
-        operation = "DELETE"
+        operation = QTYPES.DELETE_SLOT
         assert slot.deleted
         stamp = self.stampMake()
         ID = slot.ID
@@ -631,7 +1054,9 @@ class History(TxtHistory.History):
         slotHash = slot.getHash(operation)
         self.cursor.execute("""
             UPDATE timeslots
-            SET deleted = 'TRUE', slotHash = ?, updateStamp = ?
+            SET 
+                deleted = 'TRUE', slotHash = ?, updateStamp = ?,
+                syncID = NULL, syncHash = NULL, syncStamp = NULL
             WHERE ID = ?
         """, (slotHash, stamp, ID))
         cursor.execute("""
@@ -649,7 +1074,7 @@ class History(TxtHistory.History):
         stamp = self.stampMake()
         prevOrdering = oldSlot.ordering
         ordering = newSlot.ordering
-        operation = "SWAP_ORDER"
+        operation = QTYPES.SWAP_SLOTS
 
         print("SWAPPY", prevOrdering, ordering)
         cursor = self.database.cursor()
@@ -688,10 +1113,15 @@ class History(TxtHistory.History):
             2, 1
         ))
 
-        swapHash = newSlot.getSwapHash(newSlot, oldSlot, operation)
+        encoding, swapHash = newSlot.getSwapHash(
+            newSlot, oldSlot, operation
+        )
+
         cursor.executemany("""
             UPDATE timeslots 
-            SET slotHash = ?, updateStamp = ?
+            SET 
+                slotHash = ?, updateStamp = ?,
+                syncID = NULL, syncHash = NULL, syncStamp = NULL
             WHERE ID = ?
         """, (
             (oldSlot.ID, swapHash, stamp),
@@ -699,16 +1129,13 @@ class History(TxtHistory.History):
         ))
 
         ID = conf["ID"]
-        oencode = oldSlot.encode()
-        nencode = newSlot.encode()
-
         cursor.executemany("""
             INSERT INTO transactions (
                 localID, stamp, slotHash, operation, origin, data
             ) VALUES (?, ?, ?, ?, ?, ?)
         """, (
-            (oldSlot.ID, stamp, swapHash, operation, ID, oencode),
-            (newSlot.ID, stamp + 1, swapHash, operation, ID, nencode)
+            (oldSlot.ID, stamp, swapHash, operation, ID, encoding),
+            (newSlot.ID, stamp + 1, swapHash, operation, ID, encoding)
         ))
 
         self.database.commit()

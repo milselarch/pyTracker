@@ -2,6 +2,7 @@ import copy
 import threading
 import datetime
 import hashlib
+import CmdTypes
 from mTypes import FrozenDict
 import mTypes
 import sqlite3
@@ -10,6 +11,8 @@ import time
 import re
 
 conf = config.config()
+
+QTYPES = CmdTypes.CmdTypes
 
 """
 v0-20:
@@ -34,15 +37,14 @@ class Day(object):
 
     def __init__(
         self, date, reasons, valid,
-        debt=0, fake=False, editable=False, ID=None,
+        debt=0, fake=True, editable=False, ID=None,
         timeSlots=None, asEpochDays=False
     ):
         # print("FFS", fake, editable)
-        if editable:
-            if not fake:
-                assert type(ID) == int
-            else:
-                assert ID is None
+        if not fake:
+            assert type(ID) == int
+        else:
+            assert ID is None
 
         assert ID is None or type(ID) == int
         if timeSlots is None:
@@ -94,7 +96,7 @@ class Day(object):
 
     def getHash(self, header="", data=None):
         if data is None:
-            data = self.encode()
+            data = self.toDict()
 
         m = hashlib.shake_128()
         encoded_header = str(header).encode()
@@ -126,10 +128,8 @@ class Day(object):
             self.timeSlots
         ))
 
-    def getDatetime(self, date=None):
-        if date is None:
-            date = self.date
-
+    @staticmethod
+    def toDatetime(date):
         pattern = re.compile("([0-9]+)-([0-9]+)-([0-9]+)")
         groups = pattern.match(date).groups()
         dd, mm, yy = [int(value) for value in groups]
@@ -142,8 +142,20 @@ class Day(object):
 
         return date
 
+    def getDatetime(self, datestr=None):
+        datestr = self.date if datestr is None else datestr
+        return self.toDatetime(datestr)
+
     def getStamp(self):
         return self.getDatetime().timestamp()
+
+    @classmethod
+    def toEpochDays(cls, dateobj):
+        if type(dateobj) == str:
+            dateobj = cls.toDatetime(dateobj)
+
+        days = (dateobj - datetime.datetime(1970, 1, 1)).days
+        return days
 
     def getEpochDays(self, dateobj=None):
         date = dateobj
@@ -152,10 +164,10 @@ class Day(object):
         elif type(dateobj) == str:
             date = self.getDatetime(dateobj)
 
-        days = (date - datetime.datetime(1970, 1, 1)).days
-        return days
+        return self.toEpochDays(date)
 
-    def toDatestring(self, epochDays):
+    @staticmethod
+    def toDatestring(epochDays):
         epoch = datetime.datetime(1970, 1, 1)
         dateobj = epoch + datetime.timedelta(days=epochDays)
         string = dateobj.strftime("%d-%m-%Y")
@@ -182,14 +194,16 @@ class Day(object):
         return reasons
 
     def encode(self):
+        return str(self.toDict())
+
+    def toDict(self):
         reasons = self.getReasons()
         assert type(reasons) == str
 
         return {
-            'ID': self.ID,
             'date': self.date,
             'reasons': reasons,
-            'valid': self.valid,
+            'valid': self.valid
             }
 
     def encodeExtras(self):
@@ -219,11 +233,15 @@ class Day(object):
             for slot in self.timeSlots
         ])
 
-    def slotAdd(self, slot):
+    def slotAdd(self, slot, trigger=True):
         # print(slot.encode(), self.date)
         assert slot not in self.timeSlots
         self.timeSlots.append(slot)
         slot.addCallback(self.onSlotChange)
+
+        for callback in self.callbacks:
+            self.resetAllCarries()
+            callback(self, slot, QTYPES.MAKE_SLOT)
 
     def resetCarries(self):
         self.dentalSessions = None
@@ -240,6 +258,31 @@ class Day(object):
         for callback in self.callbacks:
             self.resetAllCarries()
             callback(self, slot, changeType)
+
+    def reorder(self, trigger=False):
+        needsReorder, prevOrdering = False, -1
+        slots, orderMapping = [], {}
+
+        for slot in self.timeSlots:
+            assert slot.ordering not in orderMapping
+            orderMapping[slot.ordering] = slot
+            if prevOrdering >= slot.ordering:
+                needsReorder = True
+
+            prevOrdering = slot.ordering
+
+        orderings = sorted(orderMapping.keys())
+        if needsReorder:
+            for ordering in orderings:
+                slots.append(orderMapping[ordering])
+
+            self.timeSlots = slots
+
+        if needsReorder and trigger:
+            for callback in self.callbacks:
+                callback(self, None, QTYPES.DAY_REORDER)
+
+        return needsReorder
 
     def addCallback(self, newCallback, check=True):
         assert check and not (newCallback in self.callbacks)
@@ -400,15 +443,19 @@ class Day(object):
         return valid
 
     def setID(self, ID):
-        assert self.ID is None
         assert type(ID) == int
         self.ID = ID
 
     def unfake(self):
+        assert self.ID is not None
         self.fake = False
 
     def getRawValid(self):
         return self.valid
+
+    def unfakeWithID(self, ID):
+        self.setID(ID)
+        self.unfake()
 
     def getIsFake(self):
         return self.fake

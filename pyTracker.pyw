@@ -192,10 +192,10 @@ class DataApp(dk.PlusFrame):
         print("COMMAND", cmd)
 
         assert (cmd == QTYPES.READ_DB) or (cmd == QTYPES.READ_TXT)
-        filename = data['filename']
-        payload = data['payload']
+        filename = data['payload']
+        error = data['error']
 
-        if payload is FileNotFoundError:
+        if isinstance(error, FileNotFoundError):
             tkinter.messagebox.showerror(
                 "File not found!", f"{filename} not found"
             )

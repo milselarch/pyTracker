@@ -5,9 +5,12 @@ from tkinter import messagebox
 import time
 import copy
 import platform
+import requests
 import importlib
 import CmdTypes
 import HistBar
+import urllib3
+
 QTYPES = CmdTypes.CmdTypes
 
 dk = importlib.__import__('dkinter')
@@ -131,15 +134,15 @@ class histGraph(Frame):
             if self.lastCovered == -1:
                 self.putCoverTxRequest()
             elif authenticated and self.lastConnected == -1:
-                print("PUT PING REQUEST")
-                self.putPingRequest()
+                # print("PUT PING REQUEST")
+                self.putPingOrUpdateRequest()
 
             elif self.lastConnected > self.lastCovered:
                 self.putCoverTxRequest()
             elif not authenticated:
                 self.putCoverTxRequest()
             else:
-                self.putPingRequest()
+                self.putPingOrUpdateRequest()
 
             self.lastUpdate = clockNow
 
@@ -151,9 +154,9 @@ class histGraph(Frame):
             'callback': self.onUpdateTransactions
         })
 
-    def putPingRequest(self):
+    def putPingOrUpdateRequest(self):
         self.master.putRequest({
-            'cmd': QTYPES.SERVER_PING,
+            'cmd': QTYPES.SERVER_PING_OR_UPDATE,
             'callback': self.onServerPing
         })
 
@@ -162,10 +165,27 @@ class histGraph(Frame):
         self.lastCovered = time.clock()
 
     def onServerPing(self, data):
+        CONN_ERROR = requests.exceptions.ConnectionError
+        MAX_RETRY_ERROR = urllib3.exceptions.MaxRetryError
+
         if not data['error'] is False:
+            error = data['error']
             self.days.logout()
             self.settingsBox.logoutFully()
-            messagebox.showerror("Connect Error!", data)
+
+            if isinstance(error, CONN_ERROR):
+                messagebox.showerror(
+                    "Connection Failed",
+                    "No connection could be made to the server"
+                )
+            elif isinstance(error, MAX_RETRY_ERROR):
+                messagebox.showerror(
+                    "Connection Retries Failed",
+                    "Connection retries failed to connect to server"
+                )
+            else:
+                messagebox.showerror("Connect Error!", data)
+
             return
 
         print("PING RESP", data)

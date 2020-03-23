@@ -2,6 +2,7 @@ import copy
 import threading
 import datetime
 import hashlib
+import CmdTypes
 from mTypes import FrozenDict
 import mTypes
 import sqlite3
@@ -11,15 +12,8 @@ import re
 
 conf = config.config()
 
-"""
-v0-20:
-------------------------------------
-added public option slots and validation
+QTYPES = CmdTypes.CmdTypes
 
-v0-10:
-------------------------------------
-added self.filename, recording filename when opening
-"""
 import dateutil.parser as dparser
 import datetime
 
@@ -28,29 +22,43 @@ Datetime = datetime.datetime
 
 class TimeSlot(object):
     def __init__(
-        self, parentDay, name, duration, surplus,
-        ID=None, ordering=None, stamp=None,
+        self, parentDay=None, name='', duration=0, surplus=0,
+        epochDays=None, ID=None, ordering=None, stamp=None,
         durationAsHours=False, tieToParent=True,
-        deleted=False, syncID=None
+        deleted=False, syncID=None, syncHash=None,
+        syncStamp=None
     ):
         if durationAsHours:
             duration *= 3600
+        if epochDays is None and parentDay is not None:
+            epochDays = parentDay.getEpochDays()
+        elif epochDays is True:
+            dtnow = Datetime.now()
+            start = Datetime(1970, 1, 1)
+            epochDays = (dtnow - start).days
 
         deleted = bool(deleted)
         assert not tieToParent or parentDay.validate(self)
         assert ID is None or type(ID) == int
+        assert epochDays is not None
+        assert len(name) > 0
 
         self.callbacks = []
         self.day = None
+
         self.name = name
         self.duration = duration
+        self.epochDays = epochDays
         self.surplus = surplus
         self.surplus = surplus
         self.ordering = ordering
         self.deleted = deleted
         self.stamp = stamp
-        self.syncID = syncID
         self.ID = ID
+
+        self.syncID = syncID
+        self.syncHash = syncHash,
+        self.syncStamp = syncStamp
 
         self.bound = False
 
@@ -73,6 +81,7 @@ class TimeSlot(object):
     def toDict(self):
         return {
             'name': self.name,
+            'epochDays': self.epochDays,
             'duration': self.duration,
             'surplus': self.surplus,
             'ordering': self.ordering,
@@ -82,15 +91,18 @@ class TimeSlot(object):
         }
 
     def encode(self):
-        return str(self.toDict()).encode()
+        return str(self.toDict())
+
+    def getSwapEncode(self, slot1, slot2):
+        return str({
+            'slot1': slot1.toDict(),
+            'slot2': slot2.toDict()
+        }).encode()
 
     def getSwapHash(self, slot1, slot2, header=""):
-        return self.getHash(
-            header=header,
-            data=str({
-                'slot1': slot1.toDict(),
-                'slot2': slot2.toDict()
-            }).encode()
+        encoding = self.getSwapEncode(slot1, slot2)
+        return encoding, self.getHash(
+            header=header, data=encoding
         )
 
     def getUUID(self):
@@ -98,12 +110,15 @@ class TimeSlot(object):
 
     def getHash(self, header="", data=None):
         if data is None:
-            data = self.encode()
+            strdata = self.encode()
+            strdata = strdata.encode()
+        else:
+            strdata = data
 
         m = hashlib.shake_128()
         encoded_header = str(header).encode()
         m.update(encoded_header)
-        m.update(data)
+        m.update(strdata)
         return m.hexdigest(32)
 
     def setName(self, name):
@@ -120,9 +135,10 @@ class TimeSlot(object):
         print("SURCHANGE-A", self.day.getHours())
         self.triggerCallback('surplus')
 
-    def setOrdering(self, ordering):
+    def setOrdering(self, ordering, trigger=True):
         self.ordering = ordering
-        self.triggerCallback('ordering')
+        if trigger:
+            self.triggerCallback('ordering')
 
     def triggerCallback(self, itemName):
         for callback in self.callbacks:

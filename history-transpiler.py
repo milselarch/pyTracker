@@ -12,8 +12,9 @@ History = importlib.__import__('History')
 
 
 def transpile(src, dest):
+    startTime = time.time()
     inHist = History.History()
-    outHist = History.History(fakeTime=True)
+    outHist = History.History(fake_time=True)
     outHist.openDatabase(dest, makeTables=True)
     slotID = outHist.slotMaxID()
     inHist.read(src)
@@ -30,7 +31,7 @@ def transpile(src, dest):
         outHist.dayMake(day, ignoreFake=True)
 
         for timeSlot in day.timeSlots:
-            if turn % 10 == 0:
+            if turn % 100 == 0:
                 print(f"TURN {turn} {day.date} {day.getIsFake()}")
 
             slotName = timeSlot.name
@@ -43,8 +44,7 @@ def transpile(src, dest):
             outHist.slotMake(
                 epochDays, slotName, duration, surplus,
                 saved=True, parentDay=day, tieToParent=False,
-                stamp=slotstamp, ordering=slotstamp,
-                slotID=slotID
+                stamp=slotstamp, ordering=slotstamp, commit=False
             )
 
             timePassed += duration + 60
@@ -53,7 +53,13 @@ def transpile(src, dest):
 
         outHist.commit()
 
+    endTime = time.time()
+    duration = endTime - startTime
+    timePerSlot = duration / turn
+
     print("MAX DURATION", maxDuration / 3600)
+    print(f"TIME TAKEN {round(duration, 2)}s")
+    print(f"TIME PER SLOT {round(timePerSlot, 5)}s")
 
 
 if __name__ == "__main__":
