@@ -27,7 +27,7 @@ def transpile(src, dest):
         # print(epochDays, day.date, day.fake)
         timePassed = 300
 
-        outHist.dayMake(day, ignoreFake=True)
+        outHist.dayMake(day, ignoreFake=True, commit=False)
 
         for timeSlot in day.timeSlots:
             if turn % 100 == 0:
@@ -49,8 +49,7 @@ def transpile(src, dest):
             timePassed += duration + 60
             turn += 1
 
-        outHist.commit()
-
+    outHist.commit()
     endTime = time.time()
     duration = endTime - startTime
     timePerSlot = duration / turn

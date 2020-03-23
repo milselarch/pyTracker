@@ -174,7 +174,7 @@ def pull_transactions():
         user.verifyTx(client_last_tx)
 
     unsynced = user.getTransactionsAfter(client_last_tx)
-    response['unsynced'] = [tx.toExtraDict() for tx in unsynced]
+    response['transactions'] = [tx.toExtraDict() for tx in unsynced]
     return jsonify(response), 200
 
 

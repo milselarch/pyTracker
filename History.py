@@ -36,6 +36,7 @@ class History(TxtHistory.History):
         self.fakeTime = fake_time
         self.assumeID = assume_id
         self.slotLastID = None
+        self.dayLastID = None
 
         self.database = None
         self.cursor = None
@@ -216,8 +217,10 @@ class History(TxtHistory.History):
             
             username VARCHAR(128) DEFAULT NULL,
             server VARCHAR (512) DEFAULT NULL,
+            
             syncID INTEGER UNIQUE DEFAULT NULL,
             syncHash VARCHAR(512) DEFAULT NULL,
+            syncStamp INTEGER DEFAULT NULL,
             
             saved BOOLEAN DEFAULT FALSE NOT NULL,
             deleted BOOLEAN DEFAULT FALSE NOT NULL,
@@ -225,7 +228,8 @@ class History(TxtHistory.History):
             FOREIGN KEY (syncID, syncHash, username, server)
             REFERENCES syncs(syncID, hash, username, server),
             CHECK(saved IN ('TRUE', 'FALSE')),
-            CHECK(deleted IN ('TRUE', 'FALSE'))
+            CHECK(deleted IN ('TRUE', 'FALSE')),
+            UNIQUE(syncID, server)
             );
 
         CREATE TABLE IF NOT EXISTS days(
@@ -240,11 +244,13 @@ class History(TxtHistory.History):
             username VARCHAR(128) DEFAULT NULL,
             server VARCHAR (512) DEFAULT NULL,
             syncHash VARCHAR(512) DEFAULT NULL,
-            syncID INTEGER DEFAULT NULL UNIQUE,
+            syncID INTEGER DEFAULT NULL,
+            syncStamp INTEGER DEFAULT NULL,
             
             FOREIGN KEY (syncID, syncHash, username, server)
             REFERENCES syncs(syncID, hash, username, server),
-            UNIQUE(epochDays, stamp, username, server)
+            UNIQUE(epochDays, stamp, username, server),
+            UNIQUE(syncID, server)
             );
 
         CREATE TABLE IF NOT EXISTS transactions(
@@ -268,7 +274,8 @@ class History(TxtHistory.History):
             FOREIGN KEY (server) REFERENCES servers(server),
             FOREIGN KEY (username) REFERENCES users(username),
             UNIQUE (username, server, syncStamp),
-            UNIQUE (username, server, syncHash)
+            UNIQUE (username, server, syncHash),
+            UNIQUE(syncID, server)
             );
         """)
 
@@ -541,6 +548,8 @@ class History(TxtHistory.History):
             day = self.getMatchingDay(slot.epochDays)
             day.slotAdd(slot)
         elif tx.operation in tx.DAY_TXS:
+            day = Day(**tx.rawdata)
+
             raise NotImplemented
 
         self.cursor.execute("""
@@ -884,37 +893,39 @@ class History(TxtHistory.History):
         if commit:
             self.database.commit()
 
-    def dayMake(self, day, ignoreFake=False):
+    def dayMake(self, day, ignoreFake=False, commit=True):
         assert ignoreFake or day.getIsFake()
+
+        assert type(commit) is bool
+        updateStamp = self.stampMake()
+        maxID = self.dayLastID
+
+        if (not self.assumeID) or (self.dayLastID is None):
+            self.cursor.execute('SELECT MAX(ID) FROM days LIMIT 1')
+            maxID = self.cursor.fetchone()[0]
+            maxID = 1 if maxID is None else int(maxID)
+            self.dayLastID = maxID
+
+        ID = maxID + 1
+        day.setID(ID)
+
         operation = QTYPES.DAY_REPLACE
+        dayHash = day.getHash(operation)
         reasons = day.getReasons()
         dayStatus = day.getStatus()
         epochDays = day.getEpochDays()
-        updateStamp = self.stampMake()
         stamp = day.getStamp()
 
         self.cursor.execute("""
             INSERT INTO days (
-                epochDays, stamp, updateStamp, status,
-                comment
-            ) VALUES (?, ?, ?, ?, ?)
+                ID, epochDays, stamp, updateStamp, status,
+                comment, dayHash
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
         """, (
-            epochDays, stamp, updateStamp, dayStatus, reasons
+            ID, epochDays, stamp, updateStamp, dayStatus,
+            reasons, dayHash
         ))
-        self.cursor.execute("""
-            SELECT ID FROM days
-            WHERE stamp = ?
-            LIMIT 1
-        """, (stamp,))
 
-        ID = int(self.cursor.fetchone()[0])
-
-        day.setID(ID)
-        dayHash = day.getHash(operation)
-
-        self.cursor.execute("""
-            UPDATE days SET dayHash = ? WHERE ID = ?
-        """, (dayHash, ID))
         self.cursor.execute("""
             INSERT INTO transactions (
                 localID, stamp, slotHash, operation, origin, data
@@ -925,7 +936,10 @@ class History(TxtHistory.History):
         ))
 
         day.unfake()
-        self.database.commit()
+        if commit:
+            self.database.commit()
+
+        self.dayLastID += 1
         return day
 
     def dayEdit(self, day):
