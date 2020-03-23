@@ -28,7 +28,8 @@ def transpile(src, dest):
         # print(epochDays, day.date, day.fake)
         timePassed = 300
 
-        outHist.dayMake(day, ignoreFake=True, commit=False)
+        day.setfake()
+        outHist.dayEdit(day, ignoreFake=True, commit=False)
 
         for timeSlot in day.timeSlots:
             if turn % 100 == 0:

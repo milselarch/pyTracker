@@ -9,7 +9,6 @@ CmdTypes = mTypes.Enum(
 
     'DAY_REORDER',
 
-    'DAY_REPLACE',
     'DAY_EDIT',
     'SWAP_SLOTS',
     'DELETE_SLOT',

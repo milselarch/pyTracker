@@ -47,10 +47,6 @@ class Transaction(object):
         return m.hexdigest(length)
 
     @property
-    def DAY_TXS(self):
-        return QTYPES.DAY_REPLACE, QTYPES.DAY_EDIT
-
-    @property
     def SLOT_TXS(self):
         return (
             QTYPES.MAKE_SLOT, QTYPES.DELETE_SLOT,
@@ -74,15 +70,15 @@ class Transaction(object):
             swaphash = TimeSlot.getSwapHash(slot1, slot2, op)
             assert swaphash == self.slotHash
 
+        elif op == QTYPES.DAY_EDIT:
+            day = Day(**self.rawdata)
+            dayHash = day.getHash(header=op)
+            assert dayHash == self.slotHash
+
         elif op in self.SLOT_TXS:
             slot = TimeSlot(**self.rawdata)
             slotHash = slot.getHash(header=op)
             assert slotHash == self.slotHash
-
-        elif op in self.DAY_TXS:
-            day = Day(**self.rawdata)
-            dayHash = day.getHash(header=op)
-            assert dayHash == self.slotHash
 
         else:
             raise NotImplementedError

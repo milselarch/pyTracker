@@ -547,8 +547,15 @@ class History(TxtHistory.History):
             slot = TimeSlot(**tx.rawdata)
             day = self.getMatchingDay(slot.epochDays)
             day.slotAdd(slot)
+
+        elif tx.operation == QTYPES.SWAP_SLOTS:
+            raise NotImplemented
+
         elif tx.operation in tx.DAY_TXS:
             day = Day(**tx.rawdata)
+
+
+            raise TypeError
 
             raise NotImplemented
 
@@ -893,9 +900,10 @@ class History(TxtHistory.History):
         if commit:
             self.database.commit()
 
-    def dayMake(self, day, ignoreFake=False, commit=True):
+    def _dayMake(
+        self, day, ignoreFake=False, commit=True
+    ):
         assert ignoreFake or day.getIsFake()
-
         assert type(commit) is bool
         updateStamp = self.stampMake()
         maxID = self.dayLastID
@@ -909,7 +917,7 @@ class History(TxtHistory.History):
         ID = maxID + 1
         day.setID(ID)
 
-        operation = QTYPES.DAY_REPLACE
+        operation = QTYPES.DAY_EDIT
         dayHash = day.getHash(operation)
         reasons = day.getReasons()
         dayStatus = day.getStatus()
@@ -942,11 +950,13 @@ class History(TxtHistory.History):
         self.dayLastID += 1
         return day
 
-    def dayEdit(self, day):
-        print("EDITD", day.encode())
+    def dayEdit(self, day, commit=True, ignoreFake=False):
         if day.getIsFake():
-            print("FAKE DAY MAKE")
-            self.dayMake(day, ignoreFake=True)
+            self._dayMake(
+                day, ignoreFake=ignoreFake,
+                commit=commit
+            )
+
             return day
 
         assert not day.getIsFake() and day.ID is not None
@@ -970,11 +980,6 @@ class History(TxtHistory.History):
             dayHash, ID
         ))
 
-        print(
-            ID, updateStamp, dayHash, operation,
-            conf["ID"], day.encode()
-        )
-
         self.cursor.execute("""
             INSERT INTO transactions (
                 localID, stamp, slotHash, operation, origin, data
@@ -984,7 +989,9 @@ class History(TxtHistory.History):
             conf["ID"], day.encode()
         ))
 
-        self.database.commit()
+        if commit:
+            self.database.commit()
+
         return day
 
     def slotMaxID(self):
@@ -1004,7 +1011,7 @@ class History(TxtHistory.History):
         updateStamp = self.stampMake()
 
         if parentDay is not None and parentDay.getIsFake():
-            self.dayMake(parentDay)
+            self.dayEdit(parentDay)
         if stamp is None:
             stamp = self.stampMake()
         if ordering is None:

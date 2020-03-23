@@ -50,7 +50,6 @@ class TimeSlot(object):
         self.duration = duration
         self.epochDays = epochDays
         self.surplus = surplus
-        self.surplus = surplus
         self.ordering = ordering
         self.deleted = deleted
         self.stamp = stamp
@@ -130,9 +129,9 @@ class TimeSlot(object):
         self.triggerCallback('duration')
 
     def setSurplus(self, surplus):
-        print("SURCHANGE-P", self.day.getHours())
+        # print("SURCHANGE-P", self.day.getHours())
         self.surplus = surplus
-        print("SURCHANGE-A", self.day.getHours())
+        # print("SURCHANGE-A", self.day.getHours())
         self.triggerCallback('surplus')
 
     def setOrdering(self, ordering, trigger=True):

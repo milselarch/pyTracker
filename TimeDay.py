@@ -450,6 +450,10 @@ class Day(object):
         assert self.ID is not None
         self.fake = False
 
+    def setfake(self):
+        self.ID = None
+        self.fake = True
+
     def getRawValid(self):
         return self.valid
 

@@ -141,10 +141,7 @@ class ThreadedHist(threading.Thread):
             day = request['day']
 
             try:
-                if day.getIsFake():
-                    payload = self.history.dayMake(day)
-                else:
-                    payload = self.history.dayEdit(day)
+                payload = self.history.dayEdit(day)
             except Exception as e:
                 traceback.print_exc(file=sys.stdout)
 
