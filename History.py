@@ -462,6 +462,7 @@ class History(TxtHistory.History):
 
         if lastServerTx.syncID > lastSyncedTx.syncID:
             # local database lags server syncs
+            # pull server transactions before pushing
             self.pullRemoteTransactions()
 
         assert lastServerTx.syncID >= lastSyncedTx.syncID
