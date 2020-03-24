@@ -537,7 +537,9 @@ class History(TxtHistory.History):
         jsonResult = result.json()
         transactions = jsonResult['transactions']
         for tx in transactions:
-            self.syncRemoteTransaction(tx)
+            self.syncRemoteTransaction(tx, commit=False)
+
+        self.database.commit()
 
     def getMatchingDay(self, epochDays):
         datestr = Day.toDatestring(epochDays)
@@ -586,21 +588,27 @@ class History(TxtHistory.History):
             day.slotSwap(slot1, slot2)
 
             self.slotSwapOrder(newslot1, newslot2)
+            item = TimeSlot.SlotPair(slot1, slot2)
 
         elif tx.operation == QTYPES.DAY_EDIT:
             day = Day(**tx.rawdata)
-            lastDay = self.days[-1]
-            while lastDay.getEpochDays() < day.getEpochDays() - 1:
-                epochDays = lastDay.getEpochDays() + 1
-                self.days.append(TimeDay.Day(
-                    date=epochDays, reasons=[], debt=None, fake=True,
-                    editable=True, asEpochDays=True
-                ))
 
+            if len(self.days) > 0:
                 lastDay = self.days[-1]
 
-            assert lastDay.getEpochDays() == day.getEpochDays() - 1
-            self.dayEdit(day, commit=False, desync=False)
+                while lastDay.getEpochDays() < day.getEpochDays() - 1:
+                    epochDays = lastDay.getEpochDays() + 1
+                    self.chainDay(TimeDay.Day(
+                        date=epochDays, reasons=[], debt=None,
+                        fake=True, editable=True, asEpochDays=True
+                    ))
+
+                    lastDay = self.days[-1]
+
+                assert lastDay.getEpochDays() == day.getEpochDays() - 1
+                self.dayEdit(day, commit=False, desync=True)
+
+            self.chainDay(day)
             item = day
 
         self.cursor.execute("""
@@ -875,7 +883,7 @@ class History(TxtHistory.History):
             self.mapping[day.date] = day
             days.append(day)
 
-        days = self.patchDays(days)
+        days = self.patchDays(days, editable=True)
         # days = self.fillDebt(days)
         self.days = days
         self.loadingFile = True

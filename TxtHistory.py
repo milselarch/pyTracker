@@ -237,17 +237,33 @@ class History(object):
         dateString = formatString.format(d=date)
         return dateString
 
-    def patchDays(self, days):
+    def chainDay(self, day):
+        if len(self.days) == 0:
+            self.days.append(day)
+            return False
+
+        currentDay = self.days[-1]
+        epochDays = day.getEpochDays()
+        currentEpochDays = currentDay.getEpochDays()
+        assert epochDays == currentEpochDays - 1
+
+        currentDay.nextDay = day
+        day.prevDay = currentDay
+        self.days.append(day)
+        return True
+
+    def patchDays(self, days, editable=None):
         dtref = Datetime.now() + datetime.timedelta(hours=2)
         todayStringDate = self.stringFromDate(dtref)
         DEFAULT_DAY_STATUS = 'F'
-        dtref = Datetime.now() + datetime.timedelta(hours=2)
-        todayStringDate = self.stringFromDate(dtref)
         patchedDays = []
 
-        lastDay = days[-1]
+        if (editable is None) and (len(days) > 0):
+            lastDay = days[-1]
+            editable = lastDay.editable
+
         today = self.getDay(
-            editable=lastDay.editable,
+            editable=editable,
             date=todayStringDate,
             rawSlots=[],
             reasons=[],
@@ -256,7 +272,11 @@ class History(object):
             fake=True
         )
 
-        if today.getEpochDays() > lastDay.getEpochDays():
+        lastEpochDays = today.getEpochDays() - 1
+        if len(days) > 0:
+            lastEpochDays = days[-1].getEpochDays()
+
+        if today.getEpochDays() > lastEpochDays:
             self.mapping[today.date] = today
             days.append(today)
 

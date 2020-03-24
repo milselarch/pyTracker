@@ -19,7 +19,8 @@ class Menubar(Frame):
         self,master,
         onOpen=lambda *args:None,
         onDefault=lambda *args: None,
-        onExport=lambda *args: None
+        onExport=lambda *args: None,
+        onCreate=lambda *args: None
     ):
         
         Frame.__init__(self,master)
@@ -27,6 +28,7 @@ class Menubar(Frame):
 
         self.onDefault = onDefault
         self.onExport = onExport
+        self.onCreate = onCreate
         self.onOpen = onOpen
 
         self.icons = []
@@ -68,6 +70,9 @@ class Menubar(Frame):
             )
         self.filemenu.menu.add_command(
             label="export txt", command=self.textExport
+        )
+        self.filemenu.menu.add_command(
+            label="create sqlite", command=self.makeDatabase
         )
         self.filemenu.menu.add_command(
             label="default", command=self.onDefault
@@ -125,3 +130,11 @@ class Menubar(Frame):
             filetypes=[("Text files", "*.txt")]
         )
         self.onExport(fileobj)
+
+    def makeDatabase(self, *args):
+        fileobj = asksaveasfile(
+            parent=self, initialdir='',
+            mode='w', defaultextension=".db",
+            filetypes=[("SQlite files", "*.db")]
+        )
+        self.onCreate(fileobj)

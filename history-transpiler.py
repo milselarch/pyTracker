@@ -11,6 +11,12 @@ txtHistory = importlib.__import__('TxtHistory')
 History = importlib.__import__('History')
 
 
+def create(dest):
+    outHist = History.History(fake_time=True)
+    outHist.openDatabase(dest, makeTables=True)
+    outHist.commit()
+
+
 def transpile(src, dest):
     startTime = time.time()
     inHist = History.History()
@@ -71,8 +77,14 @@ if __name__ == "__main__":
     parser.add_argument(
         '--outfile', nargs='?', const='history.db', type=str
     )
+    parser.add_argument(
+        '--create', action='store_true'
+    )
 
     # python3.6 history-transpiler.py --infile sample.txt --outfile potato.db
     # "D:\Google Drive\Python\pyTracker\slot history.txt",
     args = parser.parse_args()
-    transpile(args.infile, args.outfile)
+    if args.create:
+        create(args.outfile)
+    else:
+        transpile(args.infile, args.outfile)
