@@ -131,16 +131,18 @@ class History(object):
         return(slots,reasons)
 
     def getDay(
-            self, rawSlots, date, valid, reasons,
-            debt=None, fake=False, editable=False, ID=None
-        ):
+        self, rawSlots, date, valid, reasons,
+        debt=None, fake=False, editable=False, ID=None,
+        syncID=None, syncHash=None, syncStamp=None
+    ):
         # chunk this wth the data
         slots, i = [], 0
         #print(debt)
 
         day = TimeDay.Day(
             date, reasons, valid, debt=debt, fake=True,
-            editable=editable
+            editable=editable, syncID=syncID, syncHash=syncHash,
+            syncStamp=syncStamp
         )
 
         if fake is False:

@@ -64,6 +64,41 @@ class TimeSlot(object):
         if tieToParent:
             self.bind(parentDay)
 
+    def setID(self, ID):
+        assert self.ID is None
+        assert type(ID) is int
+        self.ID = ID
+
+    def desync(self, desync=True):
+        if desync:
+            self.syncStamp = None
+            self.syncHash = None
+            self.syncID = None
+
+    def sync(self, syncID, syncHash, syncStamp):
+        same = (
+            syncID == self.syncID,
+            syncHash == self.syncHash,
+            syncStamp == self.syncStamp
+        )
+
+        if not same:
+            self.syncID = syncID
+            self.syncHash = syncHash
+            self.syncStamp = syncStamp
+
+    def updateToMatch(self, slot):
+        assert slot.stamp == self.stamp
+        assert slot.epochDays == self.epochDays
+        assert slot.deleted == self.deleted
+
+        self.setName(slot.name)
+        self.setDuration(slot.duration)
+        self.setSurplus(slot.surplus)
+        self.setOrdering(slot.ordering)
+
+        self.sync(slot.syncID, slot.syncHash, slot.syncStamp)
+
     def bind(self, day=None):
         assert not self.bound
         assert not self.deleted
@@ -79,14 +114,18 @@ class TimeSlot(object):
 
     def toDict(self):
         return {
+            'stamp': self.stamp,
+
             'name': self.name,
             'epochDays': self.epochDays,
             'duration': self.duration,
             'surplus': self.surplus,
             'ordering': self.ordering,
-            'stamp': self.stamp,
             'deleted': self.deleted,
-            'syncID': self.syncID
+
+            'syncID': self.syncID,
+            'syncHash': self.syncHash,
+            'syncStamp': self.syncStamp
         }
 
     def encode(self):
@@ -120,22 +159,39 @@ class TimeSlot(object):
         m.update(strdata)
         return m.hexdigest(32)
 
-    def setName(self, name):
-        self.name = name
-        self.triggerCallback('name')
+    def setName(self, name, trigger=True):
+        if name != self.name:
+            self.name = name
+        else:
+            trigger = False
 
-    def setDuration(self, duration):
-        self.duration = duration
-        self.triggerCallback('duration')
+        if trigger:
+            self.triggerCallback('name')
 
-    def setSurplus(self, surplus):
-        # print("SURCHANGE-P", self.day.getHours())
-        self.surplus = surplus
-        # print("SURCHANGE-A", self.day.getHours())
-        self.triggerCallback('surplus')
+    def setDuration(self, duration, trigger=True):
+        if duration != self.duration:
+            self.duration = duration
+        else:
+            trigger = False
+
+        if trigger:
+            self.triggerCallback('duration')
+
+    def setSurplus(self, surplus, trigger=True):
+        if surplus != self.surplus:
+            self.surplus = surplus
+        else:
+            trigger = False
+
+        if trigger:
+            self.triggerCallback('surplus')
 
     def setOrdering(self, ordering, trigger=True):
-        self.ordering = ordering
+        if ordering != self.ordering:
+            self.ordering = ordering
+        else:
+            trigger = False
+
         if trigger:
             self.triggerCallback('ordering')
 
@@ -184,3 +240,9 @@ class TimeSlot(object):
             name = self.name
 
         return self.day.isDentalName(name)
+
+
+class SlotPair(object):
+    def __init__(self, slot1, slot2):
+        self.slot1 = slot1
+        self.slot2 = slot2

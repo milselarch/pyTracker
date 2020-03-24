@@ -34,17 +34,22 @@ class Day(object):
     RECORDS = {}
     FLAGS = mTypes.Enum('B', 'W', 'F')
     FLAG_DEPLETES = {FLAGS.B: 2, FLAGS.W: 2, FLAGS.F: 1}
+    DEFAULT_DAY_STATUS = 'F'
 
     def __init__(
-        self, date, reasons, valid,
+        self, date, reasons, valid=None,
         debt=0, fake=True, editable=False, ID=None,
-        timeSlots=None, asEpochDays=False
+        timeSlots=None, asEpochDays=False, syncID=None,
+        syncHash=None, syncStamp=None
     ):
         # print("FFS", fake, editable)
         if not fake:
             assert type(ID) == int
         else:
             assert ID is None
+
+        if valid is None:
+            valid = self.DEFAULT_DAY_STATUS
 
         assert ID is None or type(ID) == int
         if timeSlots is None:
@@ -69,6 +74,10 @@ class Day(object):
         self.valid = valid
         self.fake = fake
 
+        self.syncID = syncID
+        self.syncHash = syncHash,
+        self.syncStamp = syncStamp
+
         self.callbacks = []
         self.dentalSessions = None
 
@@ -86,6 +95,16 @@ class Day(object):
         self.datetime = datetime.datetime(yy, mm, dd)
         type(self).RECORDS[self.datetime] = self
         """
+
+    def setID(self, ID):
+        assert type(ID) == int
+        self.ID = ID
+
+    def desync(self, desync=True):
+        if desync:
+            self.syncStamp = None
+            self.syncHash = None
+            self.syncID = None
 
     def __len__(self):
         return len(self.timeSlots)
@@ -203,8 +222,12 @@ class Day(object):
         return {
             'date': self.date,
             'reasons': reasons,
-            'valid': self.valid
-            }
+            'valid': self.valid,
+
+            'syncID': self.syncID,
+            'syncHash': self.syncHash,
+            'syncStamp': self.syncStamp
+        }
 
     def encodeExtras(self):
         return {
@@ -233,15 +256,71 @@ class Day(object):
             for slot in self.timeSlots
         ])
 
+    def slotFind(self, refslot):
+        for timeslot in self.timeSlots:
+            if timeslot.stamp == refslot.stamp:
+                return timeslot
+
+    def slotTransact(self, newslot, operation):
+        refslot = self.slotFind(newslot)
+
+        if operation == QTYPES.MAKE_SLOT:
+            assert refslot is None
+            self.slotAdd(newslot)
+        elif refslot is None:
+            print(f'WARNING: REF SLOT NONE')
+            return False
+        elif operation == QTYPES.EDIT_SLOT:
+            assert not newslot.deleted
+            refslot.updateToMatch(newslot)
+        elif operation == QTYPES.DELETE_SLOT:
+            assert newslot.deleted
+            self.slotDelete(refslot)
+        else:
+            raise TypeError(
+                f'OPERATION {operation} INVALID'
+            )
+
+        return True
+
+    def slotDelete(self, slot, trigger=True):
+        self.timeSlots.remove(slot)
+
+        if not trigger:
+            return
+
+        for callback in self.callbacks:
+            self.resetAllCarries()
+            callback(self, slot, QTYPES.DELETE_SLOT)
+
     def slotAdd(self, slot, trigger=True):
         # print(slot.encode(), self.date)
         assert slot not in self.timeSlots
+        assert self.slotCheckUnique(slot)
         self.timeSlots.append(slot)
         slot.addCallback(self.onSlotChange)
+
+        if not trigger:
+            return
 
         for callback in self.callbacks:
             self.resetAllCarries()
             callback(self, slot, QTYPES.MAKE_SLOT)
+
+    def slotCheckUnique(self, refslot):
+        for timeslot in self.timeSlots:
+            if timeslot.ID is None:
+                pass
+            elif refslot.ID == timeslot.ID:
+                print('POTATO')
+                return False
+
+            if timeslot.syncID is None:
+                pass
+            elif refslot.syncID == timeslot.syncID:
+                return False
+
+        return True
 
     def resetCarries(self):
         self.dentalSessions = None
@@ -258,6 +337,27 @@ class Day(object):
         for callback in self.callbacks:
             self.resetAllCarries()
             callback(self, slot, changeType)
+
+    def slotSwap(self, slot1, slot2, trigger=True):
+        assert slot1 in self.timeSlots
+        assert slot2 in self.timeSlots
+        ordering1 = slot1.ordering
+        ordering2 = slot2.ordering
+        slot1.setOrdering(ordering2, trigger=False)
+        slot2.setOrdering(ordering1, trigger=False)
+
+        index1 = self.timeSlots.index(slot1)
+        index2 = self.timeSlots.index(slot2)
+        self.timeSlots[index1] = slot2
+        self.timeSlots[index2] = slot1
+
+        if not trigger:
+            return
+
+        for callback in self.callbacks:
+            self.resetAllCarries()
+            slotPair = TimeSlot.SlotPair(slot1, slot2)
+            callback(self, slotPair, QTYPES.SWAP_SLOTS)
 
     def reorder(self, trigger=False):
         needsReorder, prevOrdering = False, -1
@@ -441,10 +541,6 @@ class Day(object):
         # print('VALID HOURS', valid, hours)
         valid &= (hours >= 3)
         return valid
-
-    def setID(self, ID):
-        assert type(ID) == int
-        self.ID = ID
 
     def unfake(self):
         assert self.ID is not None

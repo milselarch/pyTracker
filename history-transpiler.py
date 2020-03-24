@@ -38,11 +38,11 @@ def transpile(src, dest):
             slotName = timeSlot.name
             duration = timeSlot.getDuration()
             surplus = timeSlot.surplus
-            slotstamp = timestamp + timePassed
+            slotstamp = 1000 * (timestamp + timePassed)
             maxDuration = max(timePassed, maxDuration)
             assert timePassed < 3600 * 24
 
-            outHist.slotMake(
+            outHist.slotRawMake(
                 epochDays, slotName, duration, surplus,
                 saved=True, parentDay=day, tieToParent=False,
                 stamp=slotstamp, ordering=slotstamp, commit=False

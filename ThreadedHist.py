@@ -101,7 +101,7 @@ class ThreadedHist(threading.Thread):
             if 'ordering' not in request:
                 request['ordering'] = None
 
-            slot = self.history.slotMake(
+            slot = self.history.slotRawMake(
                 epochDays=epochDays, title=request['title'],
                 duration=request['duration'],
                 surplus=request['surplus'],
