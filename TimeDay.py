@@ -140,7 +140,7 @@ class Day(object):
 
         return index
 
-    def remove(self, ID):
+    def removeByID(self, ID):
         assert ID is not None
         self.timeSlots = list(filter(
             lambda slot: slot.ID != ID,
@@ -414,6 +414,9 @@ class Day(object):
         duration = 0
 
         for slot in self.timeSlots:
+            if not slot.saved:
+                continue
+
             if self.isDentalSlot(slot):
                 duration += slot.getDuration(seconds=False)
 
@@ -457,6 +460,9 @@ class Day(object):
             pattern = re.compile("dental care: ([WBF]{1,5})(?: .*)?$")
 
             for slot in self.timeSlots:
+                if not slot.saved:
+                    continue
+
                 regex = pattern.match(slot['name'])
                 if regex is None:
                     continue
@@ -508,6 +514,7 @@ class Day(object):
         return sum([
             slot.getDuration(seconds=False)
             for slot in self.timeSlots
+            if slot.saved
         ])
 
     def getSlotsHourCount(self, *slotNames):
@@ -517,7 +524,7 @@ class Day(object):
             hours += sum([
                 slot.getDuration(seconds=False)
                 for slot in self.timeSlots
-                if slot.name == name
+                if slot.name == name and slot.saved
                 ])
 
         return hours

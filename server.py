@@ -12,7 +12,10 @@ from Transaction import Transaction
 from ServerDatabase import ServerDatabase
 from ServerDatabase import User
 import config
+import CmdTypes
 import re
+
+QTYPES = CmdTypes.CmdTypes
 
 # https://flask-jwt-extended.readthedocs.io/en/stable/token_freshness/
 conf = config.config()
@@ -146,10 +149,16 @@ def push_transactions():
         client_last_tx = Transaction(**client_last_tx)
 
     if client_last_tx != last_tx:
-        response['error'] = True
+        response['error'] = QTYPES.TX_PUSH_MISMATCH
+        response['caughtup'] = False
         return jsonify(response), 200
 
     for rawTx in rawTransactions:
+        if rawTx is None:
+            print(f'NONE RAWTXS {rawTransactions}')
+            response['error'] = QTYPES.TX_RAW_NULL
+            return jsonify(response), 200
+
         transaction = Transaction(**rawTx)
         transactions.append(transaction)
 

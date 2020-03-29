@@ -613,15 +613,14 @@ class HourLabel(dk.PlusFrame):
         return "break"
 
     def onDelete(self, *args):
-        assert self.ID is not None
         self.master.forget()
         self.slotInfo.delete()
 
-        self.cmdWriter({
-            'cmd': Q_TYPES.DELETE_SLOT,
-            'slot': self.slotInfo
-        })
-
+        if self.ID is not None:
+            self.cmdWriter({
+                'cmd': Q_TYPES.DELETE_SLOT,
+                'slot': self.slotInfo
+            })
 
     def onEdit(self, *args):
         rawName = self.nameEdit.get('1.0', 'end')

@@ -243,7 +243,7 @@ class InfoBox(Frame):
             'day': self.currentDay, 'stamp': None, 'title': 'test',
             'duration': 3601, 'surplus': 0, 'saved': False,
             'ordering': None
-        })
+        }, True)
 
     def slotOnAdded(self, data):
         slot = data['payload']

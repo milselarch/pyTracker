@@ -35,7 +35,7 @@ class DataApp(dk.PlusFrame):
 
         self.readQueue = queue.Queue()
         self.writeQueue = queue.Queue()
-        self.ThreadHist = ThreadHist.ThreadedHist(
+        self.threadHist = ThreadHist.ThreadedHist(
             reader=self.readQueue, writer=self.writeQueue
         )
 
@@ -48,7 +48,7 @@ class DataApp(dk.PlusFrame):
         self.openFile()
         self.setMain()
         self.grid()
-        self.ThreadHist.start()
+        self.threadHist.start()
 
     def setMain(self):
         self.topline = Frame(self,height=2,bg='grey96')
@@ -107,7 +107,7 @@ class DataApp(dk.PlusFrame):
             row=0, column=200, rowspan=1000, sticky='ns'
             )
         
-        self.infoBox = InfoBox.InfoBox(self, cmdWriter=self.invokeHist)
+        self.infoBox = InfoBox.InfoBox(self, cmdWriter=self.putRequest)
         self.infoBox.grid(
             row=0, column=300, sticky='ns',
             rowspan=300
@@ -146,7 +146,7 @@ class DataApp(dk.PlusFrame):
         self.openFile(filename)
 
     def onExport(self, fileobj):
-        self.invokeHist({
+        self.putRequest({
             'cmd': QTYPES.EXPORT_TXT_FILE, 'fileobj': fileobj
         })
 
@@ -157,7 +157,7 @@ class DataApp(dk.PlusFrame):
         return self.writeQueue.empty()
 
     def putRequest(self, request, autoreject=False):
-        if autoreject and not self.isWriteQueueEmpty():
+        if autoreject and self.threadHist.isBusy():
             return False
 
         # print("PUT REQEUEST", request)
@@ -165,21 +165,20 @@ class DataApp(dk.PlusFrame):
         return True
 
     def pollQueue(self):
+        self.loadIcon.setstatus(self.threadHist.isBusy())
+
         if self.readQueue.empty():
-            self.loadIcon.setstatus(False)
             self.after(100, self.pollQueue)
             return
 
-        self.loadIcon.setstatus(True)
-        data = self.readQueue.get()
-        # print("POLLDATA", data)
-        request = data['request']
+        response = self.readQueue.get()
+        request = response['request']
 
         if 'callback' in request:
             callback = request['callback']
-            callback(data)
+            callback(response)
 
-        self.after(100, self.pollQueue)
+        self.after(20, self.pollQueue)
 
     def loadGraph(self, data):
         if not (data['error'] is False):
@@ -200,7 +199,7 @@ class DataApp(dk.PlusFrame):
                 "File not found!", f"{filename} not found"
             )
         else:
-            self.graph.makeSlots(self.ThreadHist, reset=True)
+            self.graph.makeSlots(self.threadHist, reset=True)
 
             if '/' in filename:
                 filename = filename[filename.rindex('/') + 1:]
@@ -231,16 +230,13 @@ class DataApp(dk.PlusFrame):
 
         self.loading = True
         self.graph.setLoading()
-        self.invokeHist({
+        self.putRequest({
             'cmd': cmd, 'filename': filename,
             'callback': self.loadGraph
         })
 
-    def invokeHist(self, data):
-        self.writeQueue.put(data)
-
     def refreshInfoBox(self):
-        self.infoBox.forcePopulate(self.ThreadHist[-1], lock=True)
+        self.infoBox.forcePopulate(self.threadHist[-1], lock=True)
 
     def onCnvEnter(self, day):
         if not self.loading:

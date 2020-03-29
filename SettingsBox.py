@@ -155,7 +155,7 @@ class SettingsBox(Frame):
             self.connectBttn.config(state='disabled')
 
         elif not self.history.isAuthenticated():
-            print("HISTORY UNAUTHENTICATED")
+            # print("HISTORY UNAUTHENTICATED")
             self.passwordEntry.config(state='normal')
             # self.passwordVar.set('')
 
@@ -178,20 +178,20 @@ class SettingsBox(Frame):
         server = self.serverEntry.get()
         username = self.usernameEntry.get()
         password = self.passwordEntry.get()
-        print("CONNECT", self.connected, server, username, password)
 
         if not self.connected:
+            print("CONP", self.connected, server, username, password)
             self.pyTracker.putRequest({
                 'cmd': Q_TYPES.LOGIN, 'callback': self.afterConnect,
                 'username': username, 'password': password,
                 'server': server
-            }, True)
+            }, False)
 
         elif not self.history.isBusy():
             self.pyTracker.putRequest({
                 'cmd': Q_TYPES.LOGOUT_TEMP,
                 'callback': self.afterDisconnect
-            }, True)
+            }, False)
 
     def afterConnect(self, response):
         print("ADT-CCC", response)

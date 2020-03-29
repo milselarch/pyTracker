@@ -34,7 +34,7 @@ class User(object):
         )
 
     def getTransactionsAfter(self, lastTx):
-        return self.database.pullTransactionsAfter(
+        return self.database.getTransactionsAfter(
             self.username, lastTx
         )
 
@@ -144,9 +144,9 @@ class ServerDatabase(object):
         return self.users[ID]
 
     def makeHash(self, username, password, salt):
-        salt = salt.toDict('utf-8')
-        username = username.toDict('utf-8')
-        password = password.toDict('utf-8')
+        salt = salt.encode('utf-8')
+        username = username.encode('utf-8')
+        password = password.encode('utf-8')
         h = hmac.new(username, password, hashlib.sha256)
         h.update(salt)
         return h.hexdigest()

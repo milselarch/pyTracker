@@ -58,6 +58,16 @@ class ThreadedHist(threading.Thread):
     def logout(self):
         self.history.logoutLocal()
 
+    def isBusy(self):
+        if not self.inputQueue.empty():
+            return True
+        elif not self.outputQueue.empty():
+            return True
+        elif self.processing:
+            return True
+
+        return False
+
     def handleRequest(self, request):
         # print("REQUEST", request)
         cmd = request['cmd']
@@ -90,7 +100,7 @@ class ThreadedHist(threading.Thread):
 
         elif cmd == Q_TYPES.EDIT_SLOT:
             slot = request['slot']
-            self.history.slotEdit(slot)
+            self.history.slotEditOrMake(slot)
 
         elif cmd == Q_TYPES.MAKE_SLOT:
             day = request['day']
@@ -122,6 +132,7 @@ class ThreadedHist(threading.Thread):
             self.history.coverTransactions()
 
         elif cmd == Q_TYPES.LOGIN:
+            print('THH-LOGIN-REMOTE')
             payload = self.history.remoteLogin(
                 server=request['server'], username=request['username'],
                 password=request['password']
@@ -170,26 +181,19 @@ class ThreadedHist(threading.Thread):
     def run(self):
         while True:
             time.sleep(0.1)
-            # print("WAITPTATTO")
+            # print(f"WAITPTATTO {time.time()}")
+
             if self.inputQueue.empty():
                 time.sleep(0.1)
                 continue
 
             self.processing = True
             request = self.inputQueue.get()
+            print('RQUEST', request)
             cmd = request['cmd']
             response = {'cmd': cmd, 'request': request}
 
-            try:
-                self.safeHandleRequest(request, response)
-            except Exception as e:
-                traceback.print_tb(e.__traceback__)
-                response['error'] = e
-            finally:
-                self.outputQueue.put(response)
-                self.processing = False
-
-    def isBusy(self):
-        return self.processing or not self.inputQueue.empty()
-
+            self.safeHandleRequest(request, response)
+            self.outputQueue.put(response)
+            self.processing = False
 

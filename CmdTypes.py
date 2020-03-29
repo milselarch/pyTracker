@@ -20,5 +20,8 @@ CmdTypes = mTypes.Enum(
     'LOGOUT',
     'READ_DB',
     'READ_TXT',
-    'READ'
+    'READ',
+
+    'TX_PUSH_MISMATCH',
+    'TX_RAW_NULL'
 )

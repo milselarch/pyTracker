@@ -62,7 +62,9 @@ class histGraph(Frame):
         self.cTotal = 1
 
         self.lastCovered = -1
+        self.coverReqOngoing = False
         self.lastConnected = -1
+        self.connectReqOngoing = False
         self.maxDebt = None
         self.days = None
 
@@ -104,7 +106,14 @@ class histGraph(Frame):
 
         return self.settingsIcon, self.refreshIcon
 
+    def needsInitCover(self):
+        return self.lastCovered == -1 and not self.coverReqOngoing
+
+    def needsInitConnect(self):
+        return self.lastConnected == -1 and not self.connectReqOngoing
+
     def loop(self):
+        poll_delay = 5
         if self.scrollState == 'end':
             self.canvas.xview_moveto(1)
 
@@ -120,24 +129,26 @@ class histGraph(Frame):
             pollable = False
         elif self.days.getLoadType() != 'database':
             pollable = False
+        elif self.coverReqOngoing or self.connectReqOngoing:
+            pollable = False
         else:
             clockNow = time.time()
             authenticated = self.days.isAuthenticated()
             # print(f"AUTH {authenticated}")
             time_passed = clockNow - self.lastUpdate
 
-        if time_passed < 5:
-            # print("SKIP", time_passed)
+        if self.needsInitCover():
+            self.putCoverTxRequest()
+            pollable = False
+        elif self.needsInitConnect() and authenticated:
+            self.putPingOrUpdateRequest()
+            pollable = False
+
+        if time_passed < poll_delay:
             pollable = False
 
         if pollable:
-            if self.lastCovered == -1:
-                self.putCoverTxRequest()
-            elif authenticated and self.lastConnected == -1:
-                # print("PUT PING REQUEST")
-                self.putPingOrUpdateRequest()
-
-            elif self.lastConnected > self.lastCovered:
+            if self.lastConnected > self.lastCovered:
                 self.putCoverTxRequest()
             elif not authenticated:
                 self.putCoverTxRequest()
@@ -149,22 +160,26 @@ class histGraph(Frame):
         self.after(20, self.loop)
 
     def putCoverTxRequest(self):
-        self.master.putRequest({
+        assert not self.coverReqOngoing
+        self.coverReqOngoing = self.master.putRequest({
             'cmd': QTYPES.UPDATE_TRANSACTIONS,
             'callback': self.onUpdateTransactions
-        })
+        }, True)
 
     def putPingOrUpdateRequest(self):
-        self.master.putRequest({
+        assert not self.connectReqOngoing
+        self.connectReqOngoing = self.master.putRequest({
             'cmd': QTYPES.SERVER_PING_OR_UPDATE,
             'callback': self.onServerPing
-        })
+        }, True)
 
     def onUpdateTransactions(self, data):
         # print("TXS-COVERED")
+        self.coverReqOngoing = False
         self.lastCovered = time.clock()
 
     def onServerPing(self, data):
+        self.connectRequestOngoing = False
         CONN_ERROR = requests.exceptions.ConnectionError
         MAX_RETRY_ERROR = urllib3.exceptions.MaxRetryError
 

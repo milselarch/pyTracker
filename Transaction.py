@@ -135,5 +135,7 @@ class Transaction(object):
             'localID': self.localID
         })
 
+        return data
+
     def __eq__(self, other):
         return self.toDict() == other.toDict()

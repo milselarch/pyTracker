@@ -269,31 +269,26 @@ class HistBar(object):
         dateTag = self.makeDayTag(day.date)
 
         rect = self.canvas.create_rectangle(
-            pastX
-            , self.baseLine
-            , pastX + dayWidth
-            , self.baseLine - height
-            , fill=fill
-            , width=0
-            , tags=self.wrap(dateTag, 'normal')
+            pastX, self.baseLine, pastX + dayWidth,
+            self.baseLine - height, fill=fill, width=0,
+            tags=self.wrap(dateTag, 'normal')
         )
 
         # self.canvas.tag_bind(rect, '<ButtonPress-1>', self.onCnvEnter)
 
         if socialised != 0:
-            if day.getValid() == True:
+            if day.getValid():
                 wfill = '#95b3ef'  # '#6699FF'
             else:
                 wfill = '#f48686'  # '#ff5050'
 
+            endY = self.baseLine - hours * self.hourHeight
+            startY = endY - socialised * self.hourHeight
+
             lightrect = self.canvas.create_rectangle(
-                pastX
-                , self.baseLine - (hours - socialised) * self.hourHeight
-                , pastX + dayWidth
-                , self.baseLine - hours * self.hourHeight
-                , fill=wfill
-                , width=0
-                , tags=self.wrap(dateTag, 'socialised')
+                pastX, startY, pastX + dayWidth, endY,
+                fill=wfill, width=0,
+                tags=self.wrap(dateTag, 'socialised')
             )
 
             """

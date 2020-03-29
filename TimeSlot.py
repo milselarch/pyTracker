@@ -11,12 +11,7 @@ import time
 import re
 
 conf = config.config()
-
 QTYPES = CmdTypes.CmdTypes
-
-import dateutil.parser as dparser
-import datetime
-
 Datetime = datetime.datetime
 
 
@@ -26,7 +21,7 @@ class TimeSlot(object):
         epochDays=None, ID=None, ordering=None, stamp=None,
         durationAsHours=False, tieToParent=True,
         deleted=False, syncID=None, syncHash=None,
-        syncStamp=None
+        syncStamp=None, saved=True, slotHash=None
     ):
         if durationAsHours:
             duration *= 3600
@@ -46,6 +41,8 @@ class TimeSlot(object):
         self.callbacks = []
         self.day = None
 
+        self.saved = saved
+
         self.name = name
         self.duration = duration
         self.epochDays = epochDays
@@ -59,10 +56,20 @@ class TimeSlot(object):
         self.syncHash = syncHash,
         self.syncStamp = syncStamp
 
-        self.bound = False
+        self.slotHash = slotHash
 
+        self.bound = False
         if tieToParent:
             self.bind(parentDay)
+
+    def save(self, trigger=True):
+        if not self.saved:
+            self.saved = True
+        else:
+            trigger = False
+
+        if trigger:
+            self.triggerCallback('save')
 
     def setID(self, ID):
         assert self.ID is None
@@ -215,9 +222,8 @@ class TimeSlot(object):
         return self.duration
 
     def delete(self):
-        self.day.remove(self.ID)
         self.deleted = True
-        self.triggerCallback('deletion')
+        self.day.slotDelete(self, trigger=True)
 
     def __getitem__(self, item):
         if item == 'name':
