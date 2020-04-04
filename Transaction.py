@@ -4,6 +4,8 @@ import TimeDay
 import TimeSlot
 import hashlib
 import json
+import copy
+import ast
 
 QTYPES = CmdTypes.CmdTypes
 TimeSlot = TimeSlot.TimeSlot
@@ -18,8 +20,13 @@ class Transaction(object):
         syncHash=None, syncStamp=None, syncID=None,
         localID=None
     ):
+        assert type(rawdata) is str
+        txdata = json.loads(rawdata)
+
         if syncHash is True:
             syncHash = slotHash
+
+        self.txdata = txdata
 
         self.origin = origin
         self.slotHash = slotHash
@@ -31,6 +38,9 @@ class Transaction(object):
         self.syncID = syncID
 
         self.localID = localID
+
+    def getTxData(self):
+        return copy.deepcopy(self.txdata)
 
     @staticmethod
     def stampNow():

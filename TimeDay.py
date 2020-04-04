@@ -8,6 +8,7 @@ import mTypes
 import sqlite3
 import config
 import time
+import json
 import re
 
 conf = config.config()
@@ -212,8 +213,22 @@ class Day(object):
         reasons = reasons.strip()
         return reasons
 
-    def encode(self):
+    def _encode(self):
         return str(self.toDict())
+
+    def encode(self):
+        return self.jsonEncode()
+
+    def jsonEncode(self, item=None):
+        item = self.toDict() if item is None else item
+        json_string = json.dumps(item, sort_keys=True)
+        return json_string
+
+    def pyToJson(self, item=None):
+        item = self.toDict() if item is None else item
+        json_string = self.jsonEncode(item)
+        json_object = json.loads(json_string)
+        return json_object
 
     def toDict(self):
         reasons = self.getReasons()
@@ -229,7 +244,7 @@ class Day(object):
             'syncStamp': self.syncStamp
         }
 
-    def encodeExtras(self):
+    def toDictExtras(self):
         return {
             'ID': self.ID,
             'date': self.date,

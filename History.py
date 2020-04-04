@@ -57,7 +57,10 @@ class History(TxtHistory.History):
         return self.access_token is not None
 
     def isDatabaseLoaded(self):
-        return self.lastFilename.endswith('.db')
+        return (
+            self.lastFilename.endswith('.db') and
+            self.cursor is not None
+        )
 
     def patchAddress(self, address):
         if address.startswith('http://'):
@@ -222,11 +225,10 @@ class History(TxtHistory.History):
             saved BOOLEAN DEFAULT FALSE NOT NULL,
             deleted BOOLEAN DEFAULT FALSE NOT NULL,
             
-            FOREIGN KEY (syncID, syncHash, username, server)
-            REFERENCES syncs(syncID, hash, username, server),
+            UNIQUE (syncID, syncHash, username, server)
             CHECK(saved IN ('TRUE', 'FALSE')),
             CHECK(deleted IN ('TRUE', 'FALSE')),
-            UNIQUE(syncID, server)
+            UNIQUE (syncID, server)
             );
 
         CREATE TABLE IF NOT EXISTS days(
@@ -244,10 +246,9 @@ class History(TxtHistory.History):
             syncID INTEGER DEFAULT NULL,
             syncStamp INTEGER DEFAULT NULL,
             
-            FOREIGN KEY (syncID, syncHash, username, server)
-            REFERENCES syncs(syncID, hash, username, server),
-            UNIQUE(epochDays, stamp, username, server),
-            UNIQUE(syncID, server)
+            UNIQUE (syncID, syncHash, username, server)
+            UNIQUE (epochDays, stamp, username, server),
+            UNIQUE (syncID, server)
             );
 
         CREATE TABLE IF NOT EXISTS transactions(
@@ -258,21 +259,20 @@ class History(TxtHistory.History):
             origin VARCHAR (512) NOT NULL,
             slotHash VARCHAR(512) DEFAULT "" NOT NULL,
             operation VARCHAR(128) NOT NULL,
-            data TEXT NOT NULL,
+            data JSON NOT NULL,
             
             username VARCHAR(128) DEFAULT NULL,
             server VARCHAR (512) DEFAULT NULL,
             syncHash VARCHAR(512) DEFAULT NULL,
             syncID INTEGER DEFAULT NULL,
             
-            FOREIGN KEY (syncID, syncHash, username, server)
-            REFERENCES syncs(syncID, hash, username, server),
+            UNIQUE (username, server, syncID, syncHash)
             FOREIGN KEY (localID) REFERENCES timeslots(ID),
             FOREIGN KEY (server) REFERENCES servers(server),
             FOREIGN KEY (username) REFERENCES users(username),
             UNIQUE (username, server, syncStamp),
             UNIQUE (username, server, syncHash),
-            UNIQUE(syncID, server)
+            UNIQUE (syncID, server)
             );
         """)
 
@@ -357,6 +357,9 @@ class History(TxtHistory.History):
         return self._collectSlots()
 
     def coverDays(self):
+        assert self.database is not None
+        assert self.cursor is not None
+
         self.cursor.execute("""
             SELECT 
                 ID, epochDays, status, comment,
@@ -520,8 +523,10 @@ class History(TxtHistory.History):
 
         return transaction
 
-    def getRawLastSyncedTx(self):
-        synctx = self.getLastSyncedTx()
+    def getRawLastSyncedTx(self, synctx=None):
+        if synctx is None:
+            synctx = self.getLastSyncedTx()
+
         if synctx is not None:
             return synctx.toExtraDict()
         else:
@@ -566,7 +571,7 @@ class History(TxtHistory.History):
         jsonResult = result.json()
         transactions = jsonResult['transactions']
         for tx in transactions:
-            self.syncRemoteTransaction(tx, commit=False)
+            self.syncTransaction(tx, commit=False)
 
         self.database.commit()
 
@@ -575,14 +580,14 @@ class History(TxtHistory.History):
         day = self.mapping[datestr]
         return day
 
-    def syncRemoteTransaction(self, tx, commit=True):
+    def syncTransaction(self, tx, commit=True):
         assert isinstance(tx, Transaction)
         assert tx.localID is not None
         assert tx.syncInfoFilled()
         item = None
 
         if tx.operation in tx.SLOT_TXS:
-            newslot = TimeSlot(**tx.rawdata)
+            newslot = TimeSlot(**tx.txdata)
             day = self.getMatchingDay(newslot.epochDays)
 
             if tx.origin == conf['ID']:
@@ -605,8 +610,8 @@ class History(TxtHistory.History):
                 raise TypeError
 
         elif tx.operation == QTYPES.SWAP_SLOTS:
-            rawslot1 = tx.rawdata['slot1']
-            rawslot2 = tx.rawdata['slot2']
+            rawslot1 = tx.txdata['slot1']
+            rawslot2 = tx.txdata['slot2']
             newslot1 = TimeSlot(**rawslot1)
             newslot2 = TimeSlot(**rawslot2)
 
@@ -620,7 +625,7 @@ class History(TxtHistory.History):
             item = TimeSlot.SlotPair(slot1, slot2)
 
         elif tx.operation == QTYPES.DAY_EDIT:
-            day = Day(**tx.rawdata)
+            day = Day(**tx.txdata)
 
             if len(self.days) > 0:
                 lastDay = self.days[-1]
@@ -674,37 +679,45 @@ class History(TxtHistory.History):
 
     def pushLocalTransactions(self):
         unsyncedTxs = self.getUnsyncedLocalTxs()
-        rawLastSyncedTx = self.getRawLastSyncedTx()
-        server = self.getServer()
-
-        headers = {'Authorization': f"Bearer {self.access_token}"}
-        syncedRawTxs, rawTxBatch = [], []
+        lastSyncedTx = self.getLastSyncedTx()
+        syncedRawTxs, txBatch = [], []
+        syncedTxs = []
 
         for k in range(len(unsyncedTxs)):
             unsyncedTx = unsyncedTxs[k]
-            rawTxBatch.append(unsyncedTx.toExtraDict())
+            txBatch.append(unsyncedTx)
 
-            if len(rawTxBatch) >= 100:
-                url = f"{server}/push-transactions"
-                result = requests.post(url, json={
-                    'transactions': rawTxBatch,
-                    'last_tx': rawLastSyncedTx
-                }, headers=headers)
-
-                jsonResult = result.json()
-                if jsonResult['caughtup'] is False:
-                    raise TxMismatchError
-
-                syncedRawTxBatch = jsonResult['transactions']
-                syncedRawTxs.extend(syncedRawTxBatch)
-                rawLastSyncedTx = raw
+            if len(txBatch) >= 100:
+                results = self.pushLocalBatch(lastSyncedTx, txBatch)
+                lastSyncedTx, syncedTxBatch = results
+                syncedTxs.extend(syncedTxBatch)
                 rawTxBatch = []
 
+        return syncedTxs
 
+    def pushLocalBatch(self, lastSyncedTx, txBatch):
+        rawTxBatch = [tx.toExtraDict() for tx in txBatch]
+        rawLastSyncedTx = self.getRawLastSyncedTx(lastSyncedTx)
+        headers = {'Authorization': f"Bearer {self.access_token}"}
+        server = self.getServer()
 
-        for k in range(len(syncRawTxs)):
-            syncRawTx = syncRawTxs[k]
-            transaction = unsyncedTxs[k]
+        url = f"{server}/push-transactions"
+        result = requests.post(url, json={
+            'transactions': rawTxBatch, 'last_tx': rawLastSyncedTx
+        }, headers=headers)
+
+        jsonResult = result.json()
+        if jsonResult['caughtup'] is False:
+            raise TxMismatchError
+
+        syncedRawTxBatch = jsonResult['transactions']
+        rawLastSyncedTx = syncedRawTxBatch[-1]
+        lastSyncedTx = Transaction(**rawLastSyncedTx)
+        rawTxBatch, syncedTxBatch = [], []
+
+        for k in range(len(rawTxBatch)):
+            syncRawTx = rawTxBatch[k]
+            transaction = txBatch[k]
             localID = int(syncRawTx['localID'])
 
             assert localID == transaction.localID
@@ -713,43 +726,10 @@ class History(TxtHistory.History):
                 syncStamp=int(syncRawTx['syncStamp']),
             )
 
-            self.syncLocalTransaction(transaction)
+            self.syncTransaction(transaction)
+            syncedTxBatch.append(transaction)
 
-        return jsonResult
-
-    def syncLocalTransaction(self, tx):
-        assert isinstance(tx, Transaction)
-        assert tx.localID is not None
-        assert tx.syncInfoFilled()
-
-        self.cursor.execute("""
-            INSERT INTO syncs (
-                localID, username, server, origin,
-                localHash, operation, rawdata, syncHash,
-                syncStamp, syncID
-            ) VALUES (
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-            )
-        """, (
-            tx.localID, self.username, self.server,
-            self.getDevice(), tx.slotHash, tx.operation, tx.rawdata,
-            tx.syncHash, tx.syncStamp, tx.syncID
-        ))
-
-        self.cursor.execute("""
-            UPDATE transactions
-            SET syncID = ?, syncHash = ?, syncStamp=?
-            WHERE
-                localID = ? AND slotHash = ? AND
-                operation = ? AND origin = ? AND data = ?
-            LIMIT 1
-       """, (
-            tx.syncID, tx.syncHash, tx.syncStamp,
-            tx.localID, tx.slotHash, tx.operation,
-            tx.origin, tx.rawdata
-        ))
-
-        self.database.commit()
+        return lastSyncedTx, syncedTxBatch
 
     def getFirstUnsyncedTx(self):
         assert self.username is not None

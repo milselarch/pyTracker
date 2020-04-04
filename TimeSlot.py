@@ -8,6 +8,7 @@ import mTypes
 import sqlite3
 import config
 import time
+import json
 import re
 
 conf = config.config()
@@ -135,11 +136,25 @@ class TimeSlot(object):
             'syncStamp': self.syncStamp
         }
 
-    def encode(self):
+    def _encode(self):
         return str(self.toDict())
 
+    def encode(self):
+        return self.jsonEncode()
+
+    def jsonEncode(self, item=None):
+        item = self.toDict() if item is None else item
+        json_string = json.dumps(item, sort_keys=True)
+        return json_string
+
+    def pyToJson(self, item=None):
+        item = self.toDict() if item is None else item
+        json_string = self.jsonEncode(item)
+        json_object = json.loads(json_string)
+        return json_object
+
     def getSwapEncode(self, slot1, slot2):
-        return str({
+        return self.jsonEncode({
             'slot1': slot1.toDict(),
             'slot2': slot2.toDict()
         }).encode()

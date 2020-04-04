@@ -121,6 +121,10 @@ class histGraph(Frame):
         time_passed, authenticated, clockNow = -1, None, None
         pollable = True
 
+        isDatabaseLoaded = False
+        if self.days is not None:
+            isDatabaseLoaded = self.days.isDatabaseLoaded()
+
         if not empty:
             pollable = False
         elif self.days is None:
@@ -137,11 +141,14 @@ class histGraph(Frame):
             # print(f"AUTH {authenticated}")
             time_passed = clockNow - self.lastUpdate
 
-        if self.needsInitCover():
-            self.putCoverTxRequest()
-            pollable = False
-        elif self.needsInitConnect() and authenticated:
-            self.putPingOrUpdateRequest()
+        if isDatabaseLoaded:
+            if self.needsInitCover():
+                self.putCoverTxRequest()
+                pollable = False
+            elif self.needsInitConnect() and authenticated:
+                self.putPingOrUpdateRequest()
+                pollable = False
+        else:
             pollable = False
 
         if time_passed < poll_delay:

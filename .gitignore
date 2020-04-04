@@ -27,4 +27,5 @@ history.db
 history.db-journal
 *.db
 *.txt
+*.test.*
 !requirements.txt
