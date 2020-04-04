@@ -75,24 +75,34 @@ class HistBar(object):
         hours = day.getHours()
 
         # print('INDEX DAY',index,k,date)
-        barTop = self.baseLine - self.dateLblHeight * self.hourHeight
+        barLength = self.dateLblHeight * self.hourHeight
+        lineBottom = self.baseLine - barLength
+        lineDist = max(hours * self.hourHeight, self.dateLblBuffer)
+        lineTop = self.baseLine - self.dateLblSep - lineDist
 
         self.canvas.create_text((
             pastX + (0.5 * dayWidth) // 1,
-            barTop - self.dateLblBuffer
+            lineBottom - self.dateLblBuffer
         ),
             text=monthText, fill='grey32',
             font=('Anson', 15), tags=self.wrap('date label'),
             anchor='s'
         )
+
+        fill = 'grey82'
+        if lineBottom > lineTop:
+            lineDist = self.dateLblBuffer
+            lineTop = self.baseLine - self.dateLblSep - lineDist
+            lineBottom = lineTop
+            fill = ""
+
         self.canvas.create_line((
             pastX + (0.5 * dayWidth) // 1,
-            barTop,
+            lineBottom,
             pastX + (0.5 * dayWidth) // 1,
-            self.baseLine - self.dateLblSep -
-            max(hours * self.hourHeight, self.dateLblBuffer)
+            lineTop
         ),
-            fill='grey82', tags=self.wrap('date label')
+            fill=fill, tags=self.wrap('date label')
         )
 
     def getDebtCoords(self):

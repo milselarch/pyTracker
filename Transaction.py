@@ -75,18 +75,18 @@ class Transaction(object):
             'duration': 1501, 'surplus': 1, 'ordering': 1578504183,
             'stamp': 1578502622, 'deleted': False, 'syncID': None}}
             """
-            slot1 = TimeSlot(**self.rawdata['slot1'])
-            slot2 = TimeSlot(**self.rawdata['slot2'])
+            slot1 = TimeSlot(**self.txdata['slot1'])
+            slot2 = TimeSlot(**self.txdata['slot2'])
             swaphash = TimeSlot.getSwapHash(slot1, slot2, op)
             assert swaphash == self.slotHash
 
         elif op == QTYPES.DAY_EDIT:
-            day = Day(**self.rawdata)
+            day = Day(**self.txdata)
             dayHash = day.getHash(header=op)
             assert dayHash == self.slotHash
 
         elif op in self.SLOT_TXS:
-            slot = TimeSlot(**self.rawdata)
+            slot = TimeSlot(**self.txdata)
             slotHash = slot.getHash(header=op)
             assert slotHash == self.slotHash
 

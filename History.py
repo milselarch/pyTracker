@@ -125,7 +125,7 @@ class History(TxtHistory.History):
             """, (username,))
 
             self.cursor.execute("""
-                INSERT INTO servers (
+                REPLACE INTO servers (
                     username, server, priority,
                     accessToken, refreshToken, passlength
                 ) VALUES (?, ?, ?, ?, ?, ?)
