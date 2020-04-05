@@ -54,7 +54,7 @@ class TimeSlot(object):
         self.ID = ID
 
         self.syncID = syncID
-        self.syncHash = syncHash,
+        self.syncHash = syncHash
         self.syncStamp = syncStamp
 
         self.slotHash = slotHash

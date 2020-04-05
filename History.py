@@ -399,9 +399,8 @@ class History(TxtHistory.History):
         for timeslot in slotsUnmade:
             self._slotTransact(
                 timeslot, operation=QTYPES.MAKE_SLOT,
-                updateStamp=timeslot.stamp,
-                slotHash=timeslot.slotHash,
-                commit=False
+                updateStamp=timeslot.stamp, commit=False,
+                slotUpdate=True
             )
 
         self.database.commit()
@@ -948,25 +947,10 @@ class History(TxtHistory.History):
         cursor = self.database.cursor()
         slotStamp = self.stampMake()
 
-        cursor.execute("""
-            UPDATE timeslots
-            SET
-                slotHash = ?, stamp = ?, title = ?,
-                duration = ?, surplus = ?, ordering = ?,
-                updateStamp = ?, syncID = ?, syncHash = ?,
-                syncStamp = ?
-            WHERE ID = ?
-        """, (
-            slotHash, slot.stamp, slot.name, slot.duration,
-            slot.surplus, slot.ordering, slotStamp,
-            slot.syncID, slot.syncHash, slot.syncStamp,
-            slot.ID
-        ))
-
         self._slotTransact(
             slot=slot, operation=operation,
             updateStamp=slotStamp, slotHash=slotHash,
-            cursor=cursor, commit=False
+            cursor=cursor, commit=False, slotUpdate=True
         )
 
         if commit:
@@ -1075,14 +1059,23 @@ class History(TxtHistory.History):
 
     def _slotTransact(
         self, slot, operation, updateStamp,
-        slotHash=None, cursor=None, commit=False
+        slotHash=None, cursor=None, commit=False,
+        slotUpdate=False
     ):
+        assert type(slotUpdate) is bool
+        computed = slot.getHash(operation)
+
         if slotHash is None:
-            slotHash = slot.getHash(operation)
+            slotHash = computed
         if cursor is None:
             cursor = self.cursor
 
-        assert slotHash == slot.getHash(operation)
+        try:
+            assert slotHash == computed
+        except AssertionError as e:
+            print('HASH ASSERT FAILED')
+            print(slotHash, computed, operation, slot.toDict())
+            raise e
 
         cursor.execute("""
            INSERT INTO transactions (
@@ -1092,6 +1085,23 @@ class History(TxtHistory.History):
             slot.ID, updateStamp, slotHash, operation,
             conf["ID"], slot.encode()
         ))
+
+        if slotUpdate is True:
+            assert type(slot.ID) is int
+            cursor.execute("""
+                UPDATE timeslots
+                SET
+                    slotHash = ?, stamp = ?, title = ?,
+                    duration = ?, surplus = ?, ordering = ?,
+                    updateStamp = ?, syncID = ?, syncHash = ?,
+                    syncStamp = ?
+                WHERE ID = ?
+            """, (
+                slotHash, slot.stamp, slot.name, slot.duration,
+                slot.surplus, slot.ordering, updateStamp,
+                slot.syncID, slot.syncHash, slot.syncStamp,
+                slot.ID
+            ))
 
         if commit is True:
             self.database.commit()
