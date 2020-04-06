@@ -165,20 +165,21 @@ class DataApp(dk.PlusFrame):
         return True
 
     def pollQueue(self):
-        self.loadIcon.setstatus(self.threadHist.isBusy())
+        status = self.threadHist.isBusy()
+        self.loadIcon.setstatus(status)
 
         if self.readQueue.empty():
-            self.after(100, self.pollQueue)
-            return
+            return self.after(100, self.pollQueue)
 
-        response = self.readQueue.get()
-        request = response['request']
+        with self.threadHist:
+            response = self.readQueue.get()
+            request = response['request']
 
-        if 'callback' in request:
-            callback = request['callback']
-            callback(response)
+            if 'callback' in request:
+                callback = request['callback']
+                callback(response)
 
-        self.after(20, self.pollQueue)
+        return self.after(20, self.pollQueue)
 
     def loadGraph(self, data):
         if not (data['error'] is False):

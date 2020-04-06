@@ -2,6 +2,24 @@ import collections
 import copy
 
 
+class Boolean(object):
+    def __init__(self, value=True):
+        assert type(value) is bool
+        self.value = value
+
+    def set(self):
+        self.value = True
+
+    def unset(self):
+        self.value = False
+
+    def __bool__(self):
+        return self.value
+
+    def __eq__(self, other):
+        return self.value == other
+
+
 class Enum(object):
     def __init__(self, *names):
         self.names = names

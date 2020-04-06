@@ -428,6 +428,9 @@ class HourLabel(dk.PlusFrame):
             day=day
         )
 
+        # reset undo / redo stack
+        self.nameEdit.edit_reset()
+
     def load(
         self, ID, name, duration, surplus,
         isDental=False, day=None
@@ -498,7 +501,7 @@ class HourLabel(dk.PlusFrame):
             background='white', relief='flat',
             font=self.font, fg='grey42', highlightcolor='white',
             selectbackground='grey32', selectborderwidth=0,
-            highlightthickness=0
+            highlightthickness=0, undo=True
         )
 
         self.nameEdit.bind('<Control-a>', self.selectEditName)

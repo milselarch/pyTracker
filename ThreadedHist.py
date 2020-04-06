@@ -1,5 +1,6 @@
 import threading
 import traceback
+import mTypes
 import time
 import sys
 
@@ -15,10 +16,19 @@ class ThreadedHist(threading.Thread):
         self.history = History.History()
         self.inputQueue = writer
         self.outputQueue = reader
+
+        self.callbacking = mTypes.Boolean(False)
         self.processing = False
 
     def __len__(self):
         return len(self.history)
+
+    def __enter__(self, *args):
+        assert not self.callbacking
+        self.callbacking = True
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.callbacking = False
 
     def __getitem__(self, item):
         if type(item) == int:
@@ -62,6 +72,8 @@ class ThreadedHist(threading.Thread):
         if not self.inputQueue.empty():
             return True
         elif not self.outputQueue.empty():
+            return True
+        elif self.callbacking:
             return True
         elif self.processing:
             return True
@@ -181,7 +193,6 @@ class ThreadedHist(threading.Thread):
     def run(self):
         while True:
             time.sleep(0.1)
-            # print(f"WAITPTATTO {time.time()}")
 
             if self.inputQueue.empty():
                 time.sleep(0.1)
@@ -189,10 +200,9 @@ class ThreadedHist(threading.Thread):
 
             self.processing = True
             request = self.inputQueue.get()
-            print('RQUEST', request)
             cmd = request['cmd']
-            response = {'cmd': cmd, 'request': request}
 
+            response = {'cmd': cmd, 'request': request}
             self.safeHandleRequest(request, response)
             self.outputQueue.put(response)
             self.processing = False
