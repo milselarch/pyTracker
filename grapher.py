@@ -451,7 +451,6 @@ class histGraph(Frame):
 
         self.updatable = True
 
-
     def onCnvPress(self,event):
         self.canvas.update_idletasks()
         canvasx = self.canvas.canvasx(event.x)
@@ -459,23 +458,31 @@ class histGraph(Frame):
         self.onMasterClick(day)
                 
     def drawQuotaLines(self):
+        baseLine = self.baseLine
+
         for k in range(1,5):
-            self.canvas.create_line(
-                (0
-                ,self.baseLine-3*k*self.hourHeight-1
-                ,self.scrollWidth
-                ,self.baseLine-3*k*self.hourHeight-1
-                )
-                ,fill='white', dash=(4,4)
-                )
-            self.canvas.create_line(
-                (0
-                ,self.baseLine+3*k*self.cHourHeight+self.botSep
-                ,self.scrollWidth
-                ,self.baseLine+3*k*self.cHourHeight+self.botSep
-                )
-                ,fill='white', dash=(4,4)
-                )
+            cHourHeight = 3 * k * self.cHourHeight
+            cHourHeight += baseLine + self.botSep
+            hourHeight = baseLine - 3 * k * self.hourHeight - 1
+
+            self.canvas.create_line((
+                0, hourHeight,
+                self.scrollWidth, hourHeight
+            ),
+                fill='white', dash=(4,4),
+                tags=('quota_lines',)
+            )
+
+            self.canvas.create_line((
+                0, cHourHeight,
+                self.scrollWidth, cHourHeight
+            ),
+                fill='white', dash=(4,4),
+                tags=('quota_lines',)
+            )
+
+    def raiseQuotaLines(self):
+        self.canvas.tag_raise('quota_lines')
 
     def drawDebtGap(self):
         coords = (

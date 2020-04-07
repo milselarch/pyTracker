@@ -44,6 +44,7 @@ class HistBar(object):
             self.resetAllCarries()
 
         self.render()
+        self.grapher.raiseQuotaLines()
 
     def resetCarries(self):
         self.cHours = None
@@ -263,10 +264,10 @@ class HistBar(object):
         # print("HOURS", hours)
         # hours -= walks
 
-        if day.getValid() == True:
+        if day.getValid():
             fill = '#417aeb'
         else:
-            # print("INVAIDDD")
+            # print("INVALID")
             fill = '#e84444'  # '#f65050'
 
         zeroHeight = 0

@@ -1,6 +1,7 @@
 from tkinter import *
 from PIL import ImageTk
 
+import tkinter
 import platform
 import datetime
 import random
@@ -18,7 +19,7 @@ class HourLabel(dk.PlusFrame):
 
     def __init__(
         self, master, cmdWriter, selectable,
-        slotInfo, infoBox, *args, day=None, **kwargs
+        slotInfo, infoBox, day=None
     ):
         dk.PlusFrame.__init__(self, master)
         self.__class__.labelIndex += 1
@@ -505,6 +506,7 @@ class HourLabel(dk.PlusFrame):
         )
 
         self.nameEdit.bind('<Control-a>', self.selectEditName)
+        self.nameEdit.bind('<Control-v>', self.pastIntoEditName)
         self.nameEdit.grid(
             row=100, column=100, padx=(self.innerLeftPad, self.rightPad),
             pady=3, sticky='nsew'
@@ -613,6 +615,24 @@ class HourLabel(dk.PlusFrame):
 
     def selectEditName(self, event):
         self.nameEdit.tag_add("sel", "1.0", "end")
+        return "break"
+
+    def pastIntoEditName(self, event):
+        clipboard_text = self.clipboard_get()
+        firstIndex = self.nameEdit.index('insert')
+
+        try:
+            finalIndex = self.nameEdit.index("sel.last")
+            firstIndex = self.nameEdit.index("sel.first")
+            self.nameEdit.edit_modified(False)
+            self.nameEdit.delete(firstIndex, finalIndex)
+            self.nameEdit.edit_modified(False)
+        except tkinter.TclError:
+            pass
+
+        print('START INDEX', firstIndex)
+        self.nameEdit.insert(firstIndex, clipboard_text)
+        self.nameEdit.edit_separator()
         return "break"
 
     def onDelete(self, *args):
