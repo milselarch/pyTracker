@@ -2,6 +2,17 @@ import collections
 import copy
 
 
+class Dict(dict):
+    def extend(self, other, overwrite=False):
+        """
+        basically dict.update(other), but keys
+        from other cannot already be present
+        """
+        for key in other:
+            assert overwrite or (key not in self)
+            self[key] = other[key]
+
+
 class Boolean(object):
     def __init__(self, value=True):
         assert type(value) is bool

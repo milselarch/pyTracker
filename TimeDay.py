@@ -2,36 +2,27 @@ import copy
 import threading
 import datetime
 import hashlib
-import CmdTypes
-from mTypes import FrozenDict
-import mTypes
 import sqlite3
 import config
 import time
 import json
 import re
 
-conf = config.config()
-
-QTYPES = CmdTypes.CmdTypes
-
-"""
-v0-20:
-------------------------------------
-added public option slots and validation
-
-v0-10:
-------------------------------------
-added self.filename, recording filename when opening
-"""
-import dateutil.parser as dparser
-import datetime
+import CmdTypes
+import Hashable
 import TimeSlot
+import mTypes
 
+from overrides import overrides
+
+from mTypes import FrozenDict
+
+conf = config.config()
+QTYPES = CmdTypes.CmdTypes
 Datetime = datetime.datetime
 
 
-class Day(object):
+class Day(Hashable.Hashable):
     RECORDS = {}
     FLAGS = mTypes.Enum('B', 'W', 'F')
     FLAG_DEPLETES = {FLAGS.B: 2, FLAGS.W: 2, FLAGS.F: 1}
@@ -43,7 +34,9 @@ class Day(object):
         timeSlots=None, asEpochDays=False, syncID=None,
         syncHash=None, syncStamp=None
     ):
+        super().__init__(syncHash, syncStamp, syncID)
         # print("FFS", fake, editable)
+
         if not fake:
             assert type(ID) == int
         else:
@@ -74,10 +67,6 @@ class Day(object):
         self.reasons = reasons
         self.valid = valid
         self.fake = fake
-
-        self.syncID = syncID
-        self.syncHash = syncHash,
-        self.syncStamp = syncStamp
 
         self.callbacks = []
         self.dentalSessions = None
@@ -216,43 +205,34 @@ class Day(object):
     def _encode(self):
         return str(self.toDict())
 
-    def encode(self):
-        return self.jsonEncode()
+    @overrides
+    def toHashableDict(self):
+        reasons = self.getReasons()
+        assert type(reasons) == str
 
-    def jsonEncode(self, item=None):
-        item = self.toDict() if item is None else item
-        json_string = json.dumps(item, sort_keys=True)
-        return json_string
-
-    def pyToJson(self, item=None):
-        item = self.toDict() if item is None else item
-        json_string = self.jsonEncode(item)
-        json_object = json.loads(json_string)
-        return json_object
+        return mTypes.Dict(
+            date=self.date,
+            reasons=reasons,
+            valid=self.valid
+        )
 
     def toDict(self):
         reasons = self.getReasons()
         assert type(reasons) == str
 
-        return {
-            'date': self.date,
-            'reasons': reasons,
-            'valid': self.valid,
+        rawData = self.toHashableDict()
+        rawData.extend(self.toSyncDict())
+        return rawData
 
-            'syncID': self.syncID,
-            'syncHash': self.syncHash,
-            'syncStamp': self.syncStamp
-        }
+    def toExtraDict(self):
+        rawData = self.toDict()
+        rawData.extend(dict(
+            ID=self.ID,
+            timeSlots=self.timeSlots,
+            debt=self.getDebt()
+        ))
 
-    def toDictExtras(self):
-        return {
-            'ID': self.ID,
-            'date': self.date,
-            'timeSlots': self.timeSlots,
-            'reasons': self.reasons,
-            'valid': self.valid,
-            'debt': self.getDebt()
-            }
+        return rawData
 
     def getDebtHours(self):
         return self.getDebt(False)

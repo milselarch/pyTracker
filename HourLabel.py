@@ -685,7 +685,8 @@ class HourLabel(dk.PlusFrame):
         else:
             groups = matches.groups()
             hours, minutes, seconds = [
-                0 if group == '' else int(group) for group in groups
+                0 if group == '' else int(group)
+                for group in groups
             ]
 
             #print("GROUS", groups)

@@ -1,22 +1,19 @@
-import copy
-import threading
 import datetime
 import hashlib
 import CmdTypes
-from mTypes import FrozenDict
-import mTypes
-import sqlite3
 import config
-import time
-import json
-import re
+
+import Hashable
+import mTypes
+
+from overrides import overrides
 
 conf = config.config()
 QTYPES = CmdTypes.CmdTypes
 Datetime = datetime.datetime
 
 
-class TimeSlot(object):
+class TimeSlot(Hashable.Hashable):
     def __init__(
         self, parentDay=None, name='', duration=0, surplus=0,
         epochDays=None, ID=None, ordering=None, stamp=None,
@@ -24,6 +21,8 @@ class TimeSlot(object):
         deleted=False, syncID=None, syncHash=None,
         syncStamp=None, saved=True, slotHash=None
     ):
+        super().__init__(syncHash, syncStamp, syncID)
+
         if durationAsHours:
             duration *= 3600
         if epochDays is None and parentDay is not None:
@@ -52,10 +51,6 @@ class TimeSlot(object):
         self.deleted = deleted
         self.stamp = stamp
         self.ID = ID
-
-        self.syncID = syncID
-        self.syncHash = syncHash
-        self.syncStamp = syncStamp
 
         self.slotHash = slotHash
 
@@ -120,44 +115,31 @@ class TimeSlot(object):
         self.day.slotAdd(self)
         self.bound = True
 
-    def toDict(self):
-        return {
-            'stamp': self.stamp,
-
-            'name': self.name,
-            'epochDays': self.epochDays,
-            'duration': self.duration,
-            'surplus': self.surplus,
-            'ordering': self.ordering,
-            'deleted': self.deleted,
-
-            'syncID': self.syncID,
-            'syncHash': self.syncHash,
-            'syncStamp': self.syncStamp
-        }
-
     def _encode(self):
         return str(self.toDict())
 
-    def encode(self):
-        return self.jsonEncode()
+    @overrides
+    def toHashableDict(self):
+        return mTypes.Dict(
+            name=self.name,
+            stamp=self.stamp,
+            surplus=self.surplus,
+            ordering=self.ordering,
+            epochDays=self.epochDays,
+            duration=self.duration,
+            deleted=self.deleted,
+        )
 
-    def jsonEncode(self, item=None):
-        item = self.toDict() if item is None else item
-        json_string = json.dumps(item, sort_keys=True)
-        return json_string
-
-    def pyToJson(self, item=None):
-        item = self.toDict() if item is None else item
-        json_string = self.jsonEncode(item)
-        json_object = json.loads(json_string)
-        return json_object
+    def toDict(self):
+        rawData = self.toHashableDict()
+        rawData.extend(self.toSyncDict())
+        return rawData
 
     def getSwapEncode(self, slot1, slot2):
-        return self.jsonEncode({
-            'slot1': slot1.toDict(),
-            'slot2': slot2.toDict()
-        }).encode()
+        return self.jsonEncode(dict(
+            slot1=slot1.toHashableDict(),
+            slot2=slot2.toHashableDict()
+        )).encode()
 
     def getSwapHash(self, slot1, slot2, header=""):
         encoding = self.getSwapEncode(slot1, slot2)

@@ -175,6 +175,8 @@ class histGraph(Frame):
 
     def putPingOrUpdateRequest(self):
         assert not self.connectReqOngoing
+        print('PING POTATO')
+
         self.connectReqOngoing = self.master.putRequest({
             'cmd': QTYPES.SERVER_PING_OR_UPDATE,
             'callback': self.onServerPing

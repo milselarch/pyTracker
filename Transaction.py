@@ -5,14 +5,18 @@ import TimeSlot
 import hashlib
 import json
 import copy
-import ast
+
+import Hashable
+import mTypes
+
+from overrides import overrides
 
 QTYPES = CmdTypes.CmdTypes
 TimeSlot = TimeSlot.TimeSlot
 Day = TimeDay.Day
 
 
-class Transaction(object):
+class Transaction(Hashable.Hashable):
     GENESIS_HASH = '0'
 
     def __init__(
@@ -20,6 +24,8 @@ class Transaction(object):
         syncHash=None, syncStamp=None, syncID=None,
         localID=None
     ):
+        super().__init__(syncHash, syncStamp, syncID)
+
         assert type(rawdata) is str
         txdata = json.loads(rawdata)
 
@@ -43,11 +49,6 @@ class Transaction(object):
         return copy.deepcopy(self.txdata)
 
     @staticmethod
-    def stampNow():
-        timenow = int(time.time() * 1000)
-        return timenow
-
-    @staticmethod
     def getHash(*args, length=32):
         m = hashlib.shake_128()
         for arg in args:
@@ -63,46 +64,42 @@ class Transaction(object):
             QTYPES.EDIT_SLOT
         )
 
-    def getSyncHashFromPrev(self, prevHash):
+    def verifyHash(self):
         op = self.operation
 
-        if op == QTYPES.SWAP_SLOTS:
+        if op == QTYPES.DAY_EDIT:
+            day = Day(**self.txdata)
+            dayHash = day.getHash(header=op)
+            assert dayHash == self.slotHash
+
+        elif op == QTYPES.SWAP_SLOTS:
             """
-            {'slot1': {'name': 'ALGTR: investigate OHLCV discrepency',
+            {'slot1': {'name': 'ALGTR: OHLCV discrepency',
             'duration': 3600, 'surplus': 1, 'ordering': 1578502622,
             'stamp': 1578504183, 'deleted': False, 'syncID': None},
             'slot2': {'name': 'pyTracker: connection ping backend',
             'duration': 1501, 'surplus': 1, 'ordering': 1578504183,
             'stamp': 1578502622, 'deleted': False, 'syncID': None}}
             """
-            slot1 = TimeSlot(**self.txdata['slot1'])
-            slot2 = TimeSlot(**self.txdata['slot2'])
+            slot1 = TimeSlot(tieToParent=False, **self.txdata['slot1'])
+            slot2 = TimeSlot(tieToParent=False, **self.txdata['slot2'])
             swaphash = TimeSlot.getSwapHash(slot1, slot2, op)
             assert swaphash == self.slotHash
 
-        elif op == QTYPES.DAY_EDIT:
-            day = Day(**self.txdata)
-            dayHash = day.getHash(header=op)
-            assert dayHash == self.slotHash
-
         elif op in self.SLOT_TXS:
-            slot = TimeSlot(**self.txdata)
+            slot = TimeSlot(tieToParent=False, **self.txdata)
             slotHash = slot.getHash(header=op)
             assert slotHash == self.slotHash
 
         else:
             raise NotImplementedError
 
+    def getSyncHashFromPrev(self, prevHash, verify=True):
+        assert not verify or self.verifyHash()
         assert self.syncID is not None
+
         return self.getHash(
             prevHash, self.syncID, self.slotHash
-        )
-
-    def syncInfoFilled(self):
-        return (
-            (self.syncID is not None) and
-            (self.syncStamp is not None) and
-            (self.syncHash is not None)
         )
 
     def setSyncHashFromPrev(self, prevHash=0):
@@ -110,42 +107,27 @@ class Transaction(object):
         self.syncHash = self.getSyncHashFromPrev(prevHash)
         return self.syncHash
 
-    def setSyncHash(self, syncHash):
-        self.syncHash = syncHash
-
-    def setSyncID(self, syncID):
-        self.syncID = syncID
-
-    def setSyncStamp(self, syncStamp=None):
-        if syncStamp is None:
-            syncStamp = self.stampNow()
-
-        assert self.syncStamp is None
-        self.syncStamp = syncStamp
-
-    def fillSyncInfo(self, syncID, syncHash, syncStamp=None):
-        self.setSyncID(syncID)
-        self.setSyncStamp(syncStamp)
-        self.setSyncHash(syncHash)
+    @overrides
+    def toHashableDict(self):
+        return mTypes.Dict(
+            origin=self.origin,
+            slotHash=self.slotHash,
+            operation=self.operation,
+            rawdata=self.rawdata
+        )
 
     def toDict(self):
-        return {
-            'origin': self.origin,
-            'slotHash': self.slotHash,
-            'operation': self.operation,
-            'rawdata': self.rawdata,
-            'syncHash': self.syncHash,
-            'syncStamp': self.syncStamp,
-            'syncID': self.syncID
-        }
+        rawData = self.toHashableDict()
+        rawData.extend(self.toSyncDict())
+        return rawData
 
     def toExtraDict(self):
-        data = self.toDict()
-        data.update({
-            'localID': self.localID
-        })
+        rawData = self.toDict()
+        rawData.extend(dict(
+            localID=self.localID
+        ))
 
-        return data
+        return rawData
 
     def __eq__(self, other):
         return self.toDict() == other.toDict()

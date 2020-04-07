@@ -20,12 +20,15 @@ data/config.yml
 .idea
 .idea/
 .idea/*
-data/config.yml
+.vscode
+.vscode/*
 
 slot history.txt
 history.db
-history.db-journal
+
 *.db
-*.txt
+*.db-journal
 *.test.*
+
+*.txt
 !requirements.txt
