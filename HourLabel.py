@@ -502,9 +502,11 @@ class HourLabel(dk.PlusFrame):
             background='white', relief='flat',
             font=self.font, fg='grey42', highlightcolor='white',
             selectbackground='grey32', selectborderwidth=0,
-            highlightthickness=0, undo=True
+            highlightthickness=0, undo=True,
+            autoseparators=True
         )
 
+        self.nameEdit.bind('<Control-y>', self.redoEditName)
         self.nameEdit.bind('<Control-a>', self.selectEditName)
         self.nameEdit.bind('<Control-v>', self.pastIntoEditName)
         self.nameEdit.grid(
@@ -613,6 +615,14 @@ class HourLabel(dk.PlusFrame):
         self.editBox.columnconfigure(100, weight=1)
         self.editWhite.columnconfigure(100, weight=1)
 
+    def redoEditName(self, event):
+        try:
+            self.nameEdit.edit_redo()
+        except tkinter.TclError as e:
+            pass
+
+        return "break"
+
     def selectEditName(self, event):
         self.nameEdit.tag_add("sel", "1.0", "end")
         return "break"
@@ -622,10 +632,12 @@ class HourLabel(dk.PlusFrame):
         start = self.nameEdit.index('insert')
 
         try:
+            # try to replace selection with clipboard
             end = self.nameEdit.index("sel.last")
             start = self.nameEdit.index("sel.first")
             self.nameEdit.replace(start, end, clipboard_text)
         except tkinter.TclError:
+            # otherwise just insert clipboard text into nameEdit
             self.nameEdit.insert(start, clipboard_text)
             self.nameEdit.edit_modified(False)
 
