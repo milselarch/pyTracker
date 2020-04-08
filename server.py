@@ -64,6 +64,7 @@ def login():
     response['refresh_token'] = refresh_token
     return jsonify(response), 200
 
+
 # Refresh token endpoint. This will generate a new access token from
 # the refresh token, but will mark that access token as non-fresh,
 # as we do not actually verify a password in this endpoint.
@@ -74,6 +75,7 @@ def refresh():
     new_token = create_access_token(identity=current_user, fresh=False)
     ret = {'access_token': new_token}
     return jsonify(ret), 200
+
 
 # Fresh login endpoint. This is designed to be used if we need to
 # make a fresh token for a user (by verifying they have the
@@ -124,10 +126,10 @@ def ping():
 def last_update():
     identity = get_jwt_identity()
     user = database.identityLogin(identity)
-    last_tx = user.getLastestTx()
+    last_tx = user.getLatestTx()
     ret = {
         'success': True, 'valid': True,
-        'lastTx': last_tx
+        'lastTx': last_tx.toExtraDict()
     }
 
     return jsonify(ret), 200
@@ -139,7 +141,7 @@ def push_transactions():
     identity = get_jwt_identity()
     user = database.identityLogin(identity)
     client_last_tx = request.json.get('last_tx', None)
-    last_tx = user.getLastestTx()
+    last_tx = user.getLatestTx()
 
     rawTransactions = request.json.get('transactions', [])
     response = {'error': False, 'caughtup': False}
@@ -149,6 +151,8 @@ def push_transactions():
         client_last_tx = Transaction(**client_last_tx)
 
     if client_last_tx != last_tx:
+        print(f'CLIENT-TX {client_last_tx.toDict()}')
+        print(f'LAST_TC {last_tx.toDict()}')
         response['error'] = QTYPES.TX_PUSH_MISMATCH
         response['caughtup'] = False
         return jsonify(response), 200
@@ -167,6 +171,7 @@ def push_transactions():
         transaction.toExtraDict() for transaction in syncs
     ]
 
+    response['caughtup'] = True
     return jsonify(response), 200
 
 

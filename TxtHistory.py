@@ -1,6 +1,7 @@
 import TimeDay
 import TimeSlot
 
+from collections import deque
 import datetime
 import config
 import re
@@ -27,8 +28,12 @@ class History(object):
         self.lastFilename = None
         self.filename = None
         self.loadType = None
-        self.days = []
+        self._days = deque([])
         self.mapping = {}
+
+    @property
+    def days(self):
+        return self._days
 
     def __len__(self):
         return len(self.days)
@@ -250,6 +255,23 @@ class History(object):
         currentDay.nextDay = day
         day.prevDay = currentDay
         self.days.append(day)
+        self.mapping[day.date] = day
+        return True
+
+    def revChainDay(self, day):
+        if len(self.days) == 0:
+            self.days.append(day)
+            return False
+
+        firstDay = self.days[0]
+        epochDays = day.getEpochDays()
+        currentEpochDays = firstDay.getEpochDays()
+        assert epochDays == currentEpochDays + 1
+
+        day.nextDay = firstDay
+        firstDay.prevDay = day
+        self.days.appendleft(day)
+        self.mapping[day.date] = day
         return True
 
     def patchDays(self, days, editable=None):
@@ -407,10 +429,13 @@ class History(object):
 
         days = self.patchDays(days[::-1])
         # days = self.fillDebt(days)
-        self.days = days
+        self.assignDays(days)
 
         if output:
             return
+
+    def assignDays(self, days):
+        self._days = deque(days)
 
     def exportFile(self, fileobj):
         strdays = []

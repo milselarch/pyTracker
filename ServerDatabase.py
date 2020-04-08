@@ -24,8 +24,8 @@ class User(object):
     def assignDatabase(self, database):
         self.database = database
 
-    def getLastestTx(self):
-        return self.database.getLastestTx(self.username)
+    def getLatestTx(self):
+        return self.database.getLatestTx(self.username)
 
     def pushTransactions(self, transactions):
         assert self.database is not None
@@ -80,11 +80,11 @@ class ServerDatabase(object):
             for i in range(length)
         )
 
-    def getLastestTx(self, username):
+    def getLatestTx(self, username):
         self.executeQuery("""
             SELECT
-                ID, stamp, hash, origin,
-                operation, data
+                ID, stamp, localhash, hash, origin,
+                operation, data, localID
             FROM transactions WHERE username = %s
             ORDER BY stamp DESC LIMIT 1
         """, (username,))
@@ -93,15 +93,17 @@ class ServerDatabase(object):
         if result is None:
             return None
 
-        ID, stamp, hash, origin, operation, data = result
+        (ID, stamp, localHash,
+            syncHash, origin, operation, data, localID
+         ) = result
+
         transaction = Transaction(
-            origin=origin, slotHash=hash, rawdata=data,
-            operation=operation, syncHash=True, syncID=ID,
-            syncStamp=stamp
+            origin=origin, slotHash=localHash, rawdata=data,
+            operation=operation, syncHash=syncHash, syncID=ID,
+            syncStamp=stamp, localID=localID
         )
 
-        rawtx = transaction.toDict()
-        return rawtx
+        return transaction
 
     def identityLogin(self, identity):
         username, origin = identity.split('-')
@@ -193,7 +195,7 @@ class ServerDatabase(object):
         self.executeQuery("""
             SELECT 
                 ID, stamp, localhash, hash,
-                origin, operation, data
+                origin, operation, data, localID
             FROM transactions
             WHERE username = %s
             ORDER BY ID DESC LIMIT 1
@@ -201,16 +203,16 @@ class ServerDatabase(object):
 
         result = self.cursor.fetchone()
         if result is not None:
-            ID, stamp, lhash, shash, origin, op, data = result
+            ID, stamp, lhash, shash, origin, op, data, localID = result
             return Transaction(
                 origin=origin, slotHash=lhash, operation=op,
                 rawdata=data, syncHash=shash, syncStamp=stamp,
-                syncID=ID
+                syncID=ID, localID=localID
             )
         else:
             return None
 
-    def pushTransactions(self, username, transactions):
+    def pushTransactions(self, username, transactions, commit=True):
         txID, prevHash = 0, Transaction.GENESIS_HASH
         lastTx = self.getLastSync(username)
         txparams = []
@@ -222,22 +224,25 @@ class ServerDatabase(object):
         for tx in transactions:
             txID += 1
             assert isinstance(tx, Transaction)
-            syncHash = tx.getSyncHashFromPrev(prevHash)
-            tx.fillSyncInfo(txID, syncHash)
+            tx.makeSyncInfo(txID, prevHash)
 
             txparams.append([
-                tx.syncStamp, tx.slotHash, tx.syncHash,
-                username, tx.origin, tx.operation, tx.rawdata
+                tx.syncID, tx.syncStamp, tx.slotHash, tx.syncHash,
+                username, tx.origin, tx.operation, tx.rawdata,
+                tx.localID
             ])
 
             prevHash = tx.syncHash
 
         self.executeMany("""
             INSERT INTO transactions (
-                stamp, localhash, hash, username, origin,
-                operation, data
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ID, stamp, localhash, hash, username, origin,
+                operation, data, localID
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, txparams)
+
+        if commit:
+            self.database.commit()
 
         return transactions
 
@@ -249,7 +254,7 @@ class ServerDatabase(object):
         self.executeQuery("""
             SELECT 
                 ID, stamp, localhash, hash,
-                origin, operation, data
+                origin, operation, data, localID
             FROM transactions
             WHERE username = %s AND ID > %s
             ORDER BY ID ASC
@@ -260,11 +265,11 @@ class ServerDatabase(object):
             if result is None:
                 break
 
-            ID, stamp, lhash, shash, origin, op, data = result
+            ID, stamp, lhash, shash, origin, op, data, localID = result
             transactions.append(Transaction(
                 origin=origin, slotHash=lhash, operation=op,
                 rawdata=data, syncHash=shash, syncStamp=stamp,
-                syncID=ID
+                syncID=ID, localID=localID
             ))
 
         return transactions
@@ -273,18 +278,18 @@ class ServerDatabase(object):
         self.executeQuery("""
             SELECT 
                 ID, stamp, localhash, hash,
-                origin, operation, data
+                origin, operation, data, localID
             FROM transactions
             WHERE username = %s AND ID = %s
             LIMIT 1
         """, (username, tx.syncID))
 
         result = self.cursor.fetchone()
-        ID, stamp, lhash, shash, origin, op, data = result
+        ID, stamp, lhash, shash, origin, op, data, localID = result
         transaction = Transaction(
             origin=origin, slotHash=lhash, operation=op,
             rawdata=data, syncHash=shash, syncStamp=stamp,
-            syncID=ID
+            syncID=ID, localID=localID
         )
 
         assert transaction == tx

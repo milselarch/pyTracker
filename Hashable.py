@@ -5,7 +5,14 @@ import mTypes
 
 
 class Hashable(object):
+    LAST_STAMP = None
+
     def __init__(self, syncHash=None, syncStamp=None, syncID=None):
+        if syncStamp is not None:
+            syncStamp = int(syncStamp)
+        if syncID is not None:
+            syncID = int(syncID)
+
         self.syncHash = syncHash
         self.syncStamp = syncStamp
         self.syncID = syncID
@@ -34,10 +41,29 @@ class Hashable(object):
         json_object = json.loads(json_string)
         return json_object
 
-    @staticmethod
-    def stampNow():
+    @classmethod
+    def stampNow(cls, delay=False, virtual=True):
+        if delay:
+            time.sleep(0.001)
+
         timenow = int(time.time() * 1000)
+
+        if cls.LAST_STAMP is None:
+            cls.LAST_STAMP = timenow
+        elif virtual and timenow <= cls.LAST_STAMP:
+            cls.LAST_STAMP += 1
+            timenow = cls.LAST_STAMP
+
+        cls.LAST_STAMP = timenow
         return timenow
+
+    @classmethod
+    def makeStamps(cls, *args, num=2, **kwargs):
+        stamps = []
+        for k in range(num):
+            stamps.append(cls.stampNow(*args, **kwargs))
+
+        return stamps
 
     def syncInfoFilled(self):
         return (
@@ -56,6 +82,7 @@ class Hashable(object):
         if syncStamp is None:
             syncStamp = self.stampNow()
 
+        syncStamp = int(syncStamp)
         assert self.syncStamp is None
         self.syncStamp = syncStamp
 

@@ -262,9 +262,11 @@ class Day(Hashable.Hashable):
         if operation == QTYPES.MAKE_SLOT:
             assert refslot is None
             self.slotAdd(newslot)
+
         elif refslot is None:
             print(f'WARNING: REF SLOT NONE')
             return False
+
         elif operation == QTYPES.EDIT_SLOT:
             assert not newslot.deleted
             refslot.updateToMatch(newslot)
@@ -378,6 +380,16 @@ class Day(Hashable.Hashable):
                 callback(self, None, QTYPES.DAY_REORDER)
 
         return needsReorder
+
+    def setValid(self, valid):
+        self.valid = valid
+
+    def updateToMatch(self, newDay):
+        self.setComments(newDay.getComments())
+        self.setValid(newDay.valid)
+
+        for callback in self.callbacks:
+            callback(self, None, QTYPES.DAY_EDIT)
 
     def addCallback(self, newCallback, check=True):
         assert check and not (newCallback in self.callbacks)

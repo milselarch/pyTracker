@@ -38,6 +38,13 @@ class TimeSlot(Hashable.Hashable):
         assert epochDays is not None
         assert len(name) > 0
 
+        if stamp is not None:
+            stamp = int(stamp)
+        if ordering is not None:
+            ordering = int(ordering)
+        if duration is not None:
+            duration = int(duration)
+
         self.callbacks = []
         self.day = None
 
@@ -173,6 +180,8 @@ class TimeSlot(Hashable.Hashable):
             self.triggerCallback('name')
 
     def setDuration(self, duration, trigger=True):
+        duration = int(duration)
+
         if duration != self.duration:
             self.duration = duration
         else:
@@ -191,6 +200,8 @@ class TimeSlot(Hashable.Hashable):
             self.triggerCallback('surplus')
 
     def setOrdering(self, ordering, trigger=True):
+        ordering = int(ordering)
+
         if ordering != self.ordering:
             self.ordering = ordering
         else:

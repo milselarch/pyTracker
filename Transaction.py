@@ -18,32 +18,52 @@ Day = TimeDay.Day
 
 class Transaction(Hashable.Hashable):
     GENESIS_HASH = '0'
+    SLOT_TXS = (
+        QTYPES.MAKE_SLOT, QTYPES.DELETE_SLOT,
+        QTYPES.EDIT_SLOT
+    )
 
     def __init__(
-        self, origin, slotHash, operation, rawdata,
+        self, origin, slotHash, operation, rawdata=None,
         syncHash=None, syncStamp=None, syncID=None,
-        localID=None
+        localID=None, txdata=None
     ):
         super().__init__(syncHash, syncStamp, syncID)
+        self._rawdata = None
 
-        assert type(rawdata) is str
-        txdata = json.loads(rawdata)
+        if type(rawdata) is bytes:
+            rawdata = rawdata.decode('utf-8')
+
+        if txdata is None:
+            assert rawdata is not None
+            # assert type(rawdata) is str
+            self.txdata = json.loads(rawdata)
+        else:
+            assert rawdata is None
+            self.txdata = txdata
 
         if syncHash is True:
-            syncHash = slotHash
-
-        self.txdata = txdata
+            raise TypeError
 
         self.origin = origin
         self.slotHash = slotHash
         self.operation = operation
-        self.rawdata = rawdata
 
         self.syncHash = syncHash
         self.syncStamp = syncStamp
         self.syncID = syncID
 
         self.localID = localID
+
+    @property
+    def rawdata(self):
+        if self._rawdata is None:
+            self._rawdata = self.getRawData()
+
+        return self._rawdata
+
+    def getRawData(self):
+        return json.dumps(self.txdata, sort_keys=True)
 
     def getTxData(self):
         return copy.deepcopy(self.txdata)
@@ -57,45 +77,34 @@ class Transaction(Hashable.Hashable):
 
         return m.hexdigest(length)
 
-    @property
-    def SLOT_TXS(self):
-        return (
-            QTYPES.MAKE_SLOT, QTYPES.DELETE_SLOT,
-            QTYPES.EDIT_SLOT
-        )
-
-    def verifyHash(self):
+    def buildItemHash(self):
         op = self.operation
 
         if op == QTYPES.DAY_EDIT:
             day = Day(**self.txdata)
             dayHash = day.getHash(header=op)
-            assert dayHash == self.slotHash
+            return dayHash
 
         elif op == QTYPES.SWAP_SLOTS:
-            """
-            {'slot1': {'name': 'ALGTR: OHLCV discrepency',
-            'duration': 3600, 'surplus': 1, 'ordering': 1578502622,
-            'stamp': 1578504183, 'deleted': False, 'syncID': None},
-            'slot2': {'name': 'pyTracker: connection ping backend',
-            'duration': 1501, 'surplus': 1, 'ordering': 1578504183,
-            'stamp': 1578502622, 'deleted': False, 'syncID': None}}
-            """
             slot1 = TimeSlot(tieToParent=False, **self.txdata['slot1'])
             slot2 = TimeSlot(tieToParent=False, **self.txdata['slot2'])
-            swaphash = TimeSlot.getSwapHash(slot1, slot2, op)
-            assert swaphash == self.slotHash
+            swapHash = TimeSlot.getSwapHash(slot1, slot2, op)
+            return swapHash
 
         elif op in self.SLOT_TXS:
             slot = TimeSlot(tieToParent=False, **self.txdata)
             slotHash = slot.getHash(header=op)
-            assert slotHash == self.slotHash
+            return slotHash
 
         else:
-            raise NotImplementedError
+            raise NotImplemented
+
+    def isValidHash(self):
+        computed = self.buildItemHash()
+        return computed == self.slotHash
 
     def getSyncHashFromPrev(self, prevHash, verify=True):
-        assert not verify or self.verifyHash()
+        assert not verify or self.isValidHash()
         assert self.syncID is not None
 
         return self.getHash(
@@ -107,13 +116,22 @@ class Transaction(Hashable.Hashable):
         self.syncHash = self.getSyncHashFromPrev(prevHash)
         return self.syncHash
 
+    def makeSyncInfo(self, syncID, prevHash, syncStamp=None):
+        assert not self.syncInfoFilled()
+        self.setSyncStamp(syncStamp)
+        self.setSyncID(syncID)
+
+        syncHash = self.getSyncHashFromPrev(prevHash)
+        self.setSyncHash(syncHash)
+
     @overrides
     def toHashableDict(self):
         return mTypes.Dict(
             origin=self.origin,
             slotHash=self.slotHash,
             operation=self.operation,
-            rawdata=self.rawdata
+            rawdata=self.rawdata,
+            localID=self.localID
         )
 
     def toDict(self):
@@ -122,12 +140,12 @@ class Transaction(Hashable.Hashable):
         return rawData
 
     def toExtraDict(self):
-        rawData = self.toDict()
-        rawData.extend(dict(
-            localID=self.localID
-        ))
-
-        return rawData
+        return self.toDict()
 
     def __eq__(self, other):
-        return self.toDict() == other.toDict()
+        try:
+            assert type(other) == self.__class__
+            return self.toHashableDict() == other.toHashableDict()
+        except AssertionError as e:
+            print(f'INCOMPARABLE {other} {type(other)}')
+            raise e

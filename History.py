@@ -1,11 +1,12 @@
-import ServerDatabase
 from Transaction import Transaction
+from collections import deque
 
 import datetime
 import sqlite3
 import time
 import json
 
+import ServerDatabase
 import CmdTypes
 import TxtHistory
 import TimeSlot
@@ -45,7 +46,6 @@ class History(TxtHistory.History):
         self.refresh_token = None
         self.server_has_tx = None
         self.passlength = 8
-        self.days = []
 
     def getDevice(self):
         return conf["ID"]
@@ -476,6 +476,8 @@ class History(TxtHistory.History):
             response = self.getLatestServerTx()
             print('LATEST-TX-RESP', response)
             lastServerTx = response['lastTx']
+            print('LATEST-SERVER-TX', lastServerTx)
+            self.server_has_tx = True
 
         if lastServerTx is None:
             # server has no transactions
@@ -551,10 +553,16 @@ class History(TxtHistory.History):
                 break
 
             localID, origin, slotHash, operation, rawdata = row
-            transactions.append(Transaction(
-                origin=origin, slotHash=slotHash, operation=operation,
-                rawdata=rawdata, localID=localID
-            ))
+            # input(f'TXDATA {rawdata} {type(rawdata)}')
+            try:
+                transactions.append(Transaction(
+                    origin=origin, slotHash=slotHash,
+                    operation=operation, rawdata=rawdata,
+                    localID=localID
+                ))
+            except AssertionError as e:
+                print(f'TX ASSERT FAIL {rawdata} {type(rawdata)}')
+                raise e
 
         return transactions
 
@@ -573,77 +581,63 @@ class History(TxtHistory.History):
             self.syncTransaction(tx, commit=False)
 
         self.database.commit()
+        
+    def isLocallyExisting(self, tx, verifyHash=True):
+        assert tx.localID is not None
+        assert tx.origin is not None
+
+        self.cursor.execute("""
+            SELECT slotHash
+            FROM transactions WHERE 
+                username = ? AND server = ? AND
+                localID = ? AND origin = ?
+        """, (
+            self.username, self.server, tx.slotHash, tx.localID,
+            tx.origin
+        ))
+
+        assert self.cursor.rowcount <= 1
+        if self.cursor.rowcount == 0:
+            return False
+
+        assert self.cursor.rowcount == 1
+        result = self.cursor.fetchone()
+        slotHash = result[0]
+
+        assert not verifyHash or (slotHash == tx.slotHash)
+        return True
+
+    def isLocallyExistingAndSynced(self, tx):
+        assert tx.localID is not None
+
+        self.cursor.execute("""
+            SELECT COUNT(*)
+            FROM transactions WHERE 
+                username = ? AND server = ? AND
+                slotHash = ? AND localID = ?
+        """, (
+            self.username, self.server, tx.slotHash, tx.localID
+        ))
+
+        entries = int(self.cursor.fetchone()[0])
+        assert entries < 1
+        return entries > 0
+
+    def syncTransaction(self, tx, commit=True):
+        if not self.isLocallyExisting(tx):
+            self.onRemoteTxSync(tx)
+        else:
+            self.onLocalTxSync(tx)
+
+        if commit:
+            self.database.commit()
 
     def getMatchingDay(self, epochDays):
         datestr = Day.toDatestring(epochDays)
         day = self.mapping[datestr]
         return day
 
-    def syncTransaction(self, tx, commit=True):
-        assert isinstance(tx, Transaction)
-        assert tx.localID is not None
-        assert tx.syncInfoFilled()
-        item = None
-
-        if tx.operation in tx.SLOT_TXS:
-            newslot = TimeSlot(**tx.txdata)
-            day = self.getMatchingDay(newslot.epochDays)
-
-            if tx.origin == conf['ID']:
-                # sync transaction issued from current machine
-                slot = day.slotFind(newslot)
-                slot.updateToMatch(newslot)
-            else:
-                day.slotTransact(newslot, tx.operation)
-                slot = newslot
-
-            item = slot
-
-            if tx.operation == QTYPES.MAKE_SLOT:
-                self.slotMake(slot, commit=False, desync=False)
-            elif tx.operation == QTYPES.EDIT_SLOT:
-                self.slotEdit(slot, commit=False, desync=False)
-            elif tx.operation == QTYPES.DELETE_SLOT:
-                self.slotDelete(slot, commit=False, desync=False)
-            else:
-                raise TypeError
-
-        elif tx.operation == QTYPES.SWAP_SLOTS:
-            rawslot1 = tx.txdata['slot1']
-            rawslot2 = tx.txdata['slot2']
-            newslot1 = TimeSlot(**rawslot1)
-            newslot2 = TimeSlot(**rawslot2)
-
-            assert newslot1.epochDays == newslot2.epochDays
-            day = self.getMatchingDay(newslot1.epochDays)
-            slot1 = day.slotFind(newslot1)
-            slot2 = day.slotFind(newslot2)
-            day.slotSwap(slot1, slot2)
-
-            self.slotSwapOrder(newslot1, newslot2)
-            item = TimeSlot.SlotPair(slot1, slot2)
-
-        elif tx.operation == QTYPES.DAY_EDIT:
-            day = Day(**tx.txdata)
-
-            if len(self.days) > 0:
-                lastDay = self.days[-1]
-
-                while lastDay.getEpochDays() < day.getEpochDays() - 1:
-                    epochDays = lastDay.getEpochDays() + 1
-                    self.chainDay(TimeDay.Day(
-                        date=epochDays, reasons=[], debt=None,
-                        fake=True, editable=True, asEpochDays=True
-                    ))
-
-                    lastDay = self.days[-1]
-
-                assert lastDay.getEpochDays() == day.getEpochDays() - 1
-                self.dayEdit(day, commit=False, desync=True)
-
-            self.chainDay(day)
-            item = day
-
+    def addTxSync(self, tx, commit=True):
         self.cursor.execute("""
             INSERT INTO syncs (
                 localID, username, server, origin,
@@ -674,9 +668,183 @@ class History(TxtHistory.History):
         if commit:
             self.database.commit()
 
+    def onLocalTxSync(self, tx, commit=True):
+        assert self.isLocallyExisting(tx)
+        assert tx.origin == conf['ID']
+        assert isinstance(tx, Transaction)
+        assert tx.localID is not None
+        assert tx.syncInfoFilled()
+
+        updateStamp1 = self.stampMake()
+        updateStamp2 = self.stampMake()
+        updateStamp = updateStamp1
+        item = None
+
+        if tx.operation in tx.SLOT_TXS:
+            newslot = TimeSlot(**tx.txdata)
+            day = self.getMatchingDay(newslot.epochDays)
+            day.slotTransact(newslot, tx.operation)
+            item = newslot
+
+            self._slotTransact(
+                commit=False, appendTx=False,
+                slot=newslot, operation=tx.operation,
+                updateStamp=updateStamp,
+                slotUpdate=True
+            )
+
+        elif tx.operation == QTYPES.SWAP_SLOTS:
+            rawslot1 = tx.txdata['slot1']
+            rawslot2 = tx.txdata['slot2']
+            newslot1 = TimeSlot(**rawslot1)
+            newslot2 = TimeSlot(**rawslot2)
+
+            day = self.getMatchingDay(newslot1.epochDays)
+            assert newslot1.epochDays == newslot2.epochDays
+            slot1 = day.slotFind(newslot1)
+            slot2 = day.slotFind(newslot2)
+
+            if (slot1 is not None) and (slot2 is not None):
+                orderings = (newslot1.ordering, newslot2.ordering)
+                newOrderings = (slot1.ordering, slot2.ordering)
+
+                if orderings[::-1] == newOrderings:
+                    day.slotSwap(slot1, slot2)
+                elif orderings == newOrderings:
+                    day.slotTransact(newslot1, QTYPES.EDIT_SLOT)
+                    day.slotTransact(newslot2, QTYPES.EDIT_SLOT)
+
+            else:
+                if slot1 is None:
+                    day.slotTransact(newslot1, QTYPES.MAKE_SLOT)
+                if slot2 is None:
+                    day.slotTransact(newslot2, QTYPES.MAKE_SLOT)
+
+            self._swapTransact(
+                newslot1, newslot2, commit=False, slotUpdate=True,
+                appendTx=False, updateStamp1=updateStamp1,
+                updateStamp2=updateStamp2
+            )
+
+        elif tx.operation == QTYPES.DAY_EDIT:
+            item = day = Day(**tx.txdata)
+            self.days[day.date].updateToMatch(day)
+
+            self._dayTransact(
+                day, commit=False, updateStamp=updateStamp,
+                dayUpdate=True, appendTx=False
+            )
+
+        else:
+            raise TypeError(f'UNKNOWN OPERATION {tx.operation}')
+
+        self.addTxSync(tx, commit=False)
+
+        if commit:
+            self.database.commit()
+
         return item
 
+    def onRemoteTxSync(self, tx, commit=True):
+        assert tx.origin != conf['ID']
+        assert isinstance(tx, Transaction)
+        assert tx.localID is not None
+        assert tx.syncInfoFilled()
+        item = None
+
+        if tx.operation in tx.SLOT_TXS:
+            newslot = TimeSlot(**tx.txdata)
+            day = self.getMatchingDay(newslot.epochDays)
+            day.slotTransact(newslot, tx.operation)
+            item = newslot
+
+            if tx.operation == QTYPES.MAKE_SLOT:
+                self.slotMake(newslot, commit=False, desync=False)
+            elif tx.operation == QTYPES.EDIT_SLOT:
+                self.slotEdit(newslot, commit=False, desync=False)
+            elif tx.operation == QTYPES.DELETE_SLOT:
+                self.slotDelete(newslot, commit=False, desync=False)
+            else:
+                raise TypeError
+
+        elif tx.operation == QTYPES.SWAP_SLOTS:
+            rawslot1 = tx.txdata['slot1']
+            rawslot2 = tx.txdata['slot2']
+            newslot1 = TimeSlot(**rawslot1)
+            newslot2 = TimeSlot(**rawslot2)
+
+            assert newslot1.epochDays == newslot2.epochDays
+            day = self.getMatchingDay(newslot1.epochDays)
+            slot1 = day.slotFind(newslot1)
+            slot2 = day.slotFind(newslot2)
+            day.slotSwap(slot1, slot2)
+
+            self.slotSwapOrder(newslot1, newslot2)
+            item = TimeSlot.SlotPair(slot1, slot2)
+
+        elif tx.operation == QTYPES.DAY_EDIT:
+            item = day = Day(**tx.txdata)
+            self.insertOrUpdateRemoteDay(
+                day, commit=False, desync=False
+            )
+
+        else:
+            raise TypeError(f'UNKNOWN OPERATION {tx.operation}')
+
+        self.addTxSync(tx, commit=False)
+
+        if commit:
+            self.database.commit()
+
+        return item
+
+    def insertOrUpdateRemoteDay(
+        self, day, commit=True, desync=True, addTx=True
+    ):
+        if len(self.days) == 0:
+            self.chainDay(day)
+
+        elif self.days[0].getEpochDays() > day.getEpochDays():
+            firstDay = self.days[0]
+
+            while firstDay.getEpochDays() > day.getEpochDays() + 1:
+                epochDays = firstDay.getEpochDays() - 1
+                self.revChainDay(TimeDay.Day(
+                    date=epochDays, reasons=[], debt=None,
+                    fake=True, editable=True, asEpochDays=True
+                ))
+
+                firstDay = self.days[0]
+
+            assert firstDay.getEpochDays() == day.getEpochDays() + 1
+            self.revChainDay(day)
+
+        elif day.getEpochDays() > self.days[-1].getEpochDays():
+            lastDay = self.days[-1]
+
+            while lastDay.getEpochDays() < day.getEpochDays() - 1:
+                epochDays = lastDay.getEpochDays() + 1
+                self.chainDay(TimeDay.Day(
+                    date=epochDays, reasons=[], debt=None,
+                    fake=True, editable=True, asEpochDays=True
+                ))
+
+                lastDay = self.days[-1]
+
+            assert lastDay.getEpochDays() == day.getEpochDays() - 1
+            self.chainDay(day)
+
+        else:
+            currentDay = self.mapping[day.date]
+            currentDay.updateToMatch(day)
+
+        self.dayEdit(day, commit=False, desync=desync)
+
+        if commit:
+            self.database.commit()
+
     def pushLocalTransactions(self):
+        # input(f'PUSH-LOCAL-START')
         unsyncedTxs = self.getUnsyncedLocalTxs()
         lastSyncedTx = self.getLastSyncedTx()
         syncedRawTxs, txBatch = [], []
@@ -686,12 +854,14 @@ class History(TxtHistory.History):
             unsyncedTx = unsyncedTxs[k]
             txBatch.append(unsyncedTx)
 
-            if len(txBatch) >= 100:
+            if len(txBatch) >= 100 or k == len(unsyncedTxs) - 1:
                 results = self.pushLocalBatch(lastSyncedTx, txBatch)
                 lastSyncedTx, syncedTxBatch = results
+                print(f'LAST-SYNC-TX {k} {lastSyncedTx}')
                 syncedTxs.extend(syncedTxBatch)
-                rawTxBatch = []
+                txBatch.clear()
 
+        assert len(txBatch) == 0
         return syncedTxs
 
     def pushLocalBatch(self, lastSyncedTx, txBatch):
@@ -725,9 +895,11 @@ class History(TxtHistory.History):
                 syncStamp=int(syncRawTx['syncStamp']),
             )
 
-            self.syncTransaction(transaction)
+            print(f"SYNC-LOCAL-PUSH {transaction}")
+            self.syncTransaction(transaction, commit=False)
             syncedTxBatch.append(transaction)
 
+        self.database.commit()
         return lastSyncedTx, syncedTxBatch
 
     def getFirstUnsyncedTx(self):
@@ -905,7 +1077,7 @@ class History(TxtHistory.History):
 
         days = self.patchDays(days, editable=True)
         # days = self.fillDebt(days)
-        self.days = days
+        self.assignDays(days)
         self.loadingFile = True
 
         endTime = time.time()
@@ -1010,7 +1182,7 @@ class History(TxtHistory.History):
 
     def dayEdit(
         self, day, commit=True, ignoreFake=False,
-        desync=True
+        desync=True, addTx=True
     ):
         day.desync(desync=desync)
 
@@ -1026,84 +1198,68 @@ class History(TxtHistory.History):
         updateStamp = self.stampMake()
         operation = QTYPES.DAY_EDIT
 
-        dayHash = day.getHash(operation)
-        reasons = day.getReasons()
-        epochDays = day.getEpochDays()
-        dayStatus = day.getRawValid()
-        ID = day.getID()
-
-        self.cursor.execute("""
-            UPDATE days SET
-                epochDays = ?, updateStamp = ?, status = ?,
-                comment = ?, dayHash = ?, syncID = ?,
-                syncHash = ?, syncStamp = ?
-            WHERE ID = ?
-        """, (
-            epochDays, updateStamp, dayStatus, reasons,
-            dayHash, ID, day.syncID, day.syncHash, day.syncStamp
-        ))
-
-        self.cursor.execute("""
-            INSERT INTO transactions (
-                localID, stamp, slotHash, operation, origin, data
-            ) VALUES (?, ?, ?, ?, ?, ?)
-        """, (
-            ID, updateStamp, dayHash, operation,
-            conf["ID"], day.encode()
-        ))
+        self._dayTransact(
+            day, commit=False, updateStamp=updateStamp,
+            operation=operation, dayUpdate=True,
+            appendTx=True
+        )
 
         if commit:
             self.database.commit()
 
         return day
 
-    def _slotTransact(
-        self, slot, operation, updateStamp,
-        slotHash=None, cursor=None, commit=False,
-        slotUpdate=False
+    def _dayTransact(
+        self, day, operation=None, updateStamp=None,
+        dayHash=None, cursor=None, commit=False,
+        dayUpdate=False, appendTx=True
     ):
-        assert type(slotUpdate) is bool
-        computed = slot.getHash(operation)
-
-        if slotHash is None:
-            slotHash = computed
         if cursor is None:
             cursor = self.cursor
+        if updateStamp is None:
+            updateStamp = self.stampMake()
+        if operation:
+            operation = QTYPES.DAY_EDIT
+
+        computed = day.getHash(operation)
+        if dayHash is None:
+            dayHash = computed
+
+        reasons = day.getReasons()
+        epochDays = day.getEpochDays()
+        dayStatus = day.getRawValid()
+        ID = day.getID()
 
         try:
-            assert slotHash == computed
+            assert dayHash == computed
         except AssertionError as e:
             print('HASH ASSERT FAILED')
-            print(slotHash, computed, operation, slot.toDict())
+            print(dayHash, computed, operation, day.toDict())
             raise e
 
-        cursor.execute("""
-           INSERT INTO transactions (
-               localID, stamp, slotHash, operation, origin, data
-           ) VALUES (?, ?, ?, ?, ?, ?)
-        """, (
-            slot.ID, updateStamp, slotHash, operation,
-            conf["ID"], slot.encode()
-        ))
-
-        if slotUpdate is True:
-            assert type(slot.ID) is int
-            cursor.execute("""
-                UPDATE timeslots
-                SET
-                    slotHash = ?, stamp = ?, title = ?,
-                    duration = ?, surplus = ?, ordering = ?,
-                    updateStamp = ?, syncID = ?, syncHash = ?,
-                    syncStamp = ?
+        if dayUpdate:
+            self.cursor.execute("""
+                UPDATE days SET
+                    epochDays = ?, updateStamp = ?, status = ?,
+                    comment = ?, dayHash = ?, syncID = ?,
+                    syncHash = ?, syncStamp = ?
                 WHERE ID = ?
             """, (
-                slotHash, slot.stamp, slot.name, slot.duration,
-                slot.surplus, slot.ordering, updateStamp,
-                slot.syncID, slot.syncHash, slot.syncStamp,
-                slot.ID
+                epochDays, updateStamp, dayStatus, reasons,
+                dayHash, ID, day.syncID, day.syncHash, day.syncStamp
             ))
 
-        if commit is True:
+        if appendTx:
+            self.cursor.execute("""
+                INSERT INTO transactions (
+                    localID, stamp, slotHash, operation, origin, data
+                ) VALUES (?, ?, ?, ?, ?, ?)
+            """, (
+                ID, updateStamp, dayHash, operation,
+                conf["ID"], day.encode()
+            ))
+
+        if commit:
             self.database.commit()
 
     def slotMaxID(self):
@@ -1193,6 +1349,56 @@ class History(TxtHistory.History):
             slot.save()
             self.slotMake(slot, *args, **kwargs)
 
+    def _slotTransact(
+        self, slot, operation, updateStamp,
+        slotHash=None, cursor=None, commit=False,
+        slotUpdate=False, appendTx=True
+    ):
+        assert type(slotUpdate) is bool
+        computed = slot.getHash(operation)
+
+        if slotHash is None:
+            slotHash = computed
+        if cursor is None:
+            cursor = self.cursor
+
+        try:
+            assert slotHash == computed
+        except AssertionError as e:
+            print('HASH ASSERT FAILED')
+            print(slotHash, computed, operation, slot.toDict())
+            raise e
+
+        if appendTx:
+            cursor.execute("""
+               INSERT INTO transactions (
+                   localID, stamp, slotHash, operation, origin, data
+               ) VALUES (?, ?, ?, ?, ?, ?)
+            """, (
+                slot.ID, updateStamp, slotHash, operation,
+                conf["ID"], slot.encode()
+            ))
+
+        if slotUpdate is True:
+            assert type(slot.ID) is int
+            cursor.execute("""
+                UPDATE timeslots
+                SET
+                    slotHash = ?, stamp = ?, title = ?,
+                    duration = ?, surplus = ?, ordering = ?,
+                    updateStamp = ?, syncID = ?, syncHash = ?,
+                    syncStamp = ?
+                WHERE ID = ?
+            """, (
+                slotHash, slot.stamp, slot.name, slot.duration,
+                slot.surplus, slot.ordering, updateStamp,
+                slot.syncID, slot.syncHash, slot.syncStamp,
+                slot.ID
+            ))
+
+        if commit is True:
+            self.database.commit()
+
     def slotDelete(self, slot, commit=True, desync=True):
         slot.desync(desync=desync)
         operation = QTYPES.DELETE_SLOT
@@ -1225,11 +1431,9 @@ class History(TxtHistory.History):
         oldSlot.desync(desync=desync)
         newSlot.desync(desync=desync)
 
-        stamp = self.stampMake()
         prevOrdering = oldSlot.ordering
         ordering = newSlot.ordering
         operation = QTYPES.SWAP_SLOTS
-        # print("SWAPPY", prevOrdering, ordering)
         cursor = self.database.cursor()
 
         cursor.execute("""
@@ -1256,34 +1460,69 @@ class History(TxtHistory.History):
             2, 1
         ))
 
-        encoding, swapHash = newSlot.getSwapHash(
-            newSlot, oldSlot, operation
+        self._swapTransact(
+            oldSlot, newSlot, operation=operation,
+            commit=False, slotUpdate=True
         )
 
-        cursor.executemany("""
-            UPDATE timeslots 
-            SET 
-                slotHash = ?, updateStamp = ?,
-                syncID = ?, syncHash = ?, syncStamp = ?
-            WHERE ID = ?
-        """, ((
-                oldSlot.ID, swapHash, oldSlot.syncID,
-                oldSlot.syncHash, oldSlot.syncStamp, stamp
-            ), (
-                newSlot.ID, swapHash, newSlot.syncID,
-                newSlot.syncHash, newSlot.syncStamp, stamp + 1
-            ))
+        if commit:
+            self.database.commit()
+
+    def _swapTransact(
+        self, slot1, slot2, operation=None,
+        swapHash=None, cursor=None, commit=False,
+        updateStamp1=None, updateStamp2=None,
+        slotUpdate=False, appendTx=True
+    ):
+        if updateStamp1 is None:
+            updateStamp1 = self.stampMake()
+        if updateStamp2 is None:
+            updateStamp2 = self.stampMake()
+
+        assert updateStamp1 != updateStamp2
+        encoding, computed = TimeSlot.getSwapHash(
+            slot1, slot2, header=operation
         )
 
-        ID = conf["ID"]
-        cursor.executemany("""
-            INSERT INTO transactions (
-                localID, stamp, slotHash, operation, origin, data
-            ) VALUES (?, ?, ?, ?, ?, ?)
-        """, (
-            (oldSlot.ID, stamp, swapHash, operation, ID, encoding),
-            (newSlot.ID, stamp + 1, swapHash, operation, ID, encoding)
-        ))
+        if cursor is None:
+            cursor = self.cursor
+        if operation is None:
+            operation = QTYPES.SWAP_SLOTS
+        if swapHash is None:
+            swapHash = computed
+
+        assert swapHash == computed
+
+        if slotUpdate:
+            cursor.executemany("""
+                UPDATE timeslots 
+                SET 
+                    slotHash = ?, updateStamp = ?,
+                    syncID = ?, syncHash = ?, syncStamp = ?
+                WHERE ID = ?
+                """, ((
+                    swapHash, updateStamp1, slot1.syncID,
+                    slot1.syncHash, slot1.syncStamp, slot1.ID
+                ), (
+                    swapHash, updateStamp2, slot2.syncID,
+                    slot2.syncHash, slot2.syncStamp, slot2.ID
+                ))
+            )
+
+        if appendTx:
+            CONF_ID = conf["ID"]
+            cursor.executemany("""
+                INSERT INTO transactions (
+                    localID, stamp, slotHash, operation, origin, data
+                ) VALUES (?, ?, ?, ?, ?, ?)
+            """, ((
+                    slot1.ID, updateStamp1, swapHash, operation,
+                    CONF_ID, encoding
+                ), (
+                    slot2.ID, updateStamp2, swapHash, operation,
+                    CONF_ID, encoding
+                ))
+            )
 
         if commit:
             self.database.commit()
