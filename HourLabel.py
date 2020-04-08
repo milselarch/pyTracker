@@ -619,20 +619,16 @@ class HourLabel(dk.PlusFrame):
 
     def pastIntoEditName(self, event):
         clipboard_text = self.clipboard_get()
-        firstIndex = self.nameEdit.index('insert')
+        start = self.nameEdit.index('insert')
 
         try:
-            finalIndex = self.nameEdit.index("sel.last")
-            firstIndex = self.nameEdit.index("sel.first")
-            self.nameEdit.edit_modified(False)
-            self.nameEdit.delete(firstIndex, finalIndex)
-            self.nameEdit.edit_modified(False)
+            end = self.nameEdit.index("sel.last")
+            start = self.nameEdit.index("sel.first")
+            self.nameEdit.replace(start, end, clipboard_text)
         except tkinter.TclError:
-            pass
+            self.nameEdit.insert(start, clipboard_text)
+            self.nameEdit.edit_modified(False)
 
-        print('START INDEX', firstIndex)
-        self.nameEdit.insert(firstIndex, clipboard_text)
-        self.nameEdit.edit_separator()
         return "break"
 
     def onDelete(self, *args):
