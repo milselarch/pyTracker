@@ -108,7 +108,8 @@ class InfoBox(Frame):
             self.commentWhite, width=20, height=3, bd=2,
             background='white', relief='flat', font=self.commentsFont,
             fg='grey32', highlightcolor='white',
-            selectbackground='grey32', highlightthickness=0
+            selectbackground='grey32', highlightthickness=0,
+            undo=True, autoseparators=True
             )
         self.comments.bind('<Control-y>', self.redoComments)
         self.comments.bind('<Control-a>', self.selectComments)
