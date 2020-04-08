@@ -2,6 +2,7 @@ from tkinter import *
 from tkinter import ttk
 import TimeSlot
 import platform
+import tkinter
 import time
 
 import HourLabel as HourLabel
@@ -109,7 +110,11 @@ class InfoBox(Frame):
             fg='grey32', highlightcolor='white',
             selectbackground='grey32', highlightthickness=0
             )
+        self.comments.bind('<Control-y>', self.redoComments)
+        self.comments.bind('<Control-a>', self.selectComments)
+        self.comments.bind('<Control-v>', self.pastIntoComments)
         self.comments.bind('<KeyRelease>', self.validateComments)
+
         self.comments.grid(
             row=100, column=100, padx=3, pady=3, sticky='nsew'
             )
@@ -141,6 +146,39 @@ class InfoBox(Frame):
             )
 
         self.preload()
+
+    def redoComments(self, event):
+        try:
+            self.comments.edit_redo()
+        except tkinter.TclError as e:
+            pass
+
+        return "break"
+
+    def selectComments(self, event):
+        self.comments.tag_add("sel", "1.0", "end")
+        return "break"
+
+    def pastIntoComments(self, event):
+        clipboard_text = ""
+        start = self.comments.index('insert')
+
+        try:
+            clipboard_text = self.clipboard_get()
+        except tkinter.TclError:
+            pass
+
+        try:
+            # try to replace selection with clipboard
+            end = self.comments.index("sel.last")
+            start = self.comments.index("sel.first")
+            self.comments.replace(start, end, clipboard_text)
+        except tkinter.TclError:
+            # otherwise just insert clipboard text into nameEdit
+            self.comments.insert(start, clipboard_text)
+            self.comments.edit_modified(False)
+
+        return "break"
 
     def commentsUpdate(self, enable=False):
         if self.currentDay is None:

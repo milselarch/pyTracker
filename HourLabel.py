@@ -628,8 +628,13 @@ class HourLabel(dk.PlusFrame):
         return "break"
 
     def pastIntoEditName(self, event):
-        clipboard_text = self.clipboard_get()
+        clipboard_text = ""
         start = self.nameEdit.index('insert')
+
+        try:
+            clipboard_text = self.clipboard_get()
+        except tkinter.TclError:
+            pass
 
         try:
             # try to replace selection with clipboard
