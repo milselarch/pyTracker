@@ -220,6 +220,8 @@ class histGraph(Frame):
             self.settingsBox.logoutFully()
         elif self.histRangeNeedsRefresh():
             self.reload()
+        else:
+            self.makeDeferredRefresh()
 
         print("PING DATA", data)
 
@@ -521,6 +523,16 @@ class histGraph(Frame):
             return False
 
         return True
+
+    def makeDeferredRefresh(self):
+        length = len(self.histBars)
+        for k in range(length - 1, -1, -1):
+            histBar = self.histBars[k]
+            if histBar.needsRefresh:
+                histBar.refresh(resetCarries=True)
+                return True
+
+        return False
 
     def reload(self):
         self.makeSlots(days=self.days, reset=True)

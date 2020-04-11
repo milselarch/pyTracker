@@ -92,6 +92,9 @@ class TimeSlot(Hashable.Hashable):
         assert type(ID) is int
         self.ID = ID
 
+    def getID(self):
+        return self.ID
+
     def desync(self, desync=True):
         if desync:
             self.syncStamp = None

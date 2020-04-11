@@ -258,7 +258,8 @@ class Day(Hashable.Hashable):
 
     def slotTransact(self, newslot, operation):
         refslot = self.slotFind(newslot)
-        transacted = True
+        transacted = refslot is not None
+        assert refslot.ID is not None
 
         if refslot is None:
             if operation == QTYPES.MAKE_SLOT:
@@ -394,12 +395,18 @@ class Day(Hashable.Hashable):
     def setValid(self, valid):
         self.valid = valid
 
-    def updateToMatch(self, newDay):
+    def updateToMatch(self, newDay, trigger=True, defer=False):
         self.setComments(newDay.getComments())
         self.setValid(newDay.valid)
 
+        if trigger and defer:
+            self.triggerCallback(QTYPES.DEFERRED_RENDER_DAY)
+        elif trigger:
+            self.triggerCallback(QTYPES.DAY_EDIT)
+
+    def triggerCallback(self, command, slot=None):
         for callback in self.callbacks:
-            callback(self, None, QTYPES.DAY_EDIT)
+            callback(self, slot, command)
 
     def addCallback(self, newCallback, check=True):
         assert check and not (newCallback in self.callbacks)

@@ -1,6 +1,7 @@
 from Transaction import Transaction
 from collections import deque
 
+import cProfile
 import datetime
 import sqlite3
 import time
@@ -39,6 +40,7 @@ class History(TxtHistory.History):
         self.cursor = None
 
         self.lastTokenRefresh = None
+        self.allowCommits = True
 
         self.server = None
         self.username = None
@@ -49,6 +51,12 @@ class History(TxtHistory.History):
 
     def getDevice(self):
         return conf["ID"]
+
+    def ban(self):
+        self.allowCommits = True
+
+    def unban(self):
+        self.allowCommits = False
 
     def getServer(self):
         return self.patchAddress(self.server)
@@ -163,6 +171,7 @@ class History(TxtHistory.History):
             return timenow
 
     def commit(self):
+        assert self.allowCommits
         self.database.commit()
 
     def makeTables(self):
@@ -471,12 +480,12 @@ class History(TxtHistory.History):
 
     def serverUpdate(self):
         lastServerTx = None
+        rerenderNeeded = False
 
         if self.serverHasTx is None:
             response = self.getLatestServerTx()
-            print('LATEST-TX-RESP', response)
+            # print('LATEST-TX-RESP', response)
             lastServerTx = response['lastTx']
-            print('LATEST-SERVER-TX', lastServerTx)
             self.serverHasTx = True
 
         if lastServerTx is None:
@@ -490,16 +499,19 @@ class History(TxtHistory.History):
         self.serverHasTx = True
         lastServerTx = Transaction(**lastServerTx)
         lastSyncedTx = self.getLastSyncedTx()
-        print(f'SERV-LAST {lastServerTx.toExtraDict()}')
-        print(f'SYNC-LAST {lastSyncedTx.toExtraDict()}')
+        print(f'SERV-LAST {lastServerTx}')
+        print(f'SYNC-LAST {lastSyncedTx}')
 
-        if lastServerTx.syncID > lastSyncedTx.syncID:
+        if lastSyncedTx is None:
+            rerenderNeeded |= self.pullRemoteTransactions()
+        elif lastServerTx.syncID > lastSyncedTx.syncID:
             # local database lags server syncs
             # pull server transactions before pushing
-            self.pullRemoteTransactions()
+            rerenderNeeded |= self.pullRemoteTransactions()
 
         assert lastServerTx.syncID >= lastSyncedTx.syncID
-        return self.pushLocalTransactions()
+        rerenderNeeded |= self.pushLocalTransactions()
+        return rerenderNeeded
 
     def getLastSyncedTx(self):
         self.cursor.execute("""
@@ -582,14 +594,18 @@ class History(TxtHistory.History):
             'Authorization': f"Bearer {self.access_token}"
         })
 
+        needsRerender = False
         jsonResult = result.json()
         transactions = jsonResult['transactions']
         for tx in transactions:
-            self.syncTransaction(
+            item, rerender = self.syncTransaction(
                 tx, commit=False, isLocalTx=False
             )
 
+            needsRerender |= rerender
+
         self.commit()
+        return needsRerender
         
     def isLocallyExisting(self, tx, verifyHash=True):
         assert tx.operation is not None
@@ -622,18 +638,23 @@ class History(TxtHistory.History):
         raise NotImplemented
 
     def syncTransaction(self, tx, commit=False, isLocalTx=None):
+        item, rerender = None, False
         if isLocalTx is None:
             isLocalTx = self.isLocallyExisting(tx)
 
         if not isLocalTx:
-            self.onRemoteTxSync(tx, commit=False)
+            item, rerender = self.onRemoteTxSync(
+                tx, commit=False
+            )
         else:
-            self.onLocalTxSync(
+            item, rerender = self.onLocalTxSync(
                 tx, commit=False, verifyLocal=False
             )
 
         if commit:
             self.commit()
+
+        return item, rerender
 
     def getMatchingDay(self, epochDays):
         datestr = Day.toDatestring(epochDays)
@@ -689,6 +710,7 @@ class History(TxtHistory.History):
         updateStamp1 = self.stampMake()
         updateStamp2 = self.stampMake()
         updateStamp = updateStamp1
+        dayMatched = False
 
         if tx.operation in tx.SLOT_TXS:
             item = newslot = TimeSlot(**tx.txdata)
@@ -739,7 +761,7 @@ class History(TxtHistory.History):
 
         elif tx.operation == QTYPES.DAY_EDIT:
             item = day = Day(**tx.txdata)
-            self.insertOrUpdateDay(
+            dayMatched |= self.insertOrUpdateDay(
                 day, commit=False, desync=False,
                 dayEdit=False
             )
@@ -757,7 +779,7 @@ class History(TxtHistory.History):
         if commit:
             self.commit()
 
-        return item
+        return item, dayMatched
 
     def onRemoteTxSync(self, tx, commit=False):
         try:
@@ -769,6 +791,7 @@ class History(TxtHistory.History):
         assert isinstance(tx, Transaction)
         assert tx.localID is not None
         assert tx.syncInfoFilled()
+        dayMatched = False
         item = None
 
         if tx.operation in tx.SLOT_TXS:
@@ -803,7 +826,7 @@ class History(TxtHistory.History):
 
         elif tx.operation == QTYPES.DAY_EDIT:
             item = day = Day(**tx.txdata)
-            self.insertOrUpdateDay(
+            dayMatched |= self.insertOrUpdateDay(
                 day, commit=False, desync=False
             )
 
@@ -815,11 +838,13 @@ class History(TxtHistory.History):
         if commit:
             self.commit()
 
-        return item
+        return item, dayMatched
 
     def insertOrUpdateDay(
-        self, day, commit=True, desync=True, dayEdit=True
+        self, day, commit=True, desync=True, dayEdit=True,
+        defer=True
     ):
+        dayMatched = False
         if len(self.days) == 0:
             self.chainDay(day)
 
@@ -855,19 +880,26 @@ class History(TxtHistory.History):
 
         else:
             currentDay = self.mapping[day.date]
-            currentDay.updateToMatch(day)
+            currentDay.updateToMatch(day, defer=defer)
+            dayMatched = True
 
         if dayEdit:
-            self.dayEdit(day, commit=False, desync=desync)
+            self.dayEdit(
+                day, commit=False, desync=desync
+            )
 
         if commit:
             self.commit()
 
+        return dayMatched
+
     def pushLocalTransactions(self, commit=True):
         # input(f'PUSH-LOCAL-START')
+        startTime = time.time()
         unsyncedTxs = self.getUnsyncedLocalTxs()
         lastSyncedTx = self.getLastSyncedTx()
         syncedRawTxs, txBatch = [], []
+        rerenderNeeded = False
         syncedTxs = []
 
         for k in range(len(unsyncedTxs)):
@@ -879,7 +911,8 @@ class History(TxtHistory.History):
                     lastSyncedTx, txBatch, commit=False
                 )
 
-                lastSyncedTx, syncedTxBatch = results
+                lastSyncedTx, syncedTxBatch, rerender = results
+                rerenderNeeded |= rerender
                 print(f'LAST-SYNC-TX {k} {lastSyncedTx}')
                 syncedTxs.extend(syncedTxBatch)
                 txBatch.clear()
@@ -888,9 +921,21 @@ class History(TxtHistory.History):
             self.commit()
 
         assert len(txBatch) == 0
-        return syncedTxs
+        endTime = time.time()
+        duration = round(endTime - startTime, 3)
+        print(f'push time taken {duration}s')
+        return rerenderNeeded
+
+    def profilePushLocalBatch(self, *args, **kwargs):
+        profiler = cProfile.Profile()
+        result = profiler.runcall(self.pushLocalBatch, *args, **kwargs)
+        stamp = int(Datetime.now().timestamp())
+        profiler.dump_stats(f'myprofile-{stamp}.record')
+        raise NotImplementedError
 
     def pushLocalBatch(self, lastSyncedTx, txBatch, commit=False):
+        self.ban()
+
         rawTxBatch = [tx.toExtraDict() for tx in txBatch]
         rawLastSyncedTx = self.getRawLastSyncedTx(lastSyncedTx)
         headers = {'Authorization': f"Bearer {self.access_token}"}
@@ -905,6 +950,7 @@ class History(TxtHistory.History):
         if jsonResult['caughtup'] is False:
             raise TxMismatchError
 
+        needsRerender = False
         syncRawBatch = jsonResult['transactions']
         rawLastSyncedTx = syncRawBatch[-1]
         lastSyncedTx = Transaction(**rawLastSyncedTx)
@@ -924,14 +970,17 @@ class History(TxtHistory.History):
 
             # print(f"SYNC-LOCAL-PUSH {tx}")
             syncedTxBatch.append(tx)
-            self.syncTransaction(
+            item, rerender = self.syncTransaction(
                 tx, commit=False, isLocalTx=True
             )
+
+            needsRerender |= rerender
 
         if commit:
             self.commit()
 
-        return lastSyncedTx, syncedTxBatch
+        self.unban()
+        return lastSyncedTx, syncedTxBatch, needsRerender
 
     def getFirstUnsyncedTx(self):
         assert self.username is not None

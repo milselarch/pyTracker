@@ -1,3 +1,8 @@
+import CmdTypes
+
+QTYPES = CmdTypes.CmdTypes
+
+
 class HistBar(object):
     dayWidth = 5
 
@@ -21,6 +26,8 @@ class HistBar(object):
         self.prevHistBar = None
         self.nextHistBar = None
 
+        self.needsRefresh = False
+
         self.baseLine = grapher.baseLine
         self.dateLblHeight = grapher.dateLblHeight
         self.hourHeight = grapher.hourHeight
@@ -36,7 +43,11 @@ class HistBar(object):
 
     def onDayEdit(self, day, slot, changeType):
         assert self.day is day
-        self.refresh(True)
+
+        if changeType == QTYPES.DEFERRED_RENDER_DAY:
+            self.needsRefresh = True
+        else:
+            self.refresh(True)
 
     def refresh(self, resetCarries=False):
         self.wipeRenders()
@@ -45,6 +56,7 @@ class HistBar(object):
 
         self.render()
         self.grapher.raiseQuotaLines()
+        self.needsRefresh = False
 
     def resetCarries(self):
         self.cHours = None

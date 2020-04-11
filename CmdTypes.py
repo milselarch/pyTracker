@@ -7,6 +7,7 @@ CmdTypes = mTypes.Enum(
     'SERVER_PING',
     'UPDATE_TRANSACTIONS',
 
+    'DEFERRED_RENDER_DAY',
     'DAY_REORDER',
 
     'DAY_EDIT',
