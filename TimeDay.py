@@ -258,15 +258,17 @@ class Day(Hashable.Hashable):
 
     def slotTransact(self, newslot, operation):
         refslot = self.slotFind(newslot)
+        transacted = True
 
-        if operation == QTYPES.MAKE_SLOT:
-            assert refslot is None
-            self.slotAdd(newslot)
+        if refslot is None:
+            if operation == QTYPES.MAKE_SLOT:
+                self.slotAdd(newslot, reorder=True)
+            else:
+                print(f'WARNING: REF SLOT NONE')
+                transacted = False
 
-        elif refslot is None:
-            print(f'WARNING: REF SLOT NONE')
-            return False
-
+        elif operation == QTYPES.MAKE_SLOT:
+            transacted = False
         elif operation == QTYPES.EDIT_SLOT:
             assert not newslot.deleted
             refslot.updateToMatch(newslot)
@@ -278,7 +280,7 @@ class Day(Hashable.Hashable):
                 f'OPERATION {operation} INVALID'
             )
 
-        return True
+        return transacted, refslot
 
     def slotDelete(self, slot, trigger=True):
         self.timeSlots.remove(slot)
@@ -290,11 +292,16 @@ class Day(Hashable.Hashable):
             self.resetAllCarries()
             callback(self, slot, QTYPES.DELETE_SLOT)
 
-    def slotAdd(self, slot, trigger=True):
+    def slotAdd(self, slot, trigger=True, reorder=True):
         # print(slot.encode(), self.date)
+        assert slot is not None
         assert slot not in self.timeSlots
         assert self.slotCheckUnique(slot)
         self.timeSlots.append(slot)
+
+        if reorder:
+            self.reorder(trigger=False)
+
         slot.addCallback(self.onSlotChange)
 
         if not trigger:
@@ -362,6 +369,9 @@ class Day(Hashable.Hashable):
 
         for slot in self.timeSlots:
             assert slot.ordering not in orderMapping
+            assert not (slot.ordering is None)
+            assert slot is not None
+
             orderMapping[slot.ordering] = slot
             if prevOrdering >= slot.ordering:
                 needsReorder = True

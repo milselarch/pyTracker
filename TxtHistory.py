@@ -218,7 +218,7 @@ class History(object):
                 
             i += 1
             slot['durationAsHours'] = True
-            # print(slot)
+            slot['stamp'] = True
             day.addRawSlot(slot)
 
         """

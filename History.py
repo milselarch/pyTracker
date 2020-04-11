@@ -44,7 +44,7 @@ class History(TxtHistory.History):
         self.username = None
         self.access_token = None
         self.refresh_token = None
-        self.server_has_tx = None
+        self.serverHasTx = None
         self.passlength = 8
 
     def getDevice(self):
@@ -101,7 +101,7 @@ class History(TxtHistory.History):
         self.server = server
         self.username = username
         self.password = password
-        self.server_has_tx = None
+        self.serverHasTx = None
 
         result = requests.post(f"{server}/login", json={
             'username': username, 'password': password,
@@ -200,7 +200,7 @@ class History(TxtHistory.History):
             FOREIGN KEY (username) REFERENCES users(username),
             FOREIGN KEY (server) REFERENCES servers(server),
             PRIMARY KEY (username, server, syncID, syncHash),
-            UNIQUE (username, server, localID)
+            UNIQUE (username, server, localID, origin, operation)
             );
             
         CREATE TABLE IF NOT EXISTS timeslots(
@@ -389,7 +389,7 @@ class History(TxtHistory.History):
 
             self.dayEdit(day, commit=False)
 
-        self.database.commit()
+        self.commit()
 
     def coverTransactions(self):
         # create txs for slots without txs
@@ -403,13 +403,13 @@ class History(TxtHistory.History):
                 slotUpdate=True
             )
 
-        self.database.commit()
+        self.commit()
 
         slotsUnupdated = self._selectUnupdatedSlots()
         for timeslot in slotsUnupdated:
             self.slotEdit(timeslot, commit=False)
 
-        self.database.commit()
+        self.commit()
 
     def openDatabase(self, databaseFile=None, makeTables=False):
         self.loadType = 'database'
@@ -465,30 +465,33 @@ class History(TxtHistory.History):
             self.access_token, self.username, self.server
         ))
 
-        self.database.commit()
+        self.commit()
         self.lastTokenRefresh = time.clock()
         return json_result, True
 
     def serverUpdate(self):
         lastServerTx = None
 
-        if self.server_has_tx is None:
+        if self.serverHasTx is None:
             response = self.getLatestServerTx()
             print('LATEST-TX-RESP', response)
             lastServerTx = response['lastTx']
             print('LATEST-SERVER-TX', lastServerTx)
-            self.server_has_tx = True
+            self.serverHasTx = True
 
         if lastServerTx is None:
             # server has no transactions
-            self.server_has_tx = False
+            self.serverHasTx = False
             return self.pushLocalTransactions()
 
-        assert self.server_has_tx
+        assert self.serverHasTx
         assert lastServerTx is not None
-        self.server_has_tx = True
+
+        self.serverHasTx = True
         lastServerTx = Transaction(**lastServerTx)
         lastSyncedTx = self.getLastSyncedTx()
+        print(f'SERV-LAST {lastServerTx.toExtraDict()}')
+        print(f'SYNC-LAST {lastSyncedTx.toExtraDict()}')
 
         if lastServerTx.syncID > lastSyncedTx.syncID:
             # local database lags server syncs
@@ -501,8 +504,9 @@ class History(TxtHistory.History):
     def getLastSyncedTx(self):
         self.cursor.execute("""
             SELECT 
-                localID, origin, slotHash, operation,
-                data, syncID, syncHash, syncStamp
+                ID, localID, origin, slotHash,
+                operation, data, syncID, syncHash,
+                syncStamp
             FROM transactions WHERE 
                 syncHash IS NOT NULL AND
                 username = ? AND server = ?
@@ -513,13 +517,16 @@ class History(TxtHistory.History):
         if row is None:
             return None
 
-        (localID, origin, lHash, ops,
-            data, SID, sHash, stamp
+        (ID, localID, origin, slotHash,
+            operation, rawdata, syncID, syncHash,
+            syncStamp
         ) = row
 
+        assert type(rawdata) is str
         transaction = Transaction(
-            origin, lHash, ops, data, syncID=SID,
-            syncHash=sHash, syncStamp=stamp
+            origin=origin, slotHash=slotHash, operation=operation,
+            localID=localID, rawdata=rawdata, syncID=syncID,
+            syncHash=syncHash, syncStamp=syncStamp, ID=ID
         )
 
         return transaction
@@ -536,7 +543,7 @@ class History(TxtHistory.History):
     def getUnsyncedLocalTxs(self):
         self.cursor.execute("""
             SELECT
-                ID, origin, slotHash, operation, data
+                ID, localID, origin, slotHash, operation, data
             FROM transactions WHERE (
                 syncHash IS NULL AND (
                     (username = ? AND server = ?) OR
@@ -552,13 +559,13 @@ class History(TxtHistory.History):
             if row is None:
                 break
 
-            localID, origin, slotHash, operation, rawdata = row
+            ID, localID, origin, slotHash, operation, rawdata = row
             # input(f'TXDATA {rawdata} {type(rawdata)}')
             try:
                 transactions.append(Transaction(
                     origin=origin, slotHash=slotHash,
                     operation=operation, rawdata=rawdata,
-                    localID=localID
+                    localID=localID, ID=ID
                 ))
             except AssertionError as e:
                 print(f'TX ASSERT FAIL {rawdata} {type(rawdata)}')
@@ -578,66 +585,64 @@ class History(TxtHistory.History):
         jsonResult = result.json()
         transactions = jsonResult['transactions']
         for tx in transactions:
-            self.syncTransaction(tx, commit=False)
+            self.syncTransaction(
+                tx, commit=False, isLocalTx=False
+            )
 
-        self.database.commit()
+        self.commit()
         
     def isLocallyExisting(self, tx, verifyHash=True):
+        assert tx.operation is not None
         assert tx.localID is not None
         assert tx.origin is not None
+
+        print(f'PLAT {[self.username, self.server, tx.localID, tx.origin]}')
 
         self.cursor.execute("""
             SELECT slotHash
             FROM transactions WHERE 
                 username = ? AND server = ? AND
-                localID = ? AND origin = ?
+                localID = ? AND origin = ? AND
+                operation = ?
         """, (
-            self.username, self.server, tx.slotHash, tx.localID,
-            tx.origin
+            self.username, self.server,
+            tx.localID, tx.origin, tx.operation
         ))
 
-        assert self.cursor.rowcount <= 1
-        if self.cursor.rowcount == 0:
+        result = self.cursor.fetchall()
+        if len(result) == 0:
             return False
 
-        assert self.cursor.rowcount == 1
-        result = self.cursor.fetchone()
-        slotHash = result[0]
-
+        assert len(result) == 1
+        slotHash = result[0][0]
         assert not verifyHash or (slotHash == tx.slotHash)
         return True
 
     def isLocallyExistingAndSynced(self, tx):
-        assert tx.localID is not None
+        raise NotImplemented
 
-        self.cursor.execute("""
-            SELECT COUNT(*)
-            FROM transactions WHERE 
-                username = ? AND server = ? AND
-                slotHash = ? AND localID = ?
-        """, (
-            self.username, self.server, tx.slotHash, tx.localID
-        ))
+    def syncTransaction(self, tx, commit=False, isLocalTx=None):
+        if isLocalTx is None:
+            isLocalTx = self.isLocallyExisting(tx)
 
-        entries = int(self.cursor.fetchone()[0])
-        assert entries < 1
-        return entries > 0
-
-    def syncTransaction(self, tx, commit=True):
-        if not self.isLocallyExisting(tx):
-            self.onRemoteTxSync(tx)
+        if not isLocalTx:
+            self.onRemoteTxSync(tx, commit=False)
         else:
-            self.onLocalTxSync(tx)
+            self.onLocalTxSync(
+                tx, commit=False, verifyLocal=False
+            )
 
         if commit:
-            self.database.commit()
+            self.commit()
 
     def getMatchingDay(self, epochDays):
         datestr = Day.toDatestring(epochDays)
         day = self.mapping[datestr]
         return day
 
-    def addTxSync(self, tx, commit=True):
+    def setTxSync(self, tx, commit=False, enforce=True):
+        # print(f'SEEETXSYNC {tx}')
+
         self.cursor.execute("""
             INSERT INTO syncs (
                 localID, username, server, origin,
@@ -665,33 +670,39 @@ class History(TxtHistory.History):
             tx.origin, tx.rawdata
         ))
 
-        if commit:
-            self.database.commit()
+        updatedRows = self.cursor.rowcount
+        assert not enforce or updatedRows > 0
+        assert updatedRows <= 1
 
-    def onLocalTxSync(self, tx, commit=True):
-        assert self.isLocallyExisting(tx)
+        if commit:
+            self.commit()
+
+    def onLocalTxSync(self, tx, commit=False, verifyLocal=True):
+        assert not verifyLocal or self.isLocallyExisting(tx)
         assert tx.origin == conf['ID']
         assert isinstance(tx, Transaction)
         assert tx.localID is not None
         assert tx.syncInfoFilled()
 
+        item = None
+        op = tx.operation
         updateStamp1 = self.stampMake()
         updateStamp2 = self.stampMake()
         updateStamp = updateStamp1
-        item = None
 
         if tx.operation in tx.SLOT_TXS:
-            newslot = TimeSlot(**tx.txdata)
+            item = newslot = TimeSlot(**tx.txdata)
             day = self.getMatchingDay(newslot.epochDays)
-            day.slotTransact(newslot, tx.operation)
-            item = newslot
+            transacted, slot = day.slotTransact(newslot, op)
 
-            self._slotTransact(
-                commit=False, appendTx=False,
-                slot=newslot, operation=tx.operation,
-                updateStamp=updateStamp,
-                slotUpdate=True
-            )
+            if transacted:
+                newslot.setID(slot.getID())
+                self._slotTransact(
+                    commit=False, appendTx=False,
+                    slot=newslot, operation=tx.operation,
+                    updateStamp=updateStamp,
+                    slotUpdate=True
+                )
 
         elif tx.operation == QTYPES.SWAP_SLOTS:
             rawslot1 = tx.txdata['slot1']
@@ -728,7 +739,10 @@ class History(TxtHistory.History):
 
         elif tx.operation == QTYPES.DAY_EDIT:
             item = day = Day(**tx.txdata)
-            self.days[day.date].updateToMatch(day)
+            self.insertOrUpdateDay(
+                day, commit=False, desync=False,
+                dayEdit=False
+            )
 
             self._dayTransact(
                 day, commit=False, updateStamp=updateStamp,
@@ -738,15 +752,20 @@ class History(TxtHistory.History):
         else:
             raise TypeError(f'UNKNOWN OPERATION {tx.operation}')
 
-        self.addTxSync(tx, commit=False)
+        self.setTxSync(tx, commit=False)
 
         if commit:
-            self.database.commit()
+            self.commit()
 
         return item
 
-    def onRemoteTxSync(self, tx, commit=True):
-        assert tx.origin != conf['ID']
+    def onRemoteTxSync(self, tx, commit=False):
+        try:
+            assert tx.origin != conf['ID']
+        except AssertionError as e:
+            print(f"ORIGIN MISMATCH {tx.toExtraDict()} {tx.origin} {conf['ID']}")
+            raise e
+
         assert isinstance(tx, Transaction)
         assert tx.localID is not None
         assert tx.syncInfoFilled()
@@ -784,22 +803,22 @@ class History(TxtHistory.History):
 
         elif tx.operation == QTYPES.DAY_EDIT:
             item = day = Day(**tx.txdata)
-            self.insertOrUpdateRemoteDay(
+            self.insertOrUpdateDay(
                 day, commit=False, desync=False
             )
 
         else:
             raise TypeError(f'UNKNOWN OPERATION {tx.operation}')
 
-        self.addTxSync(tx, commit=False)
+        self.setTxSync(tx, commit=False)
 
         if commit:
-            self.database.commit()
+            self.commit()
 
         return item
 
-    def insertOrUpdateRemoteDay(
-        self, day, commit=True, desync=True, addTx=True
+    def insertOrUpdateDay(
+        self, day, commit=True, desync=True, dayEdit=True
     ):
         if len(self.days) == 0:
             self.chainDay(day)
@@ -838,12 +857,13 @@ class History(TxtHistory.History):
             currentDay = self.mapping[day.date]
             currentDay.updateToMatch(day)
 
-        self.dayEdit(day, commit=False, desync=desync)
+        if dayEdit:
+            self.dayEdit(day, commit=False, desync=desync)
 
         if commit:
-            self.database.commit()
+            self.commit()
 
-    def pushLocalTransactions(self):
+    def pushLocalTransactions(self, commit=True):
         # input(f'PUSH-LOCAL-START')
         unsyncedTxs = self.getUnsyncedLocalTxs()
         lastSyncedTx = self.getLastSyncedTx()
@@ -855,16 +875,22 @@ class History(TxtHistory.History):
             txBatch.append(unsyncedTx)
 
             if len(txBatch) >= 100 or k == len(unsyncedTxs) - 1:
-                results = self.pushLocalBatch(lastSyncedTx, txBatch)
+                results = self.pushLocalBatch(
+                    lastSyncedTx, txBatch, commit=False
+                )
+
                 lastSyncedTx, syncedTxBatch = results
                 print(f'LAST-SYNC-TX {k} {lastSyncedTx}')
                 syncedTxs.extend(syncedTxBatch)
                 txBatch.clear()
 
+        if commit:
+            self.commit()
+
         assert len(txBatch) == 0
         return syncedTxs
 
-    def pushLocalBatch(self, lastSyncedTx, txBatch):
+    def pushLocalBatch(self, lastSyncedTx, txBatch, commit=False):
         rawTxBatch = [tx.toExtraDict() for tx in txBatch]
         rawLastSyncedTx = self.getRawLastSyncedTx(lastSyncedTx)
         headers = {'Authorization': f"Bearer {self.access_token}"}
@@ -879,27 +905,32 @@ class History(TxtHistory.History):
         if jsonResult['caughtup'] is False:
             raise TxMismatchError
 
-        syncedRawTxBatch = jsonResult['transactions']
-        rawLastSyncedTx = syncedRawTxBatch[-1]
+        syncRawBatch = jsonResult['transactions']
+        rawLastSyncedTx = syncRawBatch[-1]
         lastSyncedTx = Transaction(**rawLastSyncedTx)
-        rawTxBatch, syncedTxBatch = [], []
+        syncedTxBatch = []
 
-        for k in range(len(rawTxBatch)):
-            syncRawTx = rawTxBatch[k]
-            transaction = txBatch[k]
+        for k in range(len(syncRawBatch)):
+            syncRawTx = syncRawBatch[k]
+            tx = txBatch[k]
+
             localID = int(syncRawTx['localID'])
-
-            assert localID == transaction.localID
-            transaction.fillSyncInfo(
-                syncID=localID, syncHash=syncRawTx['syncHash'],
-                syncStamp=int(syncRawTx['syncStamp']),
+            assert localID == tx.localID
+            tx.fillSyncInfo(
+                syncHash=syncRawTx['syncHash'],
+                syncID=int(syncRawTx['syncID']),
+                syncStamp=int(syncRawTx['syncStamp'])
             )
 
-            print(f"SYNC-LOCAL-PUSH {transaction}")
-            self.syncTransaction(transaction, commit=False)
-            syncedTxBatch.append(transaction)
+            # print(f"SYNC-LOCAL-PUSH {tx}")
+            syncedTxBatch.append(tx)
+            self.syncTransaction(
+                tx, commit=False, isLocalTx=True
+            )
 
-        self.database.commit()
+        if commit:
+            self.commit()
+
         return lastSyncedTx, syncedTxBatch
 
     def getFirstUnsyncedTx(self):
@@ -1126,7 +1157,7 @@ class History(TxtHistory.History):
         )
 
         if commit:
-            self.database.commit()
+            self.commit()
 
     def _dayMake(
         self, day, ignoreFake=False, commit=True,
@@ -1175,7 +1206,7 @@ class History(TxtHistory.History):
 
         day.unfake()
         if commit:
-            self.database.commit()
+            self.commit()
 
         self.dayLastID += 1
         return day
@@ -1205,7 +1236,7 @@ class History(TxtHistory.History):
         )
 
         if commit:
-            self.database.commit()
+            self.commit()
 
         return day
 
@@ -1238,7 +1269,7 @@ class History(TxtHistory.History):
             raise e
 
         if dayUpdate:
-            self.cursor.execute("""
+            cursor.execute("""
                 UPDATE days SET
                     epochDays = ?, updateStamp = ?, status = ?,
                     comment = ?, dayHash = ?, syncID = ?,
@@ -1250,7 +1281,7 @@ class History(TxtHistory.History):
             ))
 
         if appendTx:
-            self.cursor.execute("""
+            cursor.execute("""
                 INSERT INTO transactions (
                     localID, stamp, slotHash, operation, origin, data
                 ) VALUES (?, ?, ?, ?, ?, ?)
@@ -1260,7 +1291,7 @@ class History(TxtHistory.History):
             ))
 
         if commit:
-            self.database.commit()
+            self.commit()
 
     def slotMaxID(self):
         cursor = self.database.cursor()
@@ -1337,7 +1368,7 @@ class History(TxtHistory.History):
         )
 
         if commit is True:
-            self.database.commit()
+            self.commit()
 
         self.slotLastID += 1
         return slot
@@ -1352,15 +1383,15 @@ class History(TxtHistory.History):
     def _slotTransact(
         self, slot, operation, updateStamp,
         slotHash=None, cursor=None, commit=False,
-        slotUpdate=False, appendTx=True
+        slotUpdate=False, appendTx=True, enforce=True
     ):
         assert type(slotUpdate) is bool
         computed = slot.getHash(operation)
 
+        if cursor is None:
+            cursor = self.database.cursor()
         if slotHash is None:
             slotHash = computed
-        if cursor is None:
-            cursor = self.cursor
 
         try:
             assert slotHash == computed
@@ -1380,7 +1411,12 @@ class History(TxtHistory.History):
             ))
 
         if slotUpdate is True:
-            assert type(slot.ID) is int
+            try:
+                assert type(slot.ID) is int
+            except AssertionError as e:
+                print(f'SLOT ASSET {slot}')
+                raise e
+
             cursor.execute("""
                 UPDATE timeslots
                 SET
@@ -1396,8 +1432,16 @@ class History(TxtHistory.History):
                 slot.ID
             ))
 
+            try:
+                updatedRows = cursor.rowcount
+                assert not enforce or updatedRows > 0
+                assert updatedRows <= 1
+            except AssertionError as e:
+                print(f'RNOT-UPDATED {slot}')
+                raise e
+
         if commit is True:
-            self.database.commit()
+            self.commit()
 
     def slotDelete(self, slot, commit=True, desync=True):
         slot.desync(desync=desync)
@@ -1423,7 +1467,7 @@ class History(TxtHistory.History):
         )
 
         if commit:
-            self.database.commit()
+            self.commit()
 
     def slotSwapOrder(
         self, oldSlot, newSlot, commit=True, desync=True
@@ -1466,13 +1510,14 @@ class History(TxtHistory.History):
         )
 
         if commit:
-            self.database.commit()
+            self.commit()
 
     def _swapTransact(
         self, slot1, slot2, operation=None,
         swapHash=None, cursor=None, commit=False,
         updateStamp1=None, updateStamp2=None,
-        slotUpdate=False, appendTx=True
+        slotUpdate=False, appendTx=True,
+        enforce=True
     ):
         if updateStamp1 is None:
             updateStamp1 = self.stampMake()
@@ -1509,6 +1554,10 @@ class History(TxtHistory.History):
                 ))
             )
 
+            updatedRows = self.cursor.rowcount
+            assert not enforce or updatedRows > 0
+            assert updatedRows <= 2
+
         if appendTx:
             CONF_ID = conf["ID"]
             cursor.executemany("""
@@ -1525,7 +1574,7 @@ class History(TxtHistory.History):
             )
 
         if commit:
-            self.database.commit()
+            self.commit()
 
         time.sleep(0.001)
 

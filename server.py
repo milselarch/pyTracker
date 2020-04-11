@@ -126,13 +126,16 @@ def ping():
 def last_update():
     identity = get_jwt_identity()
     user = database.identityLogin(identity)
-    last_tx = user.getLatestTx()
-    ret = {
-        'success': True, 'valid': True,
-        'lastTx': last_tx.toExtraDict()
-    }
+    lastTx = user.getLatestTx()
+    rawLastTx = None
 
-    return jsonify(ret), 200
+    if lastTx is not None:
+        rawLastTx = lastTx.toExtraDict()
+
+    return jsonify({
+        'success': True, 'valid': True,
+        'lastTx': rawLastTx
+    }), 200
 
 
 @app.route('/push-transactions', methods=['POST'])
@@ -140,19 +143,19 @@ def last_update():
 def push_transactions():
     identity = get_jwt_identity()
     user = database.identityLogin(identity)
-    client_last_tx = request.json.get('last_tx', None)
-    last_tx = user.getLatestTx()
+    clientLastTx = request.json.get('last_tx', None)
+    lastTx = user.getLatestTx()
 
     rawTransactions = request.json.get('transactions', [])
     response = {'error': False, 'caughtup': False}
     transactions = []
 
-    if client_last_tx is not None:
-        client_last_tx = Transaction(**client_last_tx)
+    if clientLastTx is not None:
+        clientLastTx = Transaction(**clientLastTx)
 
-    if client_last_tx != last_tx:
-        print(f'CLIENT-TX {client_last_tx.toDict()}')
-        print(f'LAST_TC {last_tx.toDict()}')
+    if clientLastTx != lastTx:
+        # print('C_LAST_TX', clientLastTx)
+        # print('LAST_TX', lastTx)
         response['error'] = QTYPES.TX_PUSH_MISMATCH
         response['caughtup'] = False
         return jsonify(response), 200
@@ -182,12 +185,12 @@ def pull_transactions():
     user = database.identityLogin(identity)
     response = {'error': False}
 
-    client_last_tx = request.json.get('last_tx', None)
-    if client_last_tx is not None:
-        client_last_tx = Transaction(**client_last_tx)
-        user.verifyTx(client_last_tx)
+    clientLastTx = request.json.get('last_tx', None)
+    if clientLastTx is not None:
+        clientLastTx = Transaction(**clientLastTx)
+        user.verifyTx(clientLastTx)
 
-    unsynced = user.getTransactionsAfter(client_last_tx)
+    unsynced = user.getTransactionsAfter(clientLastTx)
     response['transactions'] = [tx.toExtraDict() for tx in unsynced]
     return jsonify(response), 200
 

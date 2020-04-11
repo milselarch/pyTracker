@@ -24,11 +24,12 @@ class Transaction(Hashable.Hashable):
     )
 
     def __init__(
-        self, origin, slotHash, operation, rawdata=None,
-        syncHash=None, syncStamp=None, syncID=None,
-        localID=None, txdata=None
+        self, origin, slotHash, operation, localID,
+        rawdata=None, syncHash=None, syncStamp=None,
+        syncID=None, txdata=None, ID=None
     ):
         super().__init__(syncHash, syncStamp, syncID)
+        assert localID is not None
         self._rawdata = None
 
         if type(rawdata) is bytes:
@@ -54,6 +55,7 @@ class Transaction(Hashable.Hashable):
         self.syncID = syncID
 
         self.localID = localID
+        self.ID = ID
 
     @property
     def rawdata(self):
@@ -137,15 +139,15 @@ class Transaction(Hashable.Hashable):
     def toDict(self):
         rawData = self.toHashableDict()
         rawData.extend(self.toSyncDict())
+        rawData.extend(dict(ID=self.ID))
         return rawData
 
     def toExtraDict(self):
-        return self.toDict()
+        data = self.toDict()
+        return data
 
     def __eq__(self, other):
-        try:
-            assert type(other) == self.__class__
+        if isinstance(other, self.__class__):
             return self.toHashableDict() == other.toHashableDict()
-        except AssertionError as e:
-            print(f'INCOMPARABLE {other} {type(other)}')
-            raise e
+        else:
+            return False

@@ -334,7 +334,7 @@ class InfoBox(Frame):
         # load dummy data to resize InfoBox
         day = history.Day('1-1-1970', [], 'F')
         slot = history.TimeSlot(
-            ID=1, parentDay=day, name='test',
+            ordering=0, ID=1, parentDay=day, name='test',
             duration=1, surplus=1, tieToParent=True
         )
 

@@ -164,7 +164,7 @@ class histGraph(Frame):
 
             self.lastUpdate = clockNow
 
-        self.after(20, self.loop)
+        return self.after(20, self.loop)
 
     def putCoverTxRequest(self):
         assert not self.coverReqOngoing
@@ -175,11 +175,11 @@ class histGraph(Frame):
 
     def putPingOrUpdateRequest(self):
         assert not self.connectReqOngoing
-        print('PING POTATO')
+        # print('PING POTATO')
 
         self.connectReqOngoing = self.master.putRequest({
             'cmd': QTYPES.SERVER_PING_OR_UPDATE,
-            'callback': self.onServerPing
+            'callback': self.onServerRespond
         }, True)
 
     def onUpdateTransactions(self, data):
@@ -187,7 +187,7 @@ class histGraph(Frame):
         self.coverReqOngoing = False
         self.lastCovered = time.clock()
 
-    def onServerPing(self, data):
+    def onServerRespond(self, data):
         self.connectRequestOngoing = False
         CONN_ERROR = requests.exceptions.ConnectionError
         MAX_RETRY_ERROR = urllib3.exceptions.MaxRetryError
@@ -218,6 +218,8 @@ class histGraph(Frame):
 
         if payload is False:
             self.settingsBox.logoutFully()
+        elif self.histRangeNeedsRefresh():
+            self.reload()
 
         print("PING DATA", data)
 
@@ -501,7 +503,28 @@ class histGraph(Frame):
         debts = [abs(day.getDebt()) for day in self.days]
         self.maxDebt = 1 if len(debts) == 0 else max(debts)
         print("MAX DEBT ACQUIRED", self.maxDebt)
-    
+
+    def histRangeNeedsRefresh(self):
+        firstHistBar = self.histBars[0]
+        finalHistBar = self.histBars[-1]
+        assert firstHistBar.prevHistBar is None
+        assert finalHistBar.nextHistBar is None
+
+        histFirstDayEpoch = firstHistBar.day.getEpochDays()
+        histFinalDayEpoch = finalHistBar.day.getEpochDays()
+        firstDayEpoch = self.days[0].getEpochDays()
+        finalDayEpoch = self.days[-1].getEpochDays()
+
+        if firstDayEpoch != histFirstDayEpoch:
+            return False
+        elif finalDayEpoch != histFinalDayEpoch:
+            return False
+
+        return True
+
+    def reload(self):
+        self.makeSlots(days=self.days, reset=True)
+
     def makeSlots(self, days, reset=False):
         self.setLoading()
         if reset:

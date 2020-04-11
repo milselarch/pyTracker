@@ -90,3 +90,19 @@ class Hashable(object):
         self.setSyncID(syncID)
         self.setSyncStamp(syncStamp)
         self.setSyncHash(syncHash)
+
+    def toDict(self):
+        return self.toSyncDict()
+
+    def toExtraDict(self):
+        return self.toDict()
+
+    def __repr__(self):
+        args = self.toExtraDict()
+        data = ', '.join([
+            f'{key}={repr(args[key])}'
+            for key in args
+        ])
+
+        name = self.__class__.__name__
+        return f'{name}({data})'

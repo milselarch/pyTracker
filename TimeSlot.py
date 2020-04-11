@@ -17,9 +17,10 @@ class TimeSlot(Hashable.Hashable):
     def __init__(
         self, parentDay=None, name='', duration=0, surplus=0,
         epochDays=None, ID=None, ordering=None, stamp=None,
-        durationAsHours=False, tieToParent=True,
+        durationAsHours=False, tieToParent=False,
         deleted=False, syncID=None, syncHash=None,
-        syncStamp=None, saved=True, slotHash=None
+        syncStamp=None, saved=True, slotHash=None,
+        origin=None
     ):
         super().__init__(syncHash, syncStamp, syncID)
 
@@ -38,12 +39,20 @@ class TimeSlot(Hashable.Hashable):
         assert epochDays is not None
         assert len(name) > 0
 
-        if stamp is not None:
+        if stamp is True:
+            stamp = self.stampNow()
+        elif stamp is not None:
             stamp = int(stamp)
-        if ordering is not None:
-            ordering = int(ordering)
+
         if duration is not None:
             duration = int(duration)
+        if origin is None:
+            origin = self.getDevice()
+        if ordering is not None:
+            ordering = int(ordering)
+        else:
+            assert stamp is not None
+            ordering = stamp
 
         self.callbacks = []
         self.day = None
@@ -60,10 +69,14 @@ class TimeSlot(Hashable.Hashable):
         self.ID = ID
 
         self.slotHash = slotHash
+        self.origin = origin
 
         self.bound = False
         if tieToParent:
             self.bind(parentDay)
+
+    def getDevice(self):
+        return conf["ID"]
 
     def save(self, trigger=True):
         if not self.saved:
@@ -140,6 +153,10 @@ class TimeSlot(Hashable.Hashable):
     def toDict(self):
         rawData = self.toHashableDict()
         rawData.extend(self.toSyncDict())
+        rawData.extend(dict(
+            ID=self.ID
+        ))
+
         return rawData
 
     def getSwapEncode(self, slot1, slot2):
