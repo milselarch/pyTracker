@@ -34,7 +34,7 @@ class Day(Hashable.Hashable):
         timeSlots=None, asEpochDays=False, syncID=None,
         syncHash=None, syncStamp=None
     ):
-        super().__init__(syncHash, syncStamp, syncID)
+        super().__init__(syncID, syncHash, syncStamp)
         # print("FFS", fake, editable)
 
         if not fake:

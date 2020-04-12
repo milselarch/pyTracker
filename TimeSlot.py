@@ -22,7 +22,7 @@ class TimeSlot(Hashable.Hashable):
         syncStamp=None, saved=True, slotHash=None,
         origin=None
     ):
-        super().__init__(syncHash, syncStamp, syncID)
+        super().__init__(syncID, syncHash, syncStamp)
 
         if durationAsHours:
             duration *= 3600

@@ -28,7 +28,7 @@ class Transaction(Hashable.Hashable):
         rawdata=None, syncHash=None, syncStamp=None,
         syncID=None, txdata=None, ID=None
     ):
-        super().__init__(syncHash, syncStamp, syncID)
+        super().__init__(syncID, syncHash, syncStamp)
         assert localID is not None
         self._rawdata = None
 
