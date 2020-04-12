@@ -64,6 +64,9 @@ class Transaction(Hashable.Hashable):
 
         return self._rawdata
 
+    def hasID(self):
+        return self.ID is not None
+
     def getRawData(self):
         return json.dumps(self.txdata, sort_keys=True)
 

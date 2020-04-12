@@ -23,6 +23,9 @@ CmdTypes = mTypes.Enum(
     'READ_TXT',
     'READ',
 
+    'DAY',
+    'TIMESLOT',
+
     'TX_PUSH_MISMATCH',
-    'TX_RAW_NULL'
+    'TX_RAW_NULL',
 )

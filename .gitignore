@@ -22,6 +22,7 @@ data/config.yml
 .idea/*
 .vscode
 .vscode/*
+profiles/*
 
 slot history.txt
 history.db
