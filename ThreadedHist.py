@@ -80,6 +80,11 @@ class ThreadedHist(threading.Thread):
 
         return False
 
+    def makeDatabase(self, filename):
+        outHist = History.History(fake_time=True)
+        outHist.openDatabase(filename, makeTables=True)
+        outHist.commit()
+
     def handleRequest(self, request):
         # print("REQUEST", request)
         cmd = request['cmd']

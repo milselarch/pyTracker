@@ -7,7 +7,7 @@ import mTypes
 class Hashable(object):
     LAST_STAMP = None
 
-    def __init__(self, syncHash=None, syncStamp=None, syncID=None):
+    def __init__(self, syncID=None, syncHash=None, syncStamp=None):
         if syncStamp is not None:
             syncStamp = int(syncStamp)
         if syncID is not None:
@@ -26,6 +26,14 @@ class Hashable(object):
             syncHash=self.syncHash,
             syncStamp=self.syncStamp
         )
+
+    def setSyncInfo(self, syncID=None, syncHash=None, syncStamp=None):
+        self.syncHash = syncHash
+        self.syncStamp = syncStamp
+        self.syncID = syncID
+
+    def setSyncDict(self, syncDict):
+        self.setSyncInfo(**syncDict)
 
     def encode(self):
         return self.jsonEncode()

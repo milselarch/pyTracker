@@ -76,7 +76,7 @@ class DataApp(dk.PlusFrame):
     def make(self):
         self.menuFrame = MenuBar.Menubar(
             self, onOpen=self.openFile, onDefault=self.onDefault,
-            onExport=self.onExport
+            onExport=self.onExport, onCreate=self.initDb
         )
         self.menuFrame.grid(row=1, column=100, sticky='ew')
 
@@ -123,6 +123,9 @@ class DataApp(dk.PlusFrame):
 
     def pollReload(self):
         pass
+
+    def initDb(self, filename):
+        self.threadHist.makeDatabase(filename)
 
     def onDefault(self):
         filename = filedialog.askopenfilename(
@@ -268,7 +271,7 @@ class DataApp(dk.PlusFrame):
 
 if __name__ == '__main__':    
     root = Tk()
-    root.title('pyTracker v2.54')
+    root.title('pyTracker v3.01')
     root = DataApp(root)
     #root.setMain()
     #root.grid()

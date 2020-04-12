@@ -1,5 +1,5 @@
 from tkinter import *
-from tkinter.filedialog import askopenfilename
+from tkinter.filedialog import askopenfilename, asksaveasfilename
 from tkinter.filedialog import asksaveasfile
 from tkinter.filedialog import askopenfile
 from tkinter.messagebox import showerror
@@ -132,9 +132,10 @@ class Menubar(Frame):
         self.onExport(fileobj)
 
     def makeDatabase(self, *args):
-        fileobj = asksaveasfile(
+        fileobj = asksaveasfilename(
             parent=self, initialdir='',
-            mode='w', defaultextension=".db",
+            defaultextension=".db",
             filetypes=[("SQlite files", "*.db")]
         )
+        print(f'FILEOB {self.onCreate}')
         self.onCreate(fileobj)

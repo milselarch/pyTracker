@@ -178,7 +178,7 @@ def push_transactions():
     return jsonify(response), 200
 
 
-@app.route('/push-transactions', methods=['POST'])
+@app.route('/pull-transactions', methods=['POST'])
 @jwt_required
 def pull_transactions():
     identity = get_jwt_identity()
