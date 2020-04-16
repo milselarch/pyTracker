@@ -50,10 +50,6 @@ class Transaction(Hashable.Hashable):
         self.slotHash = slotHash
         self.operation = operation
 
-        self.syncHash = syncHash
-        self.syncStamp = syncStamp
-        self.syncID = syncID
-
         self.localID = localID
         self.ID = ID
 

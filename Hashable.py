@@ -13,18 +13,18 @@ class Hashable(object):
         if syncID is not None:
             syncID = int(syncID)
 
-        self.syncHash = syncHash
-        self.syncStamp = syncStamp
-        self.syncID = syncID
+        self._syncHash = syncHash
+        self._syncStamp = syncStamp
+        self._syncID = syncID
 
     def toHashableDict(self):
         raise NotImplemented
 
     def toSyncDict(self):
         return mTypes.Dict(
-            syncID=self.syncID,
-            syncHash=self.syncHash,
-            syncStamp=self.syncStamp
+            syncID=self._syncID,
+            syncHash=self._syncHash,
+            syncStamp=self._syncStamp
         )
 
     def setSyncData(self, syncData, enforce=True):
@@ -35,9 +35,9 @@ class Hashable(object):
             )
 
             result = self.sync(
-                syncID=syncData.syncID,
-                syncHash=syncData.syncHash,
-                syncStamp=syncData.syncStamp
+                syncID=syncData._syncID,
+                syncHash=syncData._syncHash,
+                syncStamp=syncData._syncStamp
             )
         else:
             result = self.sync(**syncData)
@@ -47,21 +47,21 @@ class Hashable(object):
 
     def desync(self, desync=True):
         if desync:
-            self.syncStamp = None
-            self.syncHash = None
-            self.syncID = None
+            self._syncStamp = None
+            self._syncHash = None
+            self._syncID = None
 
     def sync(self, syncID, syncHash, syncStamp):
         same = (
-            (syncID == self.syncID) or
-            (syncHash == self.syncHash) or
-            (syncStamp == self.syncStamp)
+            (syncID == self._syncID) or
+            (syncHash == self._syncHash) or
+            (syncStamp == self._syncStamp)
         )
 
         if not same:
-            self.syncID = syncID
-            self.syncHash = syncHash
-            self.syncStamp = syncStamp
+            self._syncID = syncID
+            self._syncHash = syncHash
+            self._syncStamp = syncStamp
 
         return same
 
@@ -105,24 +105,24 @@ class Hashable(object):
 
     def syncInfoFilled(self):
         return (
-            (self.syncID is not None) and
-            (self.syncStamp is not None) and
-            (self.syncHash is not None)
+                (self._syncID is not None) and
+                (self._syncStamp is not None) and
+                (self._syncHash is not None)
         )
 
     def setSyncHash(self, syncHash):
-        self.syncHash = syncHash
+        self._syncHash = syncHash
 
     def setSyncID(self, syncID):
-        self.syncID = syncID
+        self._syncID = syncID
 
     def setSyncStamp(self, syncStamp=None):
         if syncStamp is None:
             syncStamp = self.stampNow()
 
         syncStamp = int(syncStamp)
-        assert self.syncStamp is None
-        self.syncStamp = syncStamp
+        assert self._syncStamp is None
+        self._syncStamp = syncStamp
 
     def fillSyncInfo(self, syncID, syncHash, syncStamp=None):
         self.setSyncID(syncID)
@@ -144,3 +144,16 @@ class Hashable(object):
 
         name = self.__class__.__name__
         return f'{name}({data})'
+
+    @property
+    def syncID(self):
+        return self._syncID
+
+    @property
+    def syncHash(self):
+        return self._syncHash
+
+    @property
+    def syncStamp(self):
+        return self._syncStamp
+

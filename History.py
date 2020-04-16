@@ -868,6 +868,9 @@ class History(TxtHistory.History):
         return item, dayMatched
 
     def onRemoteTxSync(self, tx, commit=False, txCursor=None):
+        assert self.username is not None
+        assert self.server is not None
+
         try:
             assert tx.origin != conf['ID']
         except AssertionError as e:
@@ -960,6 +963,7 @@ class History(TxtHistory.History):
         self, day, commit=True, desync=True, dayEdit=True,
         defer=True, origin=None, syncVerify=False
     ):
+        print('INSERT UPDATE DATA', dayEdit)
         dayMatched = False
         if len(self.days) == 0:
             self.chainDay(day)
@@ -1380,15 +1384,11 @@ class History(TxtHistory.History):
             reasons, dayHash
         ))
 
-        self.cursor.execute("""
-            INSERT INTO transactions (
-                localID, stamp, slotHash, operation,
-                origin, data, txItem
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (
-            ID, updateStamp, dayHash, operation,
-            self.getDevice(), day.encode(), QTYPES.DAY
-        ))
+        self._dayTransact(
+            day, commit=False, updateStamp=updateStamp,
+            operation=operation, dayUpdate=False,
+            appendTx=True
+        )
 
         day.unfake()
         if commit:
@@ -1419,7 +1419,8 @@ class History(TxtHistory.History):
         self._dayTransact(
             day, commit=False, updateStamp=updateStamp,
             operation=operation, dayUpdate=True,
-            appendTx=True
+            appendTx=True, syncVerify=syncVerify,
+            origin=origin
         )
 
         if commit:
@@ -1465,24 +1466,25 @@ class History(TxtHistory.History):
             cursor.execute("""
                 UPDATE days SET
                     epochDays = ?, updateStamp = ?, status = ?,
-                    comment = ?, dayHash = ?, syncID = ?,
-                    syncHash = ?, syncStamp = ?
+                    comment = ?, dayHash = ?, username = ?, server = ?,
+                    syncID = ?, syncHash = ?, syncStamp = ?
                 WHERE ID = ?
             """, (
                 epochDays, updateStamp, dayStatus, reasons,
-                dayHash, ID, day.syncID, day.syncHash, day.syncStamp
+                dayHash, ID, self.username, self.server,
+                day.syncID, day.syncHash, day.syncStamp
             ))
 
         if appendTx:
             cursor.execute("""
                 INSERT INTO transactions (
-                    localID, stamp, slotHash, operation,
-                    origin, data, txItem,
+                    localID, stamp, slotHash, operation, origin,
+                    data, txItem, username, password,
                     syncID, syncHash, syncStamp
                 ) VALUES (?, ?, ?, ?, ?, ?)
             """, (
-                ID, updateStamp, dayHash, operation,
-                origin, day.encode(), QTYPES.DAY,
+                ID, updateStamp, dayHash, operation, origin,
+                day.encode(), QTYPES.DAY, self.username, self.server,
                 day.syncID, day.syncHash, day.syncStamp
             ))
 
@@ -1531,6 +1533,7 @@ class History(TxtHistory.History):
         self, slot, commit=True, desync=True,
         origin=None, syncVerify=False
     ):
+        # print(f'{slot}')
         origin = self.device if origin is None else origin
 
         assert slot.saved
@@ -1556,21 +1559,24 @@ class History(TxtHistory.History):
         cursor.execute("""
             INSERT INTO timeslots (
                 ID, epochDays, stamp, origin, title, duration,
-                surplus, saved, ordering, updateStamp, slotHash
+                surplus, saved, ordering, updateStamp, slotHash,
+                syncID, syncHash, syncStamp, username, server
             ) VALUES (
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             )
         """, (
             slot.ID, slot.epochDays, slot.stamp, origin,
             slot.name, slot.getDuration(seconds=True), slot.surplus,
-            saved, slot.ordering, updateStamp, slotHash
+            saved, slot.ordering, updateStamp, slotHash,
+            slot.syncID, slot.syncHash, slot.syncStamp,
+            self.username, self.server
         ))
 
         self._slotTransact(
             slot=slot, operation=operation,
             updateStamp=updateStamp, slotHash=slotHash,
             cursor=cursor, commit=False, origin=origin,
-            syncVerify=syncVerify
+            syncVerify=syncVerify, slotUpdate=False
         )
 
         if commit is True:
@@ -1613,15 +1619,16 @@ class History(TxtHistory.History):
             raise e
 
         if appendTx:
+            txItem = QTYPES.TIMESLOT
             cursor.execute("""
                INSERT INTO transactions (
-                   localID, stamp, slotHash,
-                   operation, origin, data, txItem,
+                   localID, stamp, slotHash, operation, origin,
+                   data, txItem, username, server,
                    syncID, syncHash, syncStamp
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ? ,?)
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ? ,?, ? ,?)
             """, (
-                slot.ID, updateStamp, slotHash, operation,
-                origin, slot.encode(), QTYPES.TIMESLOT,
+                slot.ID, updateStamp, slotHash, operation, origin,
+                slot.encode(), txItem, self.username, self.server,
                 slot.syncID, slot.syncHash, slot.syncStamp
             ))
 
@@ -1790,19 +1797,22 @@ class History(TxtHistory.History):
             assert updatedRows <= 2
 
         if appendTx:
+            txItem = QTYPES.TIMESLOT
+            ustamp1, ustamp2 = updateStamp1, updateStamp2
+
             cursor.executemany("""
                 INSERT INTO transactions (
-                    localID, stamp, slotHash,
-                    operation, origin, data, txItem,
+                    localID, stamp, slotHash, operation, origin,
+                    data, txItem, username, server,
                     syncID, syncHash, syncStamp
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ? ,?)
             """, ((
-                    slot1.ID, updateStamp1, swapHash, operation,
-                    origin, encoding, QTYPES.TIMESLOT,
+                    slot1.ID, ustamp1, swapHash, operation, origin,
+                    encoding, txItem, self.username, self.server,
                     slot1.syncID, slot1.syncHash, slot1.syncStamp
                 ), (
-                    slot2.ID, updateStamp2, swapHash, operation,
-                    origin, encoding, QTYPES.TIMESLOT,
+                    slot2.ID, ustamp2, swapHash, operation, origin,
+                    encoding, txItem, self.username, self.server,
                     slot2.syncID, slot2.syncHash, slot2.syncStamp
                 ))
             )

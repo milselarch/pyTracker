@@ -90,12 +90,6 @@ class Day(Hashable.Hashable):
         assert type(ID) == int
         self.ID = ID
 
-    def desync(self, desync=True):
-        if desync:
-            self.syncStamp = None
-            self.syncHash = None
-            self.syncID = None
-
     def __len__(self):
         return len(self.timeSlots)
 
