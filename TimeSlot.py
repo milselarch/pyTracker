@@ -95,24 +95,6 @@ class TimeSlot(Hashable.Hashable):
     def getID(self):
         return self.ID
 
-    def desync(self, desync=True):
-        if desync:
-            self.syncStamp = None
-            self.syncHash = None
-            self.syncID = None
-
-    def sync(self, syncID, syncHash, syncStamp):
-        same = (
-            syncID == self.syncID,
-            syncHash == self.syncHash,
-            syncStamp == self.syncStamp
-        )
-
-        if not same:
-            self.syncID = syncID
-            self.syncHash = syncHash
-            self.syncStamp = syncStamp
-
     def updateToMatch(self, slot):
         assert slot.stamp == self.stamp
         assert slot.epochDays == self.epochDays

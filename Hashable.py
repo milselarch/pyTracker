@@ -27,13 +27,43 @@ class Hashable(object):
             syncStamp=self.syncStamp
         )
 
-    def setSyncInfo(self, syncID=None, syncHash=None, syncStamp=None):
-        self.syncHash = syncHash
-        self.syncStamp = syncStamp
-        self.syncID = syncID
+    def setSyncData(self, syncData, enforce=True):
+        if isinstance(syncData, Hashable):
+            assert (
+                syncData.syncInfoFilled() or
+                not enforce
+            )
 
-    def setSyncDict(self, syncDict):
-        self.setSyncInfo(**syncDict)
+            result = self.sync(
+                syncID=syncData.syncID,
+                syncHash=syncData.syncHash,
+                syncStamp=syncData.syncStamp
+            )
+        else:
+            result = self.sync(**syncData)
+
+        assert not enforce or self.syncInfoFilled()
+        return result
+
+    def desync(self, desync=True):
+        if desync:
+            self.syncStamp = None
+            self.syncHash = None
+            self.syncID = None
+
+    def sync(self, syncID, syncHash, syncStamp):
+        same = (
+            (syncID == self.syncID) or
+            (syncHash == self.syncHash) or
+            (syncStamp == self.syncStamp)
+        )
+
+        if not same:
+            self.syncID = syncID
+            self.syncHash = syncHash
+            self.syncStamp = syncStamp
+
+        return same
 
     def encode(self):
         return self.jsonEncode()

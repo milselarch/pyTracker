@@ -547,11 +547,11 @@ class History(TxtHistory.History):
         print(f'SYNC-LAST {lastSyncedTx}')
 
         if lastSyncedTx is None:
-            rerenderNeeded |= self.pullRemoteTransactions()
+            rerenderNeeded |= self.profilePullRemoteBatch()
         elif lastServerTx.syncID > lastSyncedTx.syncID:
             # local database lags server syncs
             # pull server transactions before pushing
-            rerenderNeeded |= self.pullRemoteTransactions()
+            rerenderNeeded |= self.profilePullRemoteBatch()
 
         if not (lastSyncedTx is None) and not (lastServerTx is None):
             assert lastServerTx.syncID >= lastSyncedTx.syncID
@@ -897,7 +897,10 @@ class History(TxtHistory.History):
             else:
                 raise TypeError
 
-            newslot.setSyncInfo(tx.toSyncDict())
+            newslot.setSyncData(tx)
+            # print(f'TX {tx} SLO {newslot}')
+            assert newslot.syncInfoFilled()
+
             slotTxExecute(
                 newslot, commit=False, desync=False,
                 origin=tx.origin, syncVerify=True
@@ -920,8 +923,11 @@ class History(TxtHistory.History):
                 item = TimeSlot.SlotPair(slot1, slot2)
                 day.slotSwap(slot1, slot2)
 
-            newslot1.setSyncInfo(tx.toSyncDict())
-            newslot2.setSyncInfo(tx.toSyncDict())
+            newslot1.setSyncData(tx)
+            newslot2.setSyncData(tx)
+            assert newslot1.syncInfoFilled()
+            assert newslot2.syncInfoFilled()
+
             self.slotSwapOrder(
                 newslot1, newslot2, commit=False, desync=False,
                 origin=tx.origin, syncVerify=True
@@ -929,7 +935,9 @@ class History(TxtHistory.History):
 
         elif tx.operation == QTYPES.DAY_EDIT:
             item = day = Day(**tx.txdata)
-            day.setSyncInfo(tx.toSyncDict())
+            day.setSyncData(tx)
+
+            assert day.syncInfoFilled()
             dayMatched |= self.insertOrUpdateDay(
                 day, commit=False, desync=False,
                 origin=tx.origin, syncVerify=True
@@ -1023,7 +1031,7 @@ class History(TxtHistory.History):
 
                 lastSyncedTx, syncedTxBatch, rerender = results
                 rerenderNeeded |= rerender
-                print(f'LAST-SYNC-TX {k} {lastSyncedTx}')
+                # print(f'LAST-SYNC-TX {k} {lastSyncedTx}')
                 syncedTxs.extend(syncedTxBatch)
                 txBatch.clear()
 
@@ -1040,6 +1048,16 @@ class History(TxtHistory.History):
         stamp = int(Datetime.now().timestamp())
         profiler.dump_stats(f'profiles/myprofile-{stamp}.record')
         raise NotImplementedError
+
+    def profilePullRemoteBatch(self, *args, **kwargs):
+        profiler = cProfile.Profile()
+        result = profiler.runcall(
+            self.pullRemoteTransactions, *args, **kwargs
+        )
+
+        stamp = int(Datetime.now().timestamp())
+        profiler.dump_stats(f'profiles/puller-{stamp}.record')
+        return result
 
     def pushLocalBatch(
         self, lastSyncedTx, txBatch, commit=False
