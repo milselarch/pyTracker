@@ -15,7 +15,9 @@ import TimeSlot
 import TimeDay
 import mTypes
 import requests
+import traceback
 import config
+import sys
 
 QTYPES = CmdTypes.CmdTypes
 Datetime = datetime.datetime
@@ -53,6 +55,8 @@ class History(TxtHistory.History):
         self.serverHasTx = None
         self.passlength = 8
 
+        self.debug = True
+
     def getDevice(self):
         return conf["ID"]
 
@@ -64,8 +68,8 @@ class History(TxtHistory.History):
 
     def isDatabaseLoaded(self):
         return (
-                self.lastFilename.endswith('.db') and
-                self.cursor is not None
+            self.lastFilename.endswith('.db') and
+            self.cursor is not None
         )
 
     def patchAddress(self, address):
@@ -405,10 +409,13 @@ class History(TxtHistory.History):
         cursor.execute("""
             SELECT 
                 ID, epochDays, status, comment,
-                syncID, syncHash, syncStamp, dayHash
+                syncID, syncHash, syncStamp
             FROM days WHERE NOT (
                 status = 'F' AND comment = ''
-            ) AND dayHash = '' AND username = ? AND server = ?
+            ) AND dayHash = '' AND (
+                (username = ? AND server = ?) OR
+                (username IS NULL AND server IS NULL)
+            )
         """, (self.username, self.server))
 
         while True:
@@ -417,8 +424,8 @@ class History(TxtHistory.History):
                 break
 
             (ID, epochDays, status, comment,
-             syncID, syncHash, syncStamp
-             ) = row
+                syncID, syncHash, syncStamp
+            ) = row
 
             if status == '1' or status == '0':
                 status = bool(int(status))
@@ -540,6 +547,15 @@ class History(TxtHistory.History):
         lastServerTx = None
         rerenderNeeded = False
 
+        if self.debug:
+            # print('DEBUG MODE ON')
+            pullRemoteTxs = self.pullRemoteProfile
+            pushLocalTxs = self.pushLocalProfile
+        else:
+            # print('DEBUG MODE OFF')
+            pullRemoteTxs = self.pullRemoteTransactions
+            pushLocalTxs = self.pushLocalTransactions
+
         if self.serverHasTx is None:
             response = self.getLatestServerTx()
             # print('LATEST-TX-RESP', response)
@@ -549,7 +565,7 @@ class History(TxtHistory.History):
         if lastServerTx is None:
             # server has no transactions
             self.serverHasTx = False
-            return self.pushLocalTransactions()
+            return pushLocalTxs()
 
         assert self.serverHasTx
         assert lastServerTx is not None
@@ -561,23 +577,32 @@ class History(TxtHistory.History):
         print(f'SYNC-LAST {lastSyncedTx}')
 
         if lastSyncedTx is None:
-            rerenderNeeded |= self.profilePullRemoteBatch()
+            rerenderNeeded |= pullRemoteTxs()
         elif lastServerTx.syncID > lastSyncedTx.syncID:
             # local database lags server syncs
             # pull server transactions before pushing
-            rerenderNeeded |= self.profilePullRemoteBatch()
+            rerenderNeeded |= pullRemoteTxs()
 
         if not (lastSyncedTx is None) and not (lastServerTx is None):
             assert lastServerTx.syncID >= lastSyncedTx.syncID
 
-        rerenderNeeded |= self.pushLocalTransactions()
+        rerenderNeeded |= pushLocalTxs()
         return rerenderNeeded
 
-    def pushLocalProfile(self):
+    def pushLocalProfile(self, *args, **kwargs):
+        pusher = self.pushLocalTransactions
         profiler = cProfile.Profile()
-        result = profiler.runcall(self.pushLocalTransactions)
+        result = profiler.runcall(pusher, *args, **kwargs)
         stamp = int(Datetime.now().timestamp())
-        profiler.dump_stats(f'profiles/myprofile-{stamp}.record')
+        profiler.dump_stats(f'profiles/pusher-{stamp}.record')
+        return result
+
+    def pullRemoteProfile(self, *args, **kwargs):
+        puller = self.pullRemoteTransactions
+        profiler = cProfile.Profile()
+        result = profiler.runcall(puller, *args, **kwargs)
+        stamp = int(Datetime.now().timestamp())
+        profiler.dump_stats(f'profiles/puller-{stamp}.record')
         return result
 
     def getLastSyncedTx(self):
@@ -708,8 +733,8 @@ class History(TxtHistory.History):
         raise NotImplemented
 
     def syncTransaction(
-            self, tx, commit=False, isLocalTx=None,
-            txCursor=None
+        self, tx, commit=False, isLocalTx=None,
+        txCursor=None
     ):
         assert isinstance(tx, Transaction)
 
@@ -717,13 +742,15 @@ class History(TxtHistory.History):
             isLocalTx = self.isLocallyExisting(tx)
 
         if not isLocalTx:
+            # print('ON RETMOTE SYNC')
             item, rerender = self.onRemoteTxSync(
                 tx, commit=False, txCursor=txCursor
             )
         else:
+            # print('ON LOCALEE SYNC')
             item, rerender = self.onLocalTxSync(
                 tx, commit=False, verifyLocal=False,
-                txCursor=txCursor
+                txCursor=txCursor, syncVerify=True
             )
 
         if commit:
@@ -740,8 +767,8 @@ class History(TxtHistory.History):
             return None
 
     def setTxSync(
-            self, tx, commit=False, enforce=False,
-            cursor=None, useID=True, syncTxData=True
+        self, tx, commit=False, enforce=False,
+        cursor=None, useID=True, syncTxData=True
     ):
         # print(f'SEEETXSYNC {tx}')
         if cursor is None:
@@ -795,8 +822,8 @@ class History(TxtHistory.History):
         self.commit(commit)
 
     def onLocalTxSync(
-            self, tx, commit=False, verifyLocal=True,
-            txCursor=None, syncVerify=False
+        self, tx, commit=False, verifyLocal=True,
+        txCursor=None, syncVerify=True
     ):
         assert not verifyLocal or self.isLocallyExisting(tx)
         assert tx.origin == conf['ID']
@@ -813,17 +840,19 @@ class History(TxtHistory.History):
 
         if tx.operation in tx.SLOT_TXS:
             item = newslot = TimeSlot(**tx.txdata)
+            newslot.setID(tx.localID)
+            newslot.setSyncData(tx)
+            assert newslot.syncInfoFilled()
+
             day = self.getMatchingDay(newslot.epochDays)
             transacted, slot = day.slotTransact(newslot, op)
-
-            if transacted:
-                newslot.setID(slot.getID())
-                self._slotTransact(
-                    commit=False, appendTx=False,
-                    slot=newslot, operation=tx.operation,
-                    updateStamp=updateStamp,
-                    slotUpdate=True
-                )
+            self._slotTransact(
+                commit=False, appendTx=False,
+                slot=newslot, operation=tx.operation,
+                updateStamp=updateStamp,
+                slotUpdate=True, syncVerify=syncVerify,
+                showTraceback=False
+            )
 
         elif tx.operation == QTYPES.SWAP_SLOTS:
             rawslot1 = tx.txdata['slot1']
@@ -852,6 +881,11 @@ class History(TxtHistory.History):
                 if slot2 is None:
                     day.slotTransact(newslot2, QTYPES.MAKE_SLOT)
 
+            newslot1.setSyncData(tx)
+            newslot2.setSyncData(tx)
+            assert newslot1.syncInfoFilled()
+            assert newslot2.syncInfoFilled()
+
             self._swapTransact(
                 newslot1, newslot2, commit=False, slotUpdate=True,
                 appendTx=False, updateStamp1=updateStamp1,
@@ -860,6 +894,8 @@ class History(TxtHistory.History):
 
         elif tx.operation == QTYPES.DAY_EDIT:
             item = day = Day(**tx.txdata)
+            day.setSyncData(tx)
+
             dayMatched |= self.insertOrUpdateDay(
                 day, commit=False, desync=False,
                 dayEdit=False
@@ -867,7 +903,7 @@ class History(TxtHistory.History):
 
             self._dayTransact(
                 day, commit=False, updateStamp=updateStamp,
-                dayUpdate=True, appendTx=False
+                dayUpdate=True, appendTx=False, syncVerify=syncVerify
             )
 
         else:
@@ -978,7 +1014,7 @@ class History(TxtHistory.History):
             self, day, commit=True, desync=True, dayEdit=True,
             defer=True, origin=None, syncVerify=False
     ):
-        print('INSERT UPDATE DATA', dayEdit)
+        # print('INSERT UPDATE DATA', dayEdit)
         dayMatched = False
         if len(self.days) == 0:
             self.chainDay(day)
@@ -1068,18 +1104,8 @@ class History(TxtHistory.History):
         profiler.dump_stats(f'profiles/myprofile-{stamp}.record')
         raise NotImplementedError
 
-    def profilePullRemoteBatch(self, *args, **kwargs):
-        profiler = cProfile.Profile()
-        result = profiler.runcall(
-            self.pullRemoteTransactions, *args, **kwargs
-        )
-
-        stamp = int(Datetime.now().timestamp())
-        profiler.dump_stats(f'profiles/puller-{stamp}.record')
-        return result
-
     def pushLocalBatch(
-            self, lastSyncedTx, txBatch, commit=False
+        self, lastSyncedTx, txBatch, commit=False
     ):
         self.ban()
         cursorAccum = Accumulator(self.database.cursor())
@@ -1250,7 +1276,7 @@ class History(TxtHistory.History):
         slotMapping = rawSlotMapping
 
         def assignRawSlots(day):
-            assert len(day.timeslots) == 0
+            # assert len(day.timeSlots) == 0
             epochDays = day.getEpochDays()
             rawSlots = []
 
@@ -1374,9 +1400,9 @@ class History(TxtHistory.History):
             self.commit()
 
     def _dayMake(
-            self, day, ignoreFake=False, commit=True,
-            desync=True, origin=None, syncVerify=False,
-            rejectDefault=True
+        self, day, ignoreFake=False, commit=True,
+        desync=True, origin=None, syncVerify=False,
+        rejectDefault=True
     ):
         if rejectDefault and day.isDefault():
             return day
@@ -1410,7 +1436,7 @@ class History(TxtHistory.History):
                 ID, epochDays, stamp, updateStamp, status,
                 comment, dayHash, origin, username, server,
                 syncID, syncHash, syncStamp
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             ID, epochDays, stamp, updateStamp, dayStatus,
             reasons, dayHash, origin, self.username, self.server,
@@ -1630,10 +1656,10 @@ class History(TxtHistory.History):
             self.slotMake(slot, *args, **kwargs)
 
     def _slotTransact(
-            self, slot, operation, updateStamp,
-            slotHash=None, cursor=None, commit=False,
-            slotUpdate=False, appendTx=True, enforce=True,
-            origin=None, syncVerify=False
+        self, slot, operation, updateStamp,
+        slotHash=None, cursor=None, commit=False,
+        slotUpdate=False, appendTx=True, enforce=True,
+        origin=None, syncVerify=False, showTraceback=False
     ):
         assert isinstance(slot, TimeSlot)
         origin = self.device if origin is None else origin
@@ -1641,7 +1667,11 @@ class History(TxtHistory.History):
         computed = slot.getHash(operation)
 
         if syncVerify:
-            assert slot.syncInfoFilled()
+            try:
+                assert slot.syncInfoFilled()
+            except AssertionError as e:
+                print(f'SLOT NO SYNC {slot}')
+                raise e
 
         if cursor is None:
             cursor = self.database.cursor()
@@ -1676,6 +1706,10 @@ class History(TxtHistory.History):
                 print(f'SLOT ASSET {slot}')
                 raise e
 
+            if showTraceback:
+                traceback.print_stack()
+                input(f'_SLOT_TRANSACT {slot} {syncVerify}')
+
             cursor.execute("""
                 UPDATE timeslots
                 SET
@@ -1703,8 +1737,8 @@ class History(TxtHistory.History):
             self.commit()
 
     def slotDelete(
-            self, slot, commit=True, desync=True,
-            origin=None, syncVerify=False
+        self, slot, commit=True, desync=True,
+        origin=None, syncVerify=False
     ):
         origin = self.device if origin is None else origin
 
@@ -1735,8 +1769,8 @@ class History(TxtHistory.History):
             self.commit()
 
     def slotSwapOrder(
-            self, oldSlot, newSlot, commit=True, desync=True,
-            origin=None, syncVerify=False
+        self, oldSlot, newSlot, commit=True, desync=True,
+        origin=None, syncVerify=False
     ):
         origin = self.device if origin is None else origin
         oldSlot.desync(desync=desync)
