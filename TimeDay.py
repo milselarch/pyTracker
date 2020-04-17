@@ -54,14 +54,14 @@ class Day(Hashable.Hashable):
             datetimeObject = self.getDatetime(date)
             epochDays = self.getEpochDays(datetimeObject)
             self.epochDays = epochDays
-            date = self.toDatestring(epochDays)
+            datestr = self.toDatestring(epochDays)
         else:
             assert type(date) == int
             self.epochDays = date
-            date = self.toDatestring(date)
+            datestr = self.toDatestring(date)
 
         self.ID = ID
-        self.date = date
+        self.date = datestr
         self.editable = editable
         self.timeSlots = timeSlots
         self.reasons = reasons
@@ -76,6 +76,8 @@ class Day(Hashable.Hashable):
 
         self.debt = debt
         self.dental = None
+
+        # assert self.getEpochDays() == self.epochDays
         # print(date,self.getValid())
 
         """
@@ -92,6 +94,21 @@ class Day(Hashable.Hashable):
 
     def __len__(self):
         return len(self.timeSlots)
+
+    def isDefault(self):
+        isDefault = (
+            (self.getReasons() == "") and
+            (self.valid == self.__class__.DEFAULT_DAY_STATUS)
+        )
+
+        """
+        print([
+            self.getReasons(), self.valid,
+            self.__class__.DEFAULT_DAY_STATUS, isDefault
+        ])
+        """
+
+        return isDefault
 
     @property
     def dateobj(self):

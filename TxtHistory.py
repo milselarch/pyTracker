@@ -274,12 +274,13 @@ class History(object):
         self.mapping[day.date] = day
         return True
 
-    def patchDays(self, days, editable=None):
+    def patchDays(self, days, editable=None, callback=None):
         dtref = Datetime.now() + datetime.timedelta(hours=2)
         todayStringDate = self.stringFromDate(dtref)
         DEFAULT_DAY_STATUS = 'F'
         patchedDays = []
 
+        self.mapping = {}
         if (editable is None) and (len(days) > 0):
             lastDay = days[-1]
             editable = lastDay.editable
@@ -307,10 +308,12 @@ class History(object):
             debt = day.debt
             patchedDays.append(days[k])
             # print('DEBT', debt)
-            # print(day.date)
+            # print('DAY', day)
 
             if k != len(days) - 1:
                 nextDay = days[k + 1]
+                # print('NEXTDAY', nextDay)
+
                 nextDate = self.dateFromString(nextDay.date)
                 date = self.dateFromString(day.date)
                 daysPassed = (nextDate - date).days
@@ -320,7 +323,7 @@ class History(object):
                 elif daysPassed == 0:
                     print('DUPLICATE DATE', nextDay.date)
 
-                # print("DAYSPASS", daysPassed, day.epochDays, nextDay.epochDays)
+                # print("DAYSPASS", day.date, k, len(days) - 1, daysPassed, day.epochDays, nextDay.epochDays)
                 assert daysPassed >= 1
 
                 extraDays = 1
@@ -340,7 +343,6 @@ class History(object):
                     # print(newDay.date, 'NEW', day.date, nextDay.date)
                     # print('NEWDATESTRING', day.date, newDay.date, nextDay.date)
                     # input('MEH >> ')
-                    self.mapping[newDay.date] = newDay
                     patchedDays.append(newDay)
                     daysPassed -= 1
                     extraDays += 1
@@ -348,7 +350,11 @@ class History(object):
         prevDay = None
         for i in range(len(patchedDays)):
             currentDay = patchedDays[i]
+            self.mapping[currentDay.date] = currentDay
             nextDay = None
+
+            if callback is not None:
+                callback(currentDay)
 
             if i < len(patchedDays) - 1:
                 nextDay = patchedDays[i + 1]
