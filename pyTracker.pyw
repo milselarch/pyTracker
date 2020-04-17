@@ -271,7 +271,7 @@ class DataApp(dk.PlusFrame):
 
 if __name__ == '__main__':    
     root = Tk()
-    root.title('pyTracker v3.01')
+    root.title('pyTracker v3.02')
     root = DataApp(root)
     #root.setMain()
     #root.grid()

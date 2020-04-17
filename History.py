@@ -993,8 +993,8 @@ class History(TxtHistory.History):
 
             assert day.syncInfoFilled()
             dayMatched |= self.insertOrUpdateDay(
-                day, commit=False, desync=False,
-                origin=tx.origin, syncVerify=True
+                day, commit=False, desync=False, origin=tx.origin,
+                syncVerify=True, dayEdit=True
             )
 
         else:
@@ -1011,8 +1011,8 @@ class History(TxtHistory.History):
         return item, dayMatched
 
     def insertOrUpdateDay(
-            self, day, commit=True, desync=True, dayEdit=True,
-            defer=True, origin=None, syncVerify=False
+        self, day, commit=True, desync=True, dayEdit=True,
+        defer=True, origin=None, syncVerify=False
     ):
         # print('INSERT UPDATE DATA', dayEdit)
         dayMatched = False
