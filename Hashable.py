@@ -68,9 +68,13 @@ class Hashable(object):
     def encode(self):
         return self.jsonEncode()
 
+    @classmethod
+    def _jsonEncode(cls, item):
+        return json.dumps(item, sort_keys=True)
+
     def jsonEncode(self, item=None):
         item = self.toHashableDict() if item is None else item
-        json_string = json.dumps(item, sort_keys=True)
+        json_string = self._jsonEncode(item)
         return json_string
 
     def pyToJson(self, item=None):
@@ -105,9 +109,9 @@ class Hashable(object):
 
     def syncInfoFilled(self):
         return (
-                (self._syncID is not None) and
-                (self._syncStamp is not None) and
-                (self._syncHash is not None)
+            (self._syncID is not None) and
+            (self._syncStamp is not None) and
+            (self._syncHash is not None)
         )
 
     def setSyncHash(self, syncHash):

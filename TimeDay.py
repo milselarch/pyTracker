@@ -29,7 +29,7 @@ class Day(Hashable.Hashable):
     DEFAULT_DAY_STATUS = 'F'
 
     def __init__(
-        self, date, reasons, valid=None,
+        self, date, reasons, stamp, valid=None,
         debt=0, fake=True, editable=False, ID=None,
         timeSlots=None, asEpochDays=False, syncID=None,
         syncHash=None, syncStamp=None
@@ -41,6 +41,11 @@ class Day(Hashable.Hashable):
             assert type(ID) == int
         else:
             assert ID is None
+
+        if stamp is True:
+            self.stamp = self.stampNow()
+        elif stamp is not None:
+            self.stamp = int(stamp)
 
         if valid is None:
             valid = self.DEFAULT_DAY_STATUS
@@ -167,7 +172,7 @@ class Day(Hashable.Hashable):
         return self.toDatetime(datestr)
 
     def getStamp(self):
-        return self.getDatetime().timestamp()
+        return self.stamp
 
     @classmethod
     def toEpochDays(cls, dateobj):
@@ -224,7 +229,8 @@ class Day(Hashable.Hashable):
         return mTypes.Dict(
             date=self.date,
             reasons=reasons,
-            valid=self.valid
+            valid=self.valid,
+            stamp=self.stamp
         )
 
     def toDict(self):

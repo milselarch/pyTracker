@@ -24,7 +24,7 @@ class Transaction(Hashable.Hashable):
     )
 
     def __init__(
-        self, origin, slotHash, operation, localID,
+        self, origin, slotHash, operation, localID, cstamp,
         rawdata=None, syncHash=None, syncStamp=None,
         syncID=None, txdata=None, ID=None
     ):
@@ -46,6 +46,7 @@ class Transaction(Hashable.Hashable):
         if syncHash is True:
             raise TypeError
 
+        self.cstamp = cstamp
         self.origin = origin
         self.slotHash = slotHash
         self.operation = operation
@@ -78,6 +79,21 @@ class Transaction(Hashable.Hashable):
 
         return m.hexdigest(length)
 
+    def buildSwapHash(self):
+        op = self.operation
+        assert op == QTYPES.SWAP_SLOTS
+        slot1 = TimeSlot(tieToParent=False, **self.txdata['slot1'])
+        slot2 = TimeSlot(tieToParent=False, **self.txdata['slot2'])
+        reverse = False
+
+        if slot1.stamp != self.cstamp:
+            assert slot2.stamp == self.cstamp
+            slot1, slot2 = slot2, slot1
+            reverse = True
+
+        swapHash = TimeSlot.getSwapHash(slot1, slot2, op)
+        return swapHash, reverse
+
     def buildItemHash(self):
         op = self.operation
 
@@ -87,9 +103,7 @@ class Transaction(Hashable.Hashable):
             return dayHash
 
         elif op == QTYPES.SWAP_SLOTS:
-            slot1 = TimeSlot(tieToParent=False, **self.txdata['slot1'])
-            slot2 = TimeSlot(tieToParent=False, **self.txdata['slot2'])
-            swapHash = TimeSlot.getSwapHash(slot1, slot2, op)
+            swapHash, reverse = self.buildSwapHash()
             return swapHash
 
         elif op in self.SLOT_TXS:
@@ -114,7 +128,7 @@ class Transaction(Hashable.Hashable):
 
     def setSyncHashFromPrev(self, prevHash=0):
         assert self.syncHash is not None
-        self.syncHash = self.getSyncHashFromPrev(prevHash)
+        self.setSyncHash(self.getSyncHashFromPrev(prevHash))
         return self.syncHash
 
     def makeSyncInfo(self, syncID, prevHash, syncStamp=None):
@@ -128,6 +142,7 @@ class Transaction(Hashable.Hashable):
     @overrides
     def toHashableDict(self):
         return mTypes.Dict(
+            cstamp=self.cstamp,
             origin=self.origin,
             slotHash=self.slotHash,
             operation=self.operation,

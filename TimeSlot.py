@@ -144,20 +144,30 @@ class TimeSlot(Hashable.Hashable):
 
         return rawData
 
-    def getSwapEncode(self, slot1, slot2):
-        return self.jsonEncode(dict(
+    @classmethod
+    def getSwapEncode(cls, slot1, slot2):
+        return cls._jsonEncode(dict(
             slot1=slot1.toHashableDict(),
             slot2=slot2.toHashableDict()
         )).encode()
 
-    def getSwapHash(self, slot1, slot2, header=""):
-        encoding = self.getSwapEncode(slot1, slot2)
-        return encoding, self.getHash(
+    @classmethod
+    def getSwapHash(cls, slot1, slot2, header=""):
+        encoding = cls.getSwapEncode(slot1, slot2)
+        return encoding, cls._getHash(
             header=header, data=encoding
         )
 
     def getUUID(self):
         return f'{self.ID}-{self.getHash()}'
+
+    @classmethod
+    def _getHash(cls, header, data):
+        m = hashlib.shake_128()
+        encoded_header = str(header).encode()
+        m.update(encoded_header)
+        m.update(data)
+        return m.hexdigest(32)
 
     def getHash(self, header="", data=None):
         if data is None:
@@ -166,11 +176,7 @@ class TimeSlot(Hashable.Hashable):
         else:
             strdata = data
 
-        m = hashlib.shake_128()
-        encoded_header = str(header).encode()
-        m.update(encoded_header)
-        m.update(strdata)
-        return m.hexdigest(32)
+        return self._getHash(header, strdata)
 
     def setName(self, name, trigger=True):
         if name != self.name:

@@ -145,7 +145,8 @@ class History(object):
         #print(debt)
 
         day = TimeDay.Day(
-            date, reasons, valid, debt=debt, fake=True,
+            date=date, reasons=reasons, valid=valid,
+            stamp=True, debt=debt, fake=True,
             editable=editable, syncID=syncID, syncHash=syncHash,
             syncStamp=syncStamp
         )
@@ -172,8 +173,8 @@ class History(object):
                 rawTimeText = (rawSlot[:rawSlot.index(' ')])
                 sections = tuple(map(int, [
                     '0' if chunk == '' else chunk
-                    for chunk in rawTimeText.split(':')]
-                ))
+                    for chunk in rawTimeText.split(':')
+                ]))
 
                 if len(sections) == 1:
                     seconds = sections[0] * 60

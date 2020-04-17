@@ -332,7 +332,11 @@ class InfoBox(Frame):
 
     def preload(self):
         # load dummy data to resize InfoBox
-        day = history.Day('1-1-1970', [], 'F')
+        day = history.Day(
+            date='1-1-1970', reasons=[],
+            valid='F', stamp=True
+        )
+
         slot = history.TimeSlot(
             ordering=0, ID=1, parentDay=day, name='test',
             duration=1, surplus=1, tieToParent=True
