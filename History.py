@@ -522,36 +522,7 @@ class History(TxtHistory.History):
         self.lastTokenRefresh = time.clock()
         return json_result, True
 
-    def cleanLocalTxs(self):
-        self.cursor.execute("""
-            DELETE FROM transactions WHERE (
-                (username = ? AND server = ?) OR
-                (username IS NULL AND server IS NULL)
-            ) AND origin = ? AND
-            syncID IS NULL AND syncHash IS NULL AND
-            syncStamp is NULL
-        """, (
-            self.username, self.server, self.getDevice()
-        ))
-
-        self.cursor.execute("""
-            UPDATE days SET dayHash = '' WHERE (
-                (username = ? AND server = ?) OR
-                (username IS NULL AND server IS NULL)
-            ) AND origin = ? AND
-            syncID IS NULL AND syncHash IS NULL AND
-            syncStamp is NULL
-        """, (
-            self.username, self.server, self.getDevice()
-        ))
-
-        self.commit()
-        self.coverTransactions()
-        self.commit()
-        # input('CLEAN TEST END')
-
     def serverUpdate(self):
-        self.cleanLocalTxs()
         lastServerTx = None
         rerenderNeeded = False
 
@@ -688,6 +659,7 @@ class History(TxtHistory.History):
                 print(f'TX ASSERT FAIL {rawdata} {type(rawdata)}')
                 raise e
 
+        # print('UNSYNC COLLECTED', self.cursor.rowcount, len(transactions))
         return transactions
 
     def pullRemoteTransactions(self):
@@ -867,7 +839,7 @@ class History(TxtHistory.History):
                 slot=newslot, operation=tx.operation,
                 updateStamp=updateStamp, enforce=True,
                 slotUpdate=True, syncVerify=True,
-                showTraceback=True
+                showTraceback=False
             )
 
         elif tx.operation == QTYPES.SWAP_SLOTS:
@@ -1090,10 +1062,24 @@ class History(TxtHistory.History):
 
         return dayMatched
 
+    def syncsRequired(self):
+        self.cursor.execute("""
+            SELECT
+                (SELECT COUNT(*) FROM days WHERE syncID IS NULL) +
+                (SELECT COUNT(*) FROM timeslots WHERE syncID IS NULL)
+        """)
+
+        required = self.cursor.fetchone()[0]
+        return required
+
     def pushLocalTransactions(self):
         # input(f'PUSH-LOCAL-START')
         startTime = time.time()
+        required = self.syncsRequired()
         unsyncedTxs = self.getUnsyncedLocalTxs()
+        # print('REQ-CMP', required, len(unsyncedTxs))
+        assert required == len(unsyncedTxs)
+
         lastSyncedTx = self.getLastSyncedTx()
         syncedRawTxs, txBatch = [], []
         rerenderNeeded = False
@@ -1116,7 +1102,7 @@ class History(TxtHistory.History):
                 txBatch.clear()
 
         self.commit()
-        input('LOCAL PUSH END')
+        # input('LOCAL PUSH END')
         assert len(txBatch) == 0
         endTime = time.time()
         duration = round(endTime - startTime, 3)
@@ -1684,6 +1670,8 @@ class History(TxtHistory.History):
             slot.save()
             self.slotMake(slot, *args, **kwargs)
 
+        return self.cursor.fetchone()[0]
+
     def _slotTransact(
         self, slot, operation, updateStamp,
         slotHash=None, cursor=None, commit=False,
@@ -1703,7 +1691,7 @@ class History(TxtHistory.History):
                 raise e
 
         if cursor is None:
-            cursor = self.database.cursor()
+            cursor = self.cursor
         if slotHash is None:
             slotHash = computed
 
@@ -1735,17 +1723,6 @@ class History(TxtHistory.History):
                 print(f'SLOT ASSET {slot}')
                 raise e
 
-            if showTraceback:
-                # traceback.print_stack()
-                print('SLOFFY', syncVerify, slot, (
-                    slotHash, slot.stamp, slot.name, slot.duration,
-                    slot.surplus, slot.ordering, updateStamp,
-                    slot.syncID, slot.syncHash, slot.syncStamp,
-                    slot.ID
-                ))
-
-                # input(f'_SLOT_TRANSACT {slot} {syncVerify}')
-
             cursor.execute("""
                 UPDATE timeslots
                 SET
@@ -1768,6 +1745,25 @@ class History(TxtHistory.History):
             except AssertionError as e:
                 print(f'RNOT-UPDATED {slot}')
                 raise e
+
+            if showTraceback:
+                # traceback.print_stack()
+                assert cursor.rowcount >= 1
+                print('SLOFFY', enforce, syncVerify, slot, (
+                    slotHash, slot.stamp, slot.name, slot.duration,
+                    slot.surplus, slot.ordering, updateStamp,
+                    slot.syncID, slot.syncHash, slot.syncStamp,
+                    slot.ID
+                ))
+
+                cursor.execute("""
+                    SELECT * FROM timeslots WHERE ID = ?
+                """, (slot.ID,))
+                self.database.commit()
+                val = cursor.fetchone()
+                print(val)
+
+                # input(f'_SLOT_TRANSACT {slot} {syncVerify}')
 
         if commit is True:
             self.commit()
