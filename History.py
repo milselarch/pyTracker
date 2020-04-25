@@ -1698,20 +1698,14 @@ class History(TxtHistory.History):
 
         slotHash = slot.getHash(operation)
         self.cursor.execute("""
-            UPDATE timeslots
-            SET 
-                deleted = 'TRUE', slotHash = ?, updateStamp = ?,
-                syncID = ?, syncHash = ?, syncStamp = ?
-            WHERE ID = ?
-        """, (
-            slotHash, stamp, slot.syncID, slot.syncHash,
-            slot.syncStamp, slot.ID
-        ))
+            UPDATE timeslots SET deleted = 'TRUE' WHERE ID = ?
+        """, (slot.ID,))
 
         self._slotTransact(
             slot=slot, operation=operation,
             updateStamp=stamp, slotHash=slotHash,
-            origin=origin, syncVerify=syncVerify
+            origin=origin, syncVerify=syncVerify,
+            slotUpdate=True
         )
 
         if commit:
