@@ -1,6 +1,7 @@
 import threading
 import traceback
 import mTypes
+import config
 import time
 import sys
 
@@ -11,8 +12,11 @@ Q_TYPES = CmdTypes.CmdTypes
 
 
 class ThreadedHist(threading.Thread):
-    def __init__(self, reader, writer):
+    def __init__(self, reader, writer, conf):
         threading.Thread.__init__(self)
+        conf = config.config() if conf is None else conf
+        self.conf = conf
+
         self.history = History.History()
         self.inputQueue = writer
         self.outputQueue = reader

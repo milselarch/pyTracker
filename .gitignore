@@ -15,6 +15,7 @@ build
 builds
 
 data/config.yml
+data/*.yml
 
 *.sh
 .idea

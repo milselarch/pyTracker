@@ -3,12 +3,9 @@ import TimeSlot
 
 from collections import deque
 import datetime
-import config
 import re
 
 Datetime = datetime.datetime
-
-conf = config.config()
 TimeSlot = TimeSlot.TimeSlot
 Day = TimeDay.Day
 

@@ -33,7 +33,11 @@ class config(object):
 
     filename = 'data/config.yml'
 
-    def __init__(self, open = True):
+    def __init__(self, filename=None):
+        print('CONFIG FILE NAME', filename)
+        if filename is not None:
+            type(self).filename = filename
+
         try:
             self.open()
         except FileNotFoundError:

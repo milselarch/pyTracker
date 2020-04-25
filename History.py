@@ -21,8 +21,6 @@ import sys
 
 QTYPES = CmdTypes.CmdTypes
 Datetime = datetime.datetime
-
-conf = config.config()
 TimeSlot = TimeSlot.TimeSlot
 Day = TimeDay.Day
 
@@ -31,8 +29,11 @@ class History(TxtHistory.History):
     BATCH_SIZE = 256
     LAST_STAMP = None
 
-    def __init__(self, fake_time=False, assume_id=True):
+    def __init__(self, fake_time=False, assume_id=True, conf=None):
         assert type(fake_time) is bool
+        conf = config.config() if conf is None else conf
+        self.conf = conf
+
         self.databaseFile = None
         self.fakeStart = None
         self.fakeCount = 0
@@ -59,7 +60,7 @@ class History(TxtHistory.History):
         self.debug = True
 
     def getDevice(self):
-        return conf["ID"]
+        return self.conf["ID"]
 
     def getServer(self):
         return self.patchAddress(self.server)
@@ -116,7 +117,7 @@ class History(TxtHistory.History):
 
         result = requests.post(f"{server}/login", json={
             'username': username, 'password': password,
-            'device': conf["ID"]
+            'device': self.getDevice()
         })
 
         print("RES TEXT", result.text)
@@ -466,11 +467,12 @@ class History(TxtHistory.History):
         self.commit()
 
     def openDatabase(self, databaseFile=None, makeTables=False):
+        print('OPEN DB FILE', databaseFile)
         self.loadType = 'database'
 
         if databaseFile is None:
             if self.databaseFile is None:
-                databaseFile = 'slot history.txt'
+                databaseFile = 'history.db'
             else:
                 databaseFile = self.databaseFile
 
@@ -815,7 +817,7 @@ class History(TxtHistory.History):
     ):
         # print(f'L-TX {tx}')
         assert not verifyLocal or self.isLocallyExisting(tx)
-        assert tx.origin == conf['ID']
+        assert tx.origin == self.getDevice()
         assert isinstance(tx, Transaction)
         assert tx.localID is not None
         assert tx.syncInfoFilled()
@@ -877,9 +879,9 @@ class History(TxtHistory.History):
         assert self.server is not None
 
         try:
-            assert tx.origin != conf['ID']
+            assert tx.origin != self.getDevice()
         except AssertionError as e:
-            print(f"ORIGIN MISMATCH {tx.toExtraDict()} {tx.origin} {conf['ID']}")
+            print(f"ORIGIN MISMATCH {tx.toExtraDict()} {tx.origin} {self.getDevice()}")
             raise e
 
         assert isinstance(tx, Transaction)
@@ -1106,7 +1108,7 @@ class History(TxtHistory.History):
         result = requests.post(f"{server}/last-update", json={
             'username': self.username,
             'access_token': self.access_token,
-            'device': conf["ID"]
+            'device': self.getDevice()
         }, headers={
             'Authorization': f"Bearer {self.access_token}"
         })
@@ -1134,7 +1136,7 @@ class History(TxtHistory.History):
         result = requests.post(f"{server}/ping", json={
             'username': self.username,
             'access_token': self.access_token,
-            'device': conf["ID"]
+            'device': self.getDevice()
         }, headers={
             'Authorization': f"Bearer {self.access_token}"
         })

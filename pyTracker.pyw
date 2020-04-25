@@ -6,6 +6,7 @@ from tkinter import messagebox
 import tkinter.messagebox
 
 import datetime
+import argparse
 import CmdTypes
 import queue
 import time
@@ -26,17 +27,18 @@ Datetime = datetime.datetime
 
 
 class DataApp(dk.PlusFrame):
-    def __init__(self, master):
+    def __init__(self, master, configFile=None):
         dk.PlusFrame.__init__(self, master, bindScroll=True)
-        self['bg'] = 'white'
+        self.configData = config.config(configFile)
 
-        self.configData = config.config()
+        self['bg'] = 'white'
         self.lastLoadDate = None
 
         self.readQueue = queue.Queue()
         self.writeQueue = queue.Queue()
         self.threadHist = ThreadHist.ThreadedHist(
-            reader=self.readQueue, writer=self.writeQueue
+            reader=self.readQueue, writer=self.writeQueue,
+            conf=self.configData
         )
 
         self.onScroll = self.onMouseWheel
@@ -272,10 +274,18 @@ class DataApp(dk.PlusFrame):
         #print('MALAO')
 
 
-if __name__ == '__main__':    
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        '--config', nargs='?', type=str,
+        const=None
+    )
+
+    args = parser.parse_args()
+
     root = Tk()
     root.title('pyTracker v3.02')
-    root = DataApp(root)
+    root = DataApp(root, configFile=args.config)
     #root.setMain()
     #root.grid()
     
