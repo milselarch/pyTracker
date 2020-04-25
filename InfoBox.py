@@ -32,6 +32,8 @@ class InfoBox(Frame):
         self.lastActiveID = None
         self.activeSlot = None
 
+        self.isUpdating = False
+
         self.datefont = ("Ubuntu", 16)
         self.commentsFont = ('Ubuntu', 14)
         if platform.system() == "Linux":
@@ -42,6 +44,21 @@ class InfoBox(Frame):
 
         self['bg'] = 'white'
         self.grid(sticky='nsew', padx=25, pady=30)
+
+    def isBusy(self):
+        tbusy = self.master.threadHist.isBusy()
+        ibusy = self.isUpdating
+        return tbusy or ibusy
+
+    def setIsUpdating(self):
+        self.isUpdating = True
+
+    def unsetIsUpdating(self):
+        self.isUpdating = False
+
+    def onHourEditDone(self, response):
+        assert self.isUpdating
+        self.isUpdating = False
 
     def loadIcons(self, master):
         if self.hideIcon is None:

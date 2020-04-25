@@ -12,8 +12,15 @@ conf = config.config()
 QTYPES = CmdTypes.CmdTypes
 Datetime = datetime.datetime
 
+TRIGGER_TYPES = mTypes.Enum(
+    'NAME', 'DURATION', 'SURPLUS', 'ORDERING',
+    'SAVE', 'SWAP', 'SET_INFO'
+)
+
 
 class TimeSlot(Hashable.Hashable):
+    TRIGGER_TYPES = TRIGGER_TYPES
+
     def __init__(
         self, parentDay=None, name='', duration=0, surplus=0,
         epochDays=None, ID=None, ordering=None, stamp=None,
@@ -24,8 +31,9 @@ class TimeSlot(Hashable.Hashable):
     ):
         super().__init__(syncID, syncHash, syncStamp)
 
-        if durationAsHours:
-            duration *= 3600
+        duration *= 3600 if durationAsHours else 1
+        duration = int(duration)
+
         if epochDays is None and parentDay is not None:
             epochDays = parentDay.getEpochDays()
         elif epochDays is True:
@@ -44,8 +52,6 @@ class TimeSlot(Hashable.Hashable):
         elif stamp is not None:
             stamp = int(stamp)
 
-        if duration is not None:
-            duration = int(duration)
         if origin is None:
             origin = self.getDevice()
         if ordering is not None:
@@ -84,8 +90,7 @@ class TimeSlot(Hashable.Hashable):
         else:
             trigger = False
 
-        if trigger:
-            self.triggerCallback('save')
+        self.trigger(TRIGGER_TYPES.SAVE, trigger)
 
     def setID(self, ID):
         assert self.ID is None
@@ -138,25 +143,13 @@ class TimeSlot(Hashable.Hashable):
     def toDict(self):
         rawData = self.toHashableDict()
         rawData.extend(self.toSyncDict())
-        rawData.extend(dict(
-            ID=self.ID
-        ))
-
+        rawData.extend(dict(ID=self.ID))
         return rawData
 
-    @classmethod
-    def getSwapEncode(cls, slot1, slot2):
-        return cls._jsonEncode(dict(
-            slot1=slot1.toHashableDict(),
-            slot2=slot2.toHashableDict()
-        )).encode()
-
-    @classmethod
-    def getSwapHash(cls, slot1, slot2, header=""):
-        encoding = cls.getSwapEncode(slot1, slot2)
-        return encoding, cls._getHash(
-            header=header, data=encoding
-        )
+    def copy(self):
+        cls = self.__class__
+        copy = cls(**self.toDict())
+        return copy
 
     def getUUID(self):
         return f'{self.ID}-{self.getHash()}'
@@ -178,14 +171,26 @@ class TimeSlot(Hashable.Hashable):
 
         return self._getHash(header, strdata)
 
+    @classmethod
+    def swapInfo(cls, slot1, slot2, trigger=True):
+        cslot1, cslot2 = slot1.copy(), slot2.copy()
+        slot1.setInfo(cslot2)
+        slot2.setInfo(cslot1)
+        slot1.trigger(TRIGGER_TYPES.SWAP, trigger)
+
+    def setInfo(self, slot, trigger=True):
+        self.setName(slot.name, trigger=False)
+        self.setSurplus(slot.surplus, trigger=False)
+        self.setDuration(slot.duration, trigger=False)
+        self.trigger(TRIGGER_TYPES.SET_INFO, trigger)
+
     def setName(self, name, trigger=True):
         if name != self.name:
             self.name = name
         else:
             trigger = False
 
-        if trigger:
-            self.triggerCallback('name')
+        self.trigger(TRIGGER_TYPES.NAME, trigger)
 
     def setDuration(self, duration, trigger=True):
         duration = int(duration)
@@ -195,8 +200,7 @@ class TimeSlot(Hashable.Hashable):
         else:
             trigger = False
 
-        if trigger:
-            self.triggerCallback('duration')
+        self.trigger(TRIGGER_TYPES.DURATION, trigger)
 
     def setSurplus(self, surplus, trigger=True):
         if surplus != self.surplus:
@@ -204,8 +208,7 @@ class TimeSlot(Hashable.Hashable):
         else:
             trigger = False
 
-        if trigger:
-            self.triggerCallback('surplus')
+        self.trigger(TRIGGER_TYPES.SURPLUS, trigger)
 
     def setOrdering(self, ordering, trigger=True):
         ordering = int(ordering)
@@ -215,10 +218,13 @@ class TimeSlot(Hashable.Hashable):
         else:
             trigger = False
 
-        if trigger:
-            self.triggerCallback('ordering')
+        self.trigger(TRIGGER_TYPES.ORDERING, trigger)
 
-    def triggerCallback(self, itemName):
+    def trigger(self, *args, **kwargs):
+        return self.triggerCallback(*args, **kwargs)
+
+    def triggerCallback(self, itemName, trigger=True):
+        if not trigger: return
         for callback in self.callbacks:
             callback(self, itemName)
 
@@ -263,8 +269,3 @@ class TimeSlot(Hashable.Hashable):
 
         return self.day.isDentalName(name)
 
-
-class SlotPair(object):
-    def __init__(self, slot1, slot2):
-        self.slot1 = slot1
-        self.slot2 = slot2

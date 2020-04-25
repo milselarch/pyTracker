@@ -107,7 +107,10 @@ class DataApp(dk.PlusFrame):
             row=0, column=200, rowspan=1000, sticky='ns'
             )
         
-        self.infoBox = InfoBox.InfoBox(self, cmdWriter=self.putRequest)
+        self.infoBox = InfoBox.InfoBox(
+            self, cmdWriter=self.putRequest
+        )
+
         self.infoBox.grid(
             row=0, column=300, sticky='ns',
             rowspan=300

@@ -3,6 +3,7 @@ import CmdTypes
 import TimeDay
 import TimeSlot
 import hashlib
+import traceback
 import json
 import copy
 
@@ -79,21 +80,6 @@ class Transaction(Hashable.Hashable):
 
         return m.hexdigest(length)
 
-    def buildSwapHash(self):
-        op = self.operation
-        assert op == QTYPES.SWAP_SLOTS
-        slot1 = TimeSlot(tieToParent=False, **self.txdata['slot1'])
-        slot2 = TimeSlot(tieToParent=False, **self.txdata['slot2'])
-        reverse = False
-
-        if slot1.stamp != self.cstamp:
-            assert slot2.stamp == self.cstamp
-            slot1, slot2 = slot2, slot1
-            reverse = True
-
-        swapHash = TimeSlot.getSwapHash(slot1, slot2, op)
-        return swapHash, reverse
-
     def buildItemHash(self):
         op = self.operation
 
@@ -101,10 +87,6 @@ class Transaction(Hashable.Hashable):
             day = Day(**self.txdata)
             dayHash = day.getHash(header=op)
             return dayHash
-
-        elif op == QTYPES.SWAP_SLOTS:
-            swapHash, reverse = self.buildSwapHash()
-            return swapHash
 
         elif op in self.SLOT_TXS:
             slot = TimeSlot(tieToParent=False, **self.txdata)
@@ -119,8 +101,12 @@ class Transaction(Hashable.Hashable):
         return computed == self.slotHash
 
     def getSyncHashFromPrev(self, prevHash, verify=True):
-        assert not verify or self.isValidHash()
-        assert self.syncID is not None
+        try:
+            assert not verify or self.isValidHash()
+            assert self.syncID is not None
+        except AssertionError as e:
+            traceback.print_stack()
+            raise e
 
         return self.getHash(
             prevHash, self.syncID, self.slotHash

@@ -1,5 +1,6 @@
 from tkinter import *
 from PIL import ImageTk
+from TimeSlot import TimeSlot
 
 import tkinter
 import platform
@@ -25,6 +26,7 @@ class HourLabel(dk.PlusFrame):
         self.__class__.labelIndex += 1
         master.hourLabel = self
         self.ID = self.__class__.labelIndex
+
         self.cmdWriter = cmdWriter
         self.infoBox = infoBox
         self.master = master
@@ -198,6 +200,10 @@ class HourLabel(dk.PlusFrame):
         self.onResize()
 
     def moveUp(self, event, *args):
+        if self.infoBox.isBusy():
+            return
+
+        self.infoBox.setIsUpdating()
         index = self.master.getGridIndex(showForgotten=False)
         print("INDEX", index)
         # widgetCount = self.master.getWigetCount()
@@ -208,25 +214,29 @@ class HourLabel(dk.PlusFrame):
                 index - 1, showForgotten=False
             )
 
-            prevSlotInfo = prevWidget.hourLabel.slotInfo
-            prevOrdering = prevSlotInfo['ordering']
-            ordering = self.slotInfo['ordering']
-            assert ordering != prevOrdering
+            prevLabel = prevWidget.hourLabel
+            prevSlotInfo = prevLabel.slotInfo
+            TimeSlot.swapInfo(self.slotInfo, prevSlotInfo)
 
-            prevSlotInfo.setOrdering(ordering, trigger=False)
-            self.slotInfo.setOrdering(prevOrdering , trigger=False)
-            self.master.moveUp(self)
+            prevLabel.onPress()
+            prevLabel.reload()
+            self.reload()
+
+            self.cmdWriter({
+                'callback': self.infoBox.onHourEditDone,
+                'cmd': Q_TYPES.SWAP_SLOTS,
+                'slot1': prevSlotInfo.copy(),
+                'slot2': self.slotInfo.copy()
+            })
 
             if self.day is not None:
                 self.day.reorder(trigger=False)
 
-            self.cmdWriter({
-                'cmd': Q_TYPES.SWAP_SLOTS,
-                'slot1': prevSlotInfo,
-                'slot2': self.slotInfo
-            })
-
     def moveDown(self, event, *args):
+        if self.infoBox.isBusy():
+            return
+
+        self.infoBox.setIsUpdating()
         index = self.master.getGridIndex(showForgotten=False)
         widgetCount = self.master.getWigetCount(showForgotten=False)
         print("INDEX", index)
@@ -237,19 +247,19 @@ class HourLabel(dk.PlusFrame):
                 index + 1, showForgotten=False
             )
 
-            nextSlotInfo = nextWidget.hourLabel.slotInfo
-            nextOrdering = nextWidget.hourLabel.slotInfo['ordering']
-            ordering = self.slotInfo['ordering']
-            assert ordering != nextOrdering
+            nextLabel = nextWidget.hourLabel
+            nextSlotInfo = nextLabel.slotInfo
+            TimeSlot.swapInfo(self.slotInfo, nextSlotInfo)
 
-            nextSlotInfo.setOrdering(ordering)
-            self.slotInfo.setOrdering(nextOrdering)
-            self.master.moveDown(self)
+            nextLabel.onPress()
+            nextLabel.reload()
+            self.reload()
 
             self.cmdWriter({
+                'callback': self.infoBox.onHourEditDone,
                 'cmd': Q_TYPES.SWAP_SLOTS,
-                'slot1': nextSlotInfo,
-                'slot2': self.slotInfo
+                'slot1': nextSlotInfo.copy(),
+                'slot2': self.slotInfo.copy()
             })
 
     def setStatusText(self, text='X', fg='red'):
@@ -405,32 +415,37 @@ class HourLabel(dk.PlusFrame):
                 width=widget.width, height=widget.height,
                 image=widget.image,
                 anchor='center'
-                #,bg='black'
-                )
+                # ,bg='black'
+            )
 
     def loadSlotInfo(self, slotInfo, selectable=None, day=None):
         if selectable is not None:
             self.selectable = selectable
 
         self.slotInfo = slotInfo
-        # input(f"SLOTINFO {slotInfo.encode()}")
-        ID = None
-        if slotInfo.ID is not None:
-            ID = slotInfo['ID']
+        self.reload(day=day, stackReset=True)
 
-        duration = int(float(slotInfo.duration))
-        # print("DURATION", slotInfo, duration)
+    def reload(self, day=None, stackReset=True):
+        if day is None:
+            day = self.day
+
+        ID = None
+        if self.slotInfo.ID is not None:
+            ID = self.slotInfo['ID']
+
+        duration = int(self.slotInfo.duration)
 
         self.load(
-            ID=ID, name=slotInfo['name'],
+            ID=ID, name=self.slotInfo.name,
             duration=duration,
-            surplus=slotInfo['surplus'],
-            isDental=slotInfo.isDental(),
+            surplus=self.slotInfo.surplus,
+            isDental=self.slotInfo.isDental(),
             day=day
         )
 
-        # reset undo / redo stack
-        self.nameEdit.edit_reset()
+        if stackReset:
+            # reset undo / redo stack
+            self.nameEdit.edit_reset()
 
     def load(
         self, ID, name, duration, surplus,
@@ -649,16 +664,25 @@ class HourLabel(dk.PlusFrame):
         return "break"
 
     def onDelete(self, *args):
+        if self.infoBox.isBusy():
+            return
+
+        self.infoBox.setIsUpdating()
         self.master.forget()
         self.slotInfo.delete()
 
         if self.ID is not None:
             self.cmdWriter({
+                'callback': self.infoBox.onHourEditDone,
                 'cmd': Q_TYPES.DELETE_SLOT,
                 'slot': self.slotInfo
             })
 
     def onEdit(self, *args):
+        if self.infoBox.isBusy():
+            return
+
+        self.infoBox.setIsUpdating()
         rawName = self.nameEdit.get('1.0', 'end')
         self.name = rawName.replace('\n', ' ').strip()
         self.load(
@@ -674,8 +698,9 @@ class HourLabel(dk.PlusFrame):
         self.slotInfo.setSurplus(self.surplus)
 
         self.cmdWriter({
+            'callback': self.infoBox.onHourEditDone,
             'cmd': Q_TYPES.EDIT_SLOT,
-            'slot': self.slotInfo
+            'slot': self.slotInfo.copy()
         })
 
     def onSurplusToggle(self, *args):

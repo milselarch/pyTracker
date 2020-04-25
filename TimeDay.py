@@ -360,27 +360,6 @@ class Day(Hashable.Hashable):
             self.resetAllCarries()
             callback(self, slot, changeType)
 
-    def slotSwap(self, slot1, slot2, trigger=True):
-        assert slot1 in self.timeSlots
-        assert slot2 in self.timeSlots
-        ordering1 = slot1.ordering
-        ordering2 = slot2.ordering
-        slot1.setOrdering(ordering2, trigger=False)
-        slot2.setOrdering(ordering1, trigger=False)
-
-        index1 = self.timeSlots.index(slot1)
-        index2 = self.timeSlots.index(slot2)
-        self.timeSlots[index1] = slot2
-        self.timeSlots[index2] = slot1
-
-        if not trigger:
-            return
-
-        for callback in self.callbacks:
-            self.resetAllCarries()
-            slotPair = TimeSlot.SlotPair(slot1, slot2)
-            callback(self, slotPair, QTYPES.SWAP_SLOTS)
-
     def reorder(self, trigger=False):
         needsReorder, prevOrdering = False, -1
         slots, orderMapping = [], {}
