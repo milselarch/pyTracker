@@ -603,7 +603,7 @@ class History(TxtHistory.History):
 
         (ID, localID, origin, slotHash, operation,
             rawdata, syncID, syncHash, syncStamp,
-            stamp, cstamp
+            cstamp
         ) = row
 
         assert type(rawdata) is str
@@ -906,6 +906,7 @@ class History(TxtHistory.History):
                 raise TypeError
 
             newslot.setSyncData(tx)
+            newslot.setID(tx.localID)
             # print(f'TX {tx} SLO {newslot}')
             assert newslot.syncInfoFilled()
 
@@ -916,6 +917,7 @@ class History(TxtHistory.History):
 
         elif tx.operation == QTYPES.DAY_EDIT:
             item = day = Day(**tx.txdata)
+            day.setID(tx.localID)
             day.setSyncData(tx)
 
             assert day.syncInfoFilled()
@@ -1339,8 +1341,9 @@ class History(TxtHistory.History):
             maxID = 1 if maxID is None else int(maxID)
             self.dayLastID = maxID
 
-        ID = maxID + 1
-        day.setID(ID)
+        if not day.hasID():
+            day.setID(maxID + 1)
+            self.dayLastID += 1
 
         operation = QTYPES.DAY_EDIT
         dayHash = day.getHash(operation)
@@ -1356,7 +1359,7 @@ class History(TxtHistory.History):
                 syncID, syncHash, syncStamp
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            ID, epochDays, stamp, updateStamp, dayStatus,
+            day.getID(), epochDays, stamp, updateStamp, dayStatus,
             reasons, dayHash, origin, self.username, self.server,
             day.syncID, day.syncHash, day.syncStamp
         ))
@@ -1372,7 +1375,6 @@ class History(TxtHistory.History):
         if commit:
             self.commit()
 
-        self.dayLastID += 1
         return day
 
     def dayEdit(
@@ -1548,11 +1550,13 @@ class History(TxtHistory.History):
             maxID = 1 if maxID is None else int(maxID)
             self.slotLastID = maxID
 
-        saved = "TRUE" if slot.saved else "FALSE"
-        if slot.ID is None:
+        if not slot.hasID():
             slot.setID(maxID + 1)
+            self.slotLastID += 1
 
         slotHash = slot.getHash(operation)
+        saved = "TRUE" if slot.saved else "FALSE"
+
         cursor.execute("""
             INSERT INTO timeslots (
                 ID, epochDays, stamp, origin, title, duration,
@@ -1562,7 +1566,7 @@ class History(TxtHistory.History):
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             )
         """, (
-            slot.ID, slot.epochDays, slot.stamp, origin,
+            slot.getID(), slot.epochDays, slot.stamp, origin,
             slot.name, slot.getDuration(seconds=True), slot.surplus,
             saved, slot.ordering, updateStamp, slotHash,
             slot.syncID, slot.syncHash, slot.syncStamp,
@@ -1579,7 +1583,6 @@ class History(TxtHistory.History):
         if commit is True:
             self.commit()
 
-        self.slotLastID += 1
         return slot
 
     def slotEditOrMake(self, slot, *args, **kwargs):

@@ -94,8 +94,17 @@ class Day(Hashable.Hashable):
         """
 
     def setID(self, ID):
+        assert self.ID is None
         assert type(ID) == int
         self.ID = ID
+
+    def hasID(self):
+        assert type(self.ID) is int or self.ID is None
+        return self.ID is not None
+
+    def getID(self):
+        assert type(self.ID) is int or self.ID is None
+        return self.ID
 
     def __len__(self):
         return len(self.timeSlots)

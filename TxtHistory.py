@@ -267,7 +267,7 @@ class History(object):
         firstDay = self.days[0]
         epochDays = day.getEpochDays()
         currentEpochDays = firstDay.getEpochDays()
-        assert epochDays == currentEpochDays + 1
+        assert epochDays == currentEpochDays - 1
 
         day.nextDay = firstDay
         firstDay.prevDay = day

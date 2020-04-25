@@ -97,7 +97,12 @@ class TimeSlot(Hashable.Hashable):
         assert type(ID) is int
         self.ID = ID
 
+    def hasID(self):
+        assert type(self.ID) is int or self.ID is None
+        return self.ID is not None
+
     def getID(self):
+        assert type(self.ID) is int or self.ID is None
         return self.ID
 
     def updateToMatch(self, slot):
