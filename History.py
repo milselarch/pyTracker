@@ -813,7 +813,7 @@ class History(TxtHistory.History):
         self, tx, commit=False, verifyLocal=True,
         txCursor=None
     ):
-        print(f'L-TX {tx}')
+        # print(f'L-TX {tx}')
         assert not verifyLocal or self.isLocallyExisting(tx)
         assert tx.origin == conf['ID']
         assert isinstance(tx, Transaction)

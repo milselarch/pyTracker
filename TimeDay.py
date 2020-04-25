@@ -276,16 +276,18 @@ class Day(Hashable.Hashable):
     def slotTransact(self, newslot, operation):
         refslot = self.slotFind(newslot)
         transacted = refslot is not None
-        assert refslot.ID is not None
 
         if refslot is None:
             if operation == QTYPES.MAKE_SLOT:
                 self.slotAdd(newslot, reorder=True)
-            else:
+            elif operation != QTYPES.DELETE_SLOT:
                 print(f'WARNING: REF SLOT NONE')
                 transacted = False
 
-        elif operation == QTYPES.MAKE_SLOT:
+            return transacted, refslot
+
+        assert refslot.ID is not None
+        if operation == QTYPES.MAKE_SLOT:
             transacted = False
         elif operation == QTYPES.EDIT_SLOT:
             assert not newslot.deleted
