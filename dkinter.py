@@ -5,6 +5,7 @@ from collections import deque
 import tkinter
 import platform
 import copy
+import time
 
 """
 ability to append callback before colour change?
@@ -13,6 +14,8 @@ print('DKINTER 2-05')
 
 
 class Entry(tkinter.Entry):
+    _ID = 0
+
     def __init__(
         self, master, *args, textvariable=None,
         undo=True, **kwargs
@@ -21,21 +24,27 @@ class Entry(tkinter.Entry):
             master, *args, textvariable=textvariable, **kwargs
         )
 
-        # self.bind('<Control-z>', self.undo)
-        # self.bind('<Control-y>', self.redo)
+        type(self)._ID += 1
+        self.ID = type(self)._ID
+
+        self.bind('<Control-x>', self.cut)
+        self.bind('<Control-z>', self.undo)
+        self.bind('<Control-y>', self.redo)
         self.bind('<Control-a>', self.selectAll)
         self.bind('<Control-v>', self.paste)
 
-        self.steps = 0
+        self.steps = -1
         self.undo = undo
         self.changes = deque([])
 
-        if textvariable is None:
+        if textvariable is not None:
             self.var = textvariable
+            print(f'VAR-SEETT {[self.var.get()]}')
         else:
             self.var = StringVar()
+            print('VAR-NONNE')
 
-        self.add_changes()
+        self.addChanges()
 
     def getVar(self):
         return self.var
@@ -44,7 +53,30 @@ class Entry(tkinter.Entry):
         self.select_range(0, 'end')
         return "break"
 
+    def cut(self, event):
+        if self.hasChanged():
+            self.addChanges()
+
+        try:
+            # try to replace selection with clipboard
+            end = self.index("sel.last")
+            start = self.index("sel.first")
+            selection = self.get()[start:end]
+
+            self.clipboard_clear()
+            self.clipboard_append(selection)
+            self.delete(start, end)
+
+        except tkinter.TclError:
+            pass
+
+        self.addChanges()
+        return "break"
+
     def paste(self, *args):
+        if self.hasChanged():
+            self.addChanges()
+
         clipboard_text = ""
         start = self.index('insert')
 
@@ -63,29 +95,49 @@ class Entry(tkinter.Entry):
             # otherwise just insert clipboard text into nameEdit
             self.insert(start, clipboard_text)
 
-        self.add_changes()
+        self.addChanges()
         return "break"
 
+    def hasChanged(self):
+        empty = len(self.changes) == 0
+        return empty or (
+            (self.get() != self.changes[-1]) and
+            (self.steps == len(self.changes) - 1)
+        )
+
     def undo(self, event=None):
-        print('ECENZ', self.steps, self.changes)
-        if self.steps != 0:
+        print('ECENZ', time.time(), self.steps, self.changes)
+        if self.hasChanged():
+            print('H-CHANGED')
+            self.var.set(self.changes[self.steps])
+
+        elif self.steps > 0:
+            print('STEPS', self.steps)
             self.steps -= 1
-            self.delete(0, END)
-            self.insert(END, self.changes[self.steps])
+            self.var.set(self.changes[self.steps])
+
+        return "break"
 
     def redo(self, event=None):
         if self.steps < len(self.changes):
-            self.delete(0, END)
-            self.insert(END, self.changes[self.steps])
+            self.var.set(self.changes[self.steps])
             self.steps += 1
 
-    def add_changes(self, event=None):
-        if len(self.changes) > 100:
-            self.changes.popleft()
+        return "break"
 
-        if self.get() != self.changes[-1]:
-            self.changes.append(self.get())
-            self.steps += 1
+    def addChanges(self, event=None, check=True):
+        if not check or self.hasChanged():
+            self.changes.append(self.var.get())
+
+            if len(self.changes) > 100:
+                self.changes.popleft()
+            else:
+                self.steps += 1
+
+    def resetChanges(self):
+        self.steps = 0
+        self.changes.clear()
+        self.changes.append(self.var.get())
 
 
 class Text(tkinter.Text):
