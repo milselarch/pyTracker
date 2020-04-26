@@ -217,10 +217,13 @@ class histGraph(Frame):
         payload = data['payload']
 
         if payload is False:
+            print('HIST LOGOUT')
             self.settingsBox.logoutFully()
         elif self.histRangeNeedsRefresh():
+            print('HIST RELOAD')
             self.reload()
         else:
+            print('HIST DEFERRED')
             self.makeDeferredRefresh()
 
         print("PING DATA", data)
@@ -518,11 +521,11 @@ class histGraph(Frame):
         finalDayEpoch = self.days[-1].getEpochDays()
 
         if firstDayEpoch != histFirstDayEpoch:
-            return False
+            return True
         elif finalDayEpoch != histFinalDayEpoch:
-            return False
+            return True
 
-        return True
+        return False
 
     def makeDeferredRefresh(self):
         length = len(self.histBars)

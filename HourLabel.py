@@ -512,7 +512,7 @@ class HourLabel(dk.PlusFrame):
         self.editBox = Frame(self.editWrapper, bg=self.statusColor)
         self.editWhite = Frame(self.editBox, bg='white')
         self.options = Frame(self.editWhite, bg='white')
-        self.nameEdit = Text(
+        self.nameEdit = dk.Text(
             self.editWhite, width=20, height=2, bd=2,
             background='white', relief='flat',
             font=self.font, fg='grey42', highlightcolor='white',
@@ -521,9 +521,6 @@ class HourLabel(dk.PlusFrame):
             autoseparators=True
         )
 
-        self.nameEdit.bind('<Control-y>', self.redoEditName)
-        self.nameEdit.bind('<Control-a>', self.selectEditName)
-        self.nameEdit.bind('<Control-v>', self.pastIntoEditName)
         self.nameEdit.grid(
             row=100, column=100, padx=(self.innerLeftPad, self.rightPad),
             pady=3, sticky='nsew'

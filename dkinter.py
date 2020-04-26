@@ -1,5 +1,8 @@
 from tkinter import *
 from tkinter import ttk
+from collections import deque
+
+import tkinter
 import platform
 import copy
 
@@ -8,20 +11,146 @@ ability to append callback before colour change?
 """
 print('DKINTER 2-05')
 
-def dropbox(url):
-    url = url.replace(
-        'www.dropbox.com'
-        ,'dl.dropboxusercontent.com'
+
+class Entry(tkinter.Entry):
+    def __init__(
+        self, master, *args, textvariable=None,
+        undo=True, **kwargs
+    ):
+        super().__init__(
+            master, *args, textvariable=textvariable, **kwargs
         )
-    return(url)
+
+        # self.bind('<Control-z>', self.undo)
+        # self.bind('<Control-y>', self.redo)
+        self.bind('<Control-a>', self.selectAll)
+        self.bind('<Control-v>', self.paste)
+
+        self.steps = 0
+        self.undo = undo
+        self.changes = deque([])
+
+        if textvariable is None:
+            self.var = textvariable
+        else:
+            self.var = StringVar()
+
+        self.add_changes()
+
+    def getVar(self):
+        return self.var
+
+    def selectAll(self, *args):
+        self.select_range(0, 'end')
+        return "break"
+
+    def paste(self, *args):
+        clipboard_text = ""
+        start = self.index('insert')
+
+        try:
+            clipboard_text = self.clipboard_get()
+        except tkinter.TclError:
+            pass
+
+        try:
+            # try to replace selection with clipboard
+            end = self.index("sel.last")
+            start = self.index("sel.first")
+            self.delete(start, end)
+            self.insert(start, clipboard_text)
+        except tkinter.TclError:
+            # otherwise just insert clipboard text into nameEdit
+            self.insert(start, clipboard_text)
+
+        self.add_changes()
+        return "break"
+
+    def undo(self, event=None):
+        print('ECENZ', self.steps, self.changes)
+        if self.steps != 0:
+            self.steps -= 1
+            self.delete(0, END)
+            self.insert(END, self.changes[self.steps])
+
+    def redo(self, event=None):
+        if self.steps < len(self.changes):
+            self.delete(0, END)
+            self.insert(END, self.changes[self.steps])
+            self.steps += 1
+
+    def add_changes(self, event=None):
+        if len(self.changes) > 100:
+            self.changes.popleft()
+
+        if self.get() != self.changes[-1]:
+            self.changes.append(self.get())
+            self.steps += 1
+
+
+class Text(tkinter.Text):
+    def __init__(
+        self, master, *args, undo=True,
+        autoseparators=True, **kwargs
+    ):
+        super().__init__(
+            master, *args, autoseparators=autoseparators,
+            undo=undo, **kwargs
+        )
+
+        self.bind('<Control-z>', self.undoEdit)
+        self.bind('<Control-y>', self.redoEdit)
+        self.bind('<Control-a>', self.selectAll)
+        self.bind('<Control-v>', self.paste)
+
+    def undoEdit(self, *args):
+        try:
+            self.edit_undo()
+        except tkinter.TclError as e:
+            pass
+
+        return "break"
+
+    def redoEdit(self, *args):
+        try:
+            self.edit_redo()
+        except tkinter.TclError as e:
+            pass
+
+        return "break"
+
+    def selectAll(self, *args):
+        self.tag_add("sel", "1.0", "end")
+        return "break"
+
+    def paste(self, *args):
+        clipboard_text = ""
+        start = self.index('insert')
+
+        try:
+            clipboard_text = self.clipboard_get()
+        except tkinter.TclError:
+            pass
+
+        try:
+            # try to replace selection with clipboard
+            end = self.index("sel.last")
+            start = self.index("sel.first")
+            self.replace(start, end, clipboard_text)
+        except tkinter.TclError:
+            # otherwise just insert clipboard text into nameEdit
+            self.insert(start, clipboard_text)
+            self.edit_modified(False)
+
+        return "break"
 
 
 class Button(Frame):
     ID = 0
     tagNames = []
     
-    def __init__(self,master,**kwargs):
-        Frame.__init__(self,master)
+    def __init__(self,master, **kwargs):
+        Frame.__init__(self, master)
         self.Frame = Frame
 
         self.holder = Frame(
@@ -317,6 +446,7 @@ class Button(Frame):
 
     def getText(self):
         return self.lbl.cget("text")
+
 
 class PlusFrame(Frame):
     def __init__(self,master,bindScroll=False):
@@ -699,6 +829,7 @@ class WidgetList(PlusFrame):
         else:
             #print('ENABLE SCROLL EEZ TRUE')
             self.enableScroll = True
+
 
 class WidLabelMaker(object):
     """

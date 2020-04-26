@@ -38,7 +38,7 @@ class SettingsBox(Frame):
         )
         self.dateLbl.grid(row=0, column=200, sticky='w')
 
-        self.serverEntry = Entry(
+        self.serverEntry = dk.Entry(
             self.innerWrapper, font=self.font, bd=3,
             background='white', relief='flat',
             fg='grey32', selectbackground='grey72',
@@ -47,7 +47,7 @@ class SettingsBox(Frame):
         )
         self.serverEntry.grid(row=100, column=200, pady=(2, 0))
 
-        self.usernameEntry = Entry(
+        self.usernameEntry = dk.Entry(
             self.innerWrapper, font=self.font, bd=3,
             background='white', relief='flat',
             fg='grey32', selectbackground='grey72',
@@ -56,7 +56,7 @@ class SettingsBox(Frame):
         )
         self.usernameEntry.grid(row=150, column=200, pady=(2, 0))
 
-        self.passwordEntry = Entry(
+        self.passwordEntry = dk.Entry(
             self.innerWrapper, font=self.font, bd=3,
             background='white', relief='flat',
             fg='grey32', selectbackground='grey72',
