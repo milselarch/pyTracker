@@ -14,6 +14,7 @@ print('DKINTER 2-05')
 
 
 class Entry(tkinter.Entry):
+    STACK_MAX_LENGTH = 100
     _ID = 0
 
     def __init__(
@@ -39,10 +40,10 @@ class Entry(tkinter.Entry):
 
         if textvariable is not None:
             self.var = textvariable
-            print(f'VAR-SEETT {[self.var.get()]}')
+            # print(f'VAR-SEETT {[self.var.get()]}')
         else:
             self.var = StringVar()
-            print('VAR-NONNE')
+            # print('VAR-NONNE')
 
         self.addChanges()
 
@@ -106,13 +107,13 @@ class Entry(tkinter.Entry):
         )
 
     def undo(self, event=None):
-        print('ECENZ', time.time(), self.steps, self.changes)
+        # print('ECENZ', time.time(), self.steps, self.changes)
         if self.hasChanged():
-            print('H-CHANGED')
+            # print('H-CHANGED')
             self.var.set(self.changes[self.steps])
 
         elif self.steps > 0:
-            print('STEPS', self.steps)
+            # print('STEPS', self.steps)
             self.steps -= 1
             self.var.set(self.changes[self.steps])
 
@@ -129,12 +130,12 @@ class Entry(tkinter.Entry):
         if not check or self.hasChanged():
             self.changes.append(self.var.get())
 
-            if len(self.changes) > 100:
+            if len(self.changes) > self.STACK_MAX_LENGTH:
                 self.changes.popleft()
             else:
                 self.steps += 1
 
-    def resetChanges(self):
+    def stackReset(self):
         self.steps = 0
         self.changes.clear()
         self.changes.append(self.var.get())

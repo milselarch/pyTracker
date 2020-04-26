@@ -140,9 +140,9 @@ class SettingsBox(Frame):
             self.passwordVar.set("")
             self.setDisconnectedState()
 
-        self.serverEntry.resetChanges()
-        self.usernameEntry.resetChanges()
-        self.passwordEntry.resetChanges()
+        self.serverEntry.stackReset()
+        self.usernameEntry.stackReset()
+        self.passwordEntry.stackReset()
         self.validate()
 
     def validate(self, *args, **kwargs):
