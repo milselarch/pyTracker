@@ -554,6 +554,7 @@ class histGraph(Frame):
         prevHist = None
         for k in range(len(self.days)):
             day = self.days[k]
+            # print('DAY DEBT', day.date, day.debt)
 
             histbar = HistBar.HistBar(self, self.days, day)
             if prevHist is not None:
@@ -708,6 +709,7 @@ class RefreshMenuIcon(dk.Button):
         filename = self.pyTracker.ThreadHist.filename()
         filename = filename[filename.rindex('/') + 1:]
         self.pyTracker.menuFrame.setName(filename)
+
         self.origin.reset()
         self.origin.makeSlots(self.pyTracker.ThreadHist)
         self.pyTracker.refreshInfoBox()

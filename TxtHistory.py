@@ -270,6 +270,7 @@ class History(object):
         firstDay.prevDay = day
         self.days.appendleft(day)
         self.mapping[day.date] = day
+        firstDay.resetAllCarries()
         return True
 
     def patchDays(self, days, editable=None, callback=None):
@@ -303,7 +304,6 @@ class History(object):
 
         for k in range(len(days)):
             day = days[k]
-            debt = day.debt
             patchedDays.append(days[k])
             # print('DEBT', debt)
             # print('DAY', day)
@@ -363,6 +363,7 @@ class History(object):
 
             prevDay = currentDay
 
+        # print(f'PENTOS {today} {today.getDebt()}')
         return patchedDays
 
     def fillDebt(self, days):

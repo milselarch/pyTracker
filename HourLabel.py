@@ -20,7 +20,7 @@ class HourLabel(dk.PlusFrame):
 
     def __init__(
         self, master, cmdWriter, selectable,
-        slotInfo, infoBox, day=None
+        slotInfo, infoBox
     ):
         dk.PlusFrame.__init__(self, master)
         self.__class__.labelIndex += 1
@@ -30,7 +30,6 @@ class HourLabel(dk.PlusFrame):
         self.cmdWriter = cmdWriter
         self.infoBox = infoBox
         self.master = master
-        self.day = day
 
         self.active = False
         self.hovering = False
@@ -75,9 +74,13 @@ class HourLabel(dk.PlusFrame):
         self.bind('<Leave>', self.onLeave)
         self.make()
 
-        self.loadSlotInfo(slotInfo, day=day)
+        self.loadSlotInfo(slotInfo)
         self.bind_tree(self, '<Button-1>', self.onPress)
         self.grid()
+
+    @property
+    def day(self):
+        return self.slotInfo.day
 
     def setWrapLength(self, wraplength):
         self.wraplength = wraplength
@@ -418,12 +421,12 @@ class HourLabel(dk.PlusFrame):
                 # ,bg='black'
             )
 
-    def loadSlotInfo(self, slotInfo, selectable=None, day=None):
+    def loadSlotInfo(self, slotInfo, selectable=None):
         if selectable is not None:
             self.selectable = selectable
 
         self.slotInfo = slotInfo
-        self.reload(day=day, stackReset=True)
+        self.reload(day=self.day, stackReset=True)
 
     def reload(self, day=None, stackReset=True):
         if day is None:
@@ -452,7 +455,6 @@ class HourLabel(dk.PlusFrame):
         isDental=False, day=None
     ):
         self.ID = ID
-        self.day = day
         self.name = name
         self.duration = duration
         self.surplus = surplus

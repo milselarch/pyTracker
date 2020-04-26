@@ -17,7 +17,7 @@ class ThreadedHist(threading.Thread):
         conf = config.config() if conf is None else conf
         self.conf = conf
 
-        self.history = History.History()
+        self.history = History.History(conf=conf)
         self.inputQueue = writer
         self.outputQueue = reader
 

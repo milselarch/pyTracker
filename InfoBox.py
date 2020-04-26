@@ -3,6 +3,7 @@ from tkinter import ttk
 import TimeSlot
 import platform
 import tkinter
+import config
 import time
 
 import HourLabel as HourLabel
@@ -16,10 +17,15 @@ Q_TYPES = CmdTypes.CmdTypes
 
 
 class InfoBox(Frame):
-    def __init__(self, master, cmdWriter):
+    def __init__(self, master, cmdWriter, conf=None):
         Frame.__init__(self, master)
         self.cmdWriter = cmdWriter
         self.hideIcon = None
+
+        if conf is None:
+            self.conf = config.config()
+        else:
+            self.conf = conf
 
         self.commentsUpdated = False
         self.hourListWidth = None
@@ -311,7 +317,7 @@ class InfoBox(Frame):
 
         # self.currentDay.addDay(slot)
         length = len(self.currentDay)
-        self.slotLoad(length, self.currentDay, slot)
+        self.slotLoad(length, slot)
         self.setListUpdate()
 
         """
@@ -356,10 +362,11 @@ class InfoBox(Frame):
 
         slot = history.TimeSlot(
             ordering=0, ID=1, parentDay=day, name='test',
-            duration=1, surplus=1, tieToParent=True
+            duration=1, surplus=1, tieToParent=True,
+            origin=self.conf
         )
 
-        listItem = self.slotLoad(0, day, slot)
+        listItem = self.slotLoad(0, slot)
         listItem.frame.makeInactive()
 
     def loadDebtLbl(self, day=None):
@@ -405,7 +412,8 @@ class InfoBox(Frame):
             slots = day.getSlots()
             for k in range(len(slots)):
                 slot = slots[k]
-                listItem = self.slotLoad(k, day, slot)
+                assert slot.hasDay()
+                listItem = self.slotLoad(k, slot)
 
                 if day.editable and self.lastActiveID == slot['ID']:
                     # print("MATCHES", listItem.frame)
@@ -446,16 +454,16 @@ class InfoBox(Frame):
         self.setListUpdate()
         self.loadDebtLbl()
 
-    def slotLoad(self, index, day, slot):
+    def slotLoad(self, index, slot):
         listItem, isNew = self.hourList.makeOrAcquire(index)
         # print("LISTITEM", listItem, isNew)
 
         if isNew or not hasattr(listItem, 'frame'):
             # print("EDITABEL", day.editable)
             slotFrame = HourLabel.HourLabel(
-                listItem, selectable=day.editable,
+                listItem, selectable=slot.day.editable,
                 slotInfo=slot, cmdWriter=self.onSlotEdit,
-                infoBox=self, day=day
+                infoBox=self
             )
 
             slotFrame.setOnResize(self.setListUpdate)
@@ -483,7 +491,7 @@ class InfoBox(Frame):
         else:
             listItem.remember()
             listItem.frame.loadSlotInfo(
-                slot, selectable=day.editable, day=day
+                slot, selectable=slot.day.editable
             )
 
         return listItem

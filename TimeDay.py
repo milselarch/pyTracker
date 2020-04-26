@@ -3,7 +3,6 @@ import threading
 import datetime
 import hashlib
 import sqlite3
-import config
 import time
 import json
 import re
@@ -17,7 +16,6 @@ from overrides import overrides
 
 from mTypes import FrozenDict
 
-conf = config.config()
 QTYPES = CmdTypes.CmdTypes
 Datetime = datetime.datetime
 
@@ -30,7 +28,7 @@ class Day(Hashable.Hashable):
 
     def __init__(
         self, date, reasons, stamp, valid=None,
-        debt=0, fake=True, editable=False, ID=None,
+        debt=None, fake=True, editable=False, ID=None,
         timeSlots=None, asEpochDays=False, syncID=None,
         syncHash=None, syncStamp=None
     ):
@@ -332,6 +330,8 @@ class Day(Hashable.Hashable):
             self.reorder(trigger=False)
 
         slot.addCallback(self.onSlotChange)
+        if not slot.hasDay():
+            slot.bind(self, slotAdd=False)
 
         if not trigger:
             return
@@ -355,15 +355,19 @@ class Day(Hashable.Hashable):
 
         return True
 
-    def resetCarries(self):
+    def resetCarries(self, smart=True):
         self.dentalSessions = None
+        isAlreadyNone = self.debt is None
         self.debt = None
+        return isAlreadyNone
 
-    def resetAllCarries(self):
+    def resetAllCarries(self, smart=True):
         day = self
 
         while day is not None:
-            day.resetCarries()
+            if day.resetCarries() and smart:
+                break
+
             day = day.nextDay
 
     def onSlotChange(self, slot, changeType):

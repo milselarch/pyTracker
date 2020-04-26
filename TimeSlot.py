@@ -8,7 +8,6 @@ import mTypes
 
 from overrides import overrides
 
-conf = config.config()
 QTYPES = CmdTypes.CmdTypes
 Datetime = datetime.datetime
 
@@ -52,8 +51,6 @@ class TimeSlot(Hashable.Hashable):
         elif stamp is not None:
             stamp = int(stamp)
 
-        if origin is None:
-            origin = self.getDevice()
         if ordering is not None:
             ordering = int(ordering)
         else:
@@ -81,8 +78,8 @@ class TimeSlot(Hashable.Hashable):
         if tieToParent:
             self.bind(parentDay)
 
-    def getDevice(self):
-        return conf["ID"]
+    def hasDay(self):
+        return self.day is not None
 
     def save(self, trigger=True):
         if not self.saved:
@@ -117,7 +114,7 @@ class TimeSlot(Hashable.Hashable):
 
         self.sync(slot.syncID, slot.syncHash, slot.syncStamp)
 
-    def bind(self, day=None):
+    def bind(self, day=None, slotAdd=True):
         assert not self.bound
         assert not self.deleted
 
@@ -127,7 +124,9 @@ class TimeSlot(Hashable.Hashable):
         else:
             self.day = day
 
-        self.day.slotAdd(self)
+        if slotAdd:
+            self.day.slotAdd(self)
+
         self.bound = True
 
     def _encode(self):

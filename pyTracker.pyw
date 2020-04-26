@@ -110,7 +110,8 @@ class DataApp(dk.PlusFrame):
             )
         
         self.infoBox = InfoBox.InfoBox(
-            self, cmdWriter=self.putRequest
+            self, cmdWriter=self.putRequest,
+            conf=self.configData
         )
 
         self.infoBox.grid(

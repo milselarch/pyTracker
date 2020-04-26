@@ -30,6 +30,7 @@ class History(TxtHistory.History):
     LAST_STAMP = None
 
     def __init__(self, fake_time=False, assume_id=True, conf=None):
+        super().__init__()
         assert type(fake_time) is bool
         conf = config.config() if conf is None else conf
         self.conf = conf
@@ -680,7 +681,7 @@ class History(TxtHistory.History):
 
         for rawTx in rawTransactions:
             tx = Transaction(**rawTx)
-            print('REMOTE-SYNC-TX', tx)
+            # print('REMOTE-SYNC-TX', tx)
             item, rerender = self.syncTransaction(
                 tx, commit=False, isLocalTx=False
             )
@@ -1265,6 +1266,9 @@ class History(TxtHistory.History):
         rawSlotMapping = self.readRawSlots()
         callback = self._makeDayAssigner(rawSlotMapping)
         days = self.patchDays(days, editable=True, callback=callback)
+
+        #print('DAYSTART', self.days)
+        self.days.clear()
         self.assignDays(days)
 
         self.loadingFile = True
