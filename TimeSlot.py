@@ -3,6 +3,7 @@ import hashlib
 import CmdTypes
 import config
 
+import traceback
 import Hashable
 import mTypes
 
@@ -26,7 +27,7 @@ class TimeSlot(Hashable.Hashable):
         durationAsHours=False, tieToParent=False,
         deleted=False, syncID=None, syncHash=None,
         syncStamp=None, saved=True, slotHash=None,
-        origin=None
+        origin=None, trace=False
     ):
         super().__init__(syncID, syncHash, syncStamp)
 
@@ -60,7 +61,9 @@ class TimeSlot(Hashable.Hashable):
         self.callbacks = []
         self.day = None
 
-        self.saved = saved
+        trace = mTypes.randstr(16) if trace is True else trace
+        self.trace = trace
+        self._saved = saved
 
         self.name = name
         self.duration = duration
@@ -81,9 +84,16 @@ class TimeSlot(Hashable.Hashable):
     def hasDay(self):
         return self.day is not None
 
+    @property
+    def saved(self):
+        return self._saved
+
     def save(self, trigger=True):
+        # traceback.print_exc()
+        # input(f'SAVE SLOT {self}')
+
         if not self.saved:
-            self.saved = True
+            self._saved = True
         else:
             trigger = False
 
@@ -148,7 +158,28 @@ class TimeSlot(Hashable.Hashable):
         rawData = self.toHashableDict()
         rawData.extend(self.toSyncDict())
         rawData.extend(dict(ID=self.ID))
+
+        if not self.saved:
+            rawData.extend(dict(saved=False))
+        if self.trace:
+            rawData.extend(dict(trace=True))
+
         return rawData
+
+    def toExtraDict(self):
+        rawData = self.toDict()
+        rawData['trace'] = self.trace
+        return rawData
+
+    def __repr__(self):
+        args = self.toExtraDict()
+        data = ', '.join([
+            f'{key}={repr(args[key])}'
+            for key in args
+        ])
+
+        name = self.__class__.__name__
+        return f'{name}({data})'
 
     def copy(self):
         cls = self.__class__
@@ -178,51 +209,67 @@ class TimeSlot(Hashable.Hashable):
     @classmethod
     def swapInfo(cls, slot1, slot2, trigger=True):
         cslot1, cslot2 = slot1.copy(), slot2.copy()
-        slot1.setInfo(cslot2)
-        slot2.setInfo(cslot1)
+        changed = slot1.setInfo(cslot2, trigger=False)
+        changed |= slot2.setInfo(cslot1, trigger=False)
+
+        trigger &= changed
         slot1.trigger(TRIGGER_TYPES.SWAP, trigger)
+        return changed
 
     def setInfo(self, slot, trigger=True):
-        self.setName(slot.name, trigger=False)
-        self.setSurplus(slot.surplus, trigger=False)
-        self.setDuration(slot.duration, trigger=False)
+        changed = (
+            self.setName(slot.name, trigger=False) or
+            self.setSurplus(slot.surplus, trigger=False) or
+            self.setDuration(slot.duration, trigger=False)
+        )
+
+        trigger &= changed
         self.trigger(TRIGGER_TYPES.SET_INFO, trigger)
+        return changed
 
     def setName(self, name, trigger=True):
+        changed = False
         if name != self.name:
             self.name = name
-        else:
-            trigger = False
+            changed = True
 
+        trigger &= changed
         self.trigger(TRIGGER_TYPES.NAME, trigger)
+        return changed
 
     def setDuration(self, duration, trigger=True):
         duration = int(duration)
 
+        changed = False
         if duration != self.duration:
             self.duration = duration
-        else:
-            trigger = False
+            changed = True
 
+        trigger &= changed
         self.trigger(TRIGGER_TYPES.DURATION, trigger)
+        return changed
 
     def setSurplus(self, surplus, trigger=True):
+        changed = False
         if surplus != self.surplus:
             self.surplus = surplus
-        else:
-            trigger = False
+            changed = True
 
+        trigger &= changed
         self.trigger(TRIGGER_TYPES.SURPLUS, trigger)
+        return changed
 
     def setOrdering(self, ordering, trigger=True):
         ordering = int(ordering)
 
+        changed = False
         if ordering != self.ordering:
             self.ordering = ordering
-        else:
-            trigger = False
+            changed = True
 
+        trigger &= changed
         self.trigger(TRIGGER_TYPES.ORDERING, trigger)
+        return changed
 
     def trigger(self, *args, **kwargs):
         return self.triggerCallback(*args, **kwargs)

@@ -685,21 +685,31 @@ class HourLabel(dk.PlusFrame):
         rawName = self.nameEdit.get('1.0', 'end')
         self.name = rawName.replace('\n', ' ').strip()
         self.load(
-            ID=self.ID,
-            name=self.name,
-            duration=self.duration,
-            surplus=self.surplus,
-            isDental=self.slotInfo.isDental(self.name)
+            isDental=self.slotInfo.isDental(self.name),
+            duration=self.duration, surplus=self.surplus,
+            name=self.name, ID=self.ID
         )
 
-        self.slotInfo.setName(self.name)
-        self.slotInfo.setDuration(self.duration)
-        self.slotInfo.setSurplus(self.surplus)
+        savable = (
+            not self.slotInfo.saved or
+            self.slotInfo.setName(self.name) or
+            self.slotInfo.setDuration(self.duration) or
+            self.slotInfo.setSurplus(self.surplus)
+        )
+
+        if not savable:
+            self.infoBox.unsetIsUpdating()
+            return
+
+        cmd = Q_TYPES.EDIT_SLOT
+        if not self.slotInfo.saved:
+            cmd = Q_TYPES.SAVE_SLOT
+            self.slotInfo.save()
 
         self.cmdWriter({
             'callback': self.infoBox.onHourEditDone,
-            'cmd': Q_TYPES.EDIT_SLOT,
-            'slot': self.slotInfo.copy()
+            'slot': self.slotInfo,
+            'cmd': cmd
         })
 
     def onSurplusToggle(self, *args):

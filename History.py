@@ -825,9 +825,7 @@ class History(TxtHistory.History):
 
         item = None
         op = tx.operation
-        updateStamp1 = self.stampMake()
-        updateStamp2 = self.stampMake()
-        updateStamp = updateStamp1
+        updateStamp = self.stampMake()
         dayMatched = False
 
         if tx.operation in tx.SLOT_TXS:
@@ -1216,7 +1214,8 @@ class History(TxtHistory.History):
                     'surplus': rawSlot[4],
                     'ID': rawSlot[5],
                     'ordering': rawSlot[6],
-                    'deleted': False
+                    'deleted': False,
+                    'saved': True
                 })
 
             return day
@@ -1507,7 +1506,8 @@ class History(TxtHistory.History):
     def slotRawMake(
         self, epochDays, title, duration, surplus,
         saved=True, parentDay=None, tieToParent=False,
-        stamp=None, ordering=None, commit=True, desync=True
+        stamp=None, ordering=None, commit=True, desync=True,
+        trace=False
     ):
         assert type(commit) is bool
 
@@ -1522,7 +1522,8 @@ class History(TxtHistory.History):
             parentDay=parentDay, name=title,
             epochDays=epochDays, duration=duration,
             surplus=surplus, stamp=stamp, ordering=ordering,
-            tieToParent=tieToParent, saved=saved
+            tieToParent=tieToParent, saved=saved,
+            trace=trace
         )
 
         if saved:
@@ -1592,6 +1593,8 @@ class History(TxtHistory.History):
         return slot
 
     def slotEditOrMake(self, slot, *args, **kwargs):
+        print(f'SLOTPOLI {slot} {slot.saved}')
+
         if slot.saved:
             self.slotEdit(slot, *args, **kwargs)
         else:

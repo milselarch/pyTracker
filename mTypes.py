@@ -1,5 +1,13 @@
 import collections
+import string
+import random
 import copy
+
+
+def randstr(N=16):
+    return ''.join(random.choices(
+        string.ascii_letters + string.digits, k=N
+    ))
 
 
 class Dict(dict):

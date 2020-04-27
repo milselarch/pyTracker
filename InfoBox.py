@@ -304,13 +304,15 @@ class InfoBox(Frame):
             'cmd': Q_TYPES.MAKE_SLOT, 'callback': self.slotOnAdded,
             'day': self.currentDay, 'stamp': None, 'title': 'test',
             'duration': 3601, 'surplus': 0, 'saved': False,
-            'ordering': None
+            'ordering': None, 'trace': True
         }, True)
 
     def slotOnAdded(self, data):
         slot = data['payload']
         day = data['request']['day']
         slot.bind(self.currentDay)
+        print(f'SLOTONADD {slot} {slot.saved}')
+        assert not slot.saved
 
         if self.currentDay != day:
             return

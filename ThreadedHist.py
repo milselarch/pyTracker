@@ -121,7 +121,11 @@ class ThreadedHist(threading.Thread):
 
         elif cmd == Q_TYPES.EDIT_SLOT:
             slot = request['slot']
-            self.history.slotEditOrMake(slot)
+            self.history.slotEdit(slot)
+
+        elif cmd == Q_TYPES.SAVE_SLOT:
+            slot = request['slot']
+            self.history.slotMake(slot)
 
         elif cmd == Q_TYPES.MAKE_SLOT:
             day = request['day']
@@ -131,6 +135,8 @@ class ThreadedHist(threading.Thread):
                 request['stamp'] = None
             if 'ordering' not in request:
                 request['ordering'] = None
+            if 'trace' not in request:
+                request['trace'] = False
 
             slot = self.history.slotRawMake(
                 epochDays=epochDays, title=request['title'],
@@ -138,7 +144,8 @@ class ThreadedHist(threading.Thread):
                 surplus=request['surplus'],
                 saved=request['saved'], parentDay=day,
                 stamp=request['stamp'],
-                ordering=request['ordering']
+                ordering=request['ordering'],
+                trace=request['trace']
             )
 
             payload = slot
@@ -182,7 +189,7 @@ class ThreadedHist(threading.Thread):
             self.history.exportFile(fileobj)
 
         else:
-            error = True
+            raise NotImplementedError
 
         return payload
 
