@@ -90,7 +90,7 @@ class TimeSlot(Hashable.Hashable):
 
     def save(self, trigger=True):
         # traceback.print_exc()
-        # input(f'SAVE SLOT {self}')
+        print(f'SAVE SLOT {self}')
 
         if not self.saved:
             self._saved = True
@@ -313,6 +313,10 @@ class TimeSlot(Hashable.Hashable):
             return self.ID
         else:
             raise KeyError(f'INVALID SLOT ITEM: {item}')
+
+    def setOrigin(self, origin):
+        assert self.origin is None
+        self.origin = origin
 
     def isDental(self, name=None):
         if name is None:

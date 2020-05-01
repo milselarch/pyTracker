@@ -93,16 +93,21 @@ class SettingsBox(Frame):
         self.defaultBorderCll = 'grey32'
         self.errorBorderCll = '#f44034'
         self['bg'] = self.defaultBorderCll
-        self.connected = False
 
         self.validate()
         self.grid(padx=5, pady=5)
+
+    @property
+    def connected(self):
+        if self.history is None:
+            return False
+
+        return self.history.isAuthenticated()
 
     def setConnectedState(self):
         self.serverEntry.config(state='disabled')
         self.usernameEntry.config(state='disabled')
         self.passwordEntry.config(state='disabled')
-        self.connected = True
 
         self.connectBttn.config(
             text='Disconnect', font=self.bttnFont,
@@ -120,7 +125,6 @@ class SettingsBox(Frame):
         self.usernameEntry.config(state='normal')
         self.passwordEntry.config(state='normal')
         self.passwordVar.set("")
-        self.connected = False
 
         self.connectBttn.config(
             text='Connect', font=self.bttnFont,
@@ -129,7 +133,7 @@ class SettingsBox(Frame):
 
     def loadHistory(self, history):
         self.history = history
-        # print("LOAD HIST", history.isAuthenticated())
+        print("LOAD HIST END", history.isAuthenticated())
         self.serverVar.set(history.getServername())
         self.usernameVar.set(history.getUsername())
 
@@ -172,7 +176,11 @@ class SettingsBox(Frame):
             # print("VALIDATE OFF")
             self.passwordVar.set(self.history.getFakepass())
             self.passwordEntry.config(state='disabled')
-            self.connectBttn.config(state='normal')
+            self.usernameEntry.config(state='disabled')
+            self.serverEntry.config(state='disabled')
+            self.connectBttn.config(
+                state='normal', text='Disconnect'
+            )
 
     def onConnectPress(self, *args):
         if self.connectBttn.isDisabled():

@@ -3,6 +3,7 @@ from PIL import ImageTk
 from TimeSlot import TimeSlot
 
 import tkinter
+import functools
 import platform
 import datetime
 import random
@@ -302,7 +303,8 @@ class HourLabel(dk.PlusFrame):
         if hours > 1:
             # "◙◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪△▲"
             # "◙◎◉◍▢▣◫▥▤▦▩◁◀▽▼▷▶△▲"
-            statusIcons = "◙◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪▲▼"
+            # "◵◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪▣◆◼"
+            statusIcons = "◵◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪▣◆◼"
             # print("HOURS", hours)
             status = statusIcons[int(hours) - 1]
         elif hours == 1:
@@ -690,16 +692,23 @@ class HourLabel(dk.PlusFrame):
             name=self.name, ID=self.ID
         )
 
-        savable = (
-            not self.slotInfo.saved or
-            self.slotInfo.setName(self.name) or
-            self.slotInfo.setDuration(self.duration) or
+        savables = [
+            not self.slotInfo.saved,
+            self.slotInfo.setName(self.name),
+            self.slotInfo.setDuration(self.duration),
             self.slotInfo.setSurplus(self.surplus)
+        ]
+
+        savable = functools.reduce(
+            lambda a, b: a or b, savables
         )
 
         if not savable:
+            print('NOT SAVALBE', savables, self.slotInfo)
             self.infoBox.unsetIsUpdating()
             return
+
+        print('callbacks', self.day.callbacks)
 
         cmd = Q_TYPES.EDIT_SLOT
         if not self.slotInfo.saved:

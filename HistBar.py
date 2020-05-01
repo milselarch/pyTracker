@@ -41,10 +41,13 @@ class HistBar(object):
     def setPrev(self, histbar):
         self.prevHistBar = histbar
 
-    def onDayEdit(self, day, slot, changeType):
+    def onDayEdit(self, day, slot=None, cmd=None):
+        print('EDIT-HISTB', day, slot, cmd)
         assert self.day is day
+        defer = self.grapher.deferRender
+        defer |= cmd == QTYPES.DEFERRED_RENDER_DAY
 
-        if changeType == QTYPES.DEFERRED_RENDER_DAY:
+        if defer:
             self.needsRefresh = True
         else:
             self.refresh(True)

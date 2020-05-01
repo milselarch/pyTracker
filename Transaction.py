@@ -18,6 +18,7 @@ Day = TimeDay.Day
 
 
 class Transaction(Hashable.Hashable):
+    CURRENT_DEVICE = None
     GENESIS_HASH = '0'
     SLOT_TXS = (
         QTYPES.MAKE_SLOT, QTYPES.DELETE_SLOT,
@@ -25,10 +26,23 @@ class Transaction(Hashable.Hashable):
     )
 
     def __init__(
-        self, origin, slotHash, operation, localID, cstamp,
+        self, origin, slotHash, operation, localID,
         rawdata=None, syncHash=None, syncStamp=None,
-        syncID=None, txdata=None, ID=None
+        syncID=None, txdata=None, ID=None, stamp=None
     ):
+        """
+        :param origin: device that tx originates from
+        :param slotHash: hash of slot / day and tx operation
+        :param operation: operation used to hash slot / day with
+        :param localID: ID of slot / day in device it was created
+        :param rawdata: json encoded representation of slot / day
+        :param syncHash: server hash of tx
+        :param syncStamp: server stamp of tx
+        :param syncID: server ID of tx
+        :param txdata: parsed data of tx as a dictionary
+        :param ID: local transaction ID
+        :param stamp: creation stamp of transaction
+        """
         super().__init__(syncID, syncHash, syncStamp)
         assert localID is not None
         self._rawdata = None
@@ -47,11 +61,11 @@ class Transaction(Hashable.Hashable):
         if syncHash is True:
             raise TypeError
 
-        self.cstamp = cstamp
         self.origin = origin
         self.slotHash = slotHash
         self.operation = operation
 
+        self.stamp = stamp
         self.localID = localID
         self.ID = ID
 
@@ -80,17 +94,43 @@ class Transaction(Hashable.Hashable):
 
         return m.hexdigest(length)
 
-    def buildItemHash(self):
-        op = self.operation
+    def makeItem(self, enforce=False):
+        itemType = self.getItemType()
+        item = None
 
-        if op == QTYPES.DAY_EDIT:
+        if itemType == QTYPES.DAY:
+            item = Day(**self.txdata)
+        elif itemType == QTYPES.TIMESLOT:
+            item = TimeSlot(**self.txdata)
+
+        origin = type(self).CURRENT_DEVICE
+        if (origin is None) or origin == self.origin:
+            item.setID(self.localID)
+
+        item.setSyncData(self, enforce=enforce)
+        item.setOrigin(self.origin)
+        assert item is not None
+        return item
+
+    def getItemType(self):
+        if self.operation == QTYPES.DAY_EDIT:
+            return QTYPES.DAY
+        elif self.operation in self.SLOT_TXS:
+            return QTYPES.TIMESLOT
+        else:
+            raise NotImplemented
+
+    def buildItemHash(self):
+        itemType = self.getItemType()
+
+        if itemType == QTYPES.DAY:
             day = Day(**self.txdata)
-            dayHash = day.getHash(header=op)
+            dayHash = day.getHash(header=self.operation)
             return dayHash
 
-        elif op in self.SLOT_TXS:
+        elif itemType == QTYPES.TIMESLOT:
             slot = TimeSlot(tieToParent=False, **self.txdata)
-            slotHash = slot.getHash(header=op)
+            slotHash = slot.getHash(header=self.operation)
             return slotHash
 
         else:
@@ -128,7 +168,6 @@ class Transaction(Hashable.Hashable):
     @overrides
     def toHashableDict(self):
         return mTypes.Dict(
-            cstamp=self.cstamp,
             origin=self.origin,
             slotHash=self.slotHash,
             operation=self.operation,
@@ -139,7 +178,7 @@ class Transaction(Hashable.Hashable):
     def toDict(self):
         rawData = self.toHashableDict()
         rawData.extend(self.toSyncDict())
-        rawData.extend(dict(ID=self.ID))
+        rawData.extend(dict(ID=self.ID, stamp=self.stamp))
         return rawData
 
     def toExtraDict(self):

@@ -24,12 +24,13 @@ def hexToRgb(value):
         int(value[i:i + lv // 3], 16) for i in range(0, lv, lv // 3)
         )
 
+
 def rgbToHex(rgb):
     rgb = tuple([int(value) for value in rgb])
     return '#%02x%02x%02x' % rgb
 
 
-class histGraph(Frame):
+class HistGraph(Frame):
     def __init__(self, master, pyTracker=None):
         Frame.__init__(self, master)
         if pyTracker is None:
@@ -76,6 +77,7 @@ class histGraph(Frame):
         self.lastUpdate = 0
         self['bg'] = 'white'
 
+        self.deferRender = False
         self.updatable = True
         self.font = 'Anson'
 
@@ -126,45 +128,57 @@ class histGraph(Frame):
             isDatabaseLoaded = self.days.isDatabaseLoaded()
 
         if not empty:
+            # print('QUEUE NOTEMPTY')
             pollable = False
         elif self.days is None:
+            # print('DAYS ISEMPTY')
             pollable = False
         elif self.loading:
+            # print('GRAPHER LOADING')
             pollable = False
         elif self.days.getLoadType() != 'database':
+            # print('TEXTDATA LAODED')
             pollable = False
         elif self.coverReqOngoing or self.connectReqOngoing:
+            # print('GRAPHER LOADING', self.coverReqOngoing, self.connectReqOngoing)
             pollable = False
         else:
             clockNow = time.time()
             authenticated = self.days.isAuthenticated()
-            # print(f"AUTH {authenticated}")
             time_passed = clockNow - self.lastUpdate
+            # print(f"AUTH {authenticated}", time_passed)
 
         if isDatabaseLoaded:
             if self.needsInitCover():
+                # print('NEEDS INIT CPVER')
                 self.putCoverTxRequest()
                 pollable = False
             elif self.needsInitConnect() and authenticated:
+                # print('NEEDS UPDATE COVER')
                 self.putPingOrUpdateRequest()
                 pollable = False
         else:
+            # print('DATABASE NOT LOADED')
             pollable = False
 
         if time_passed < poll_delay:
+            # print('TIME-INSUFF', time_passed, poll_delay)
             pollable = False
 
         if pollable:
             if self.lastConnected > self.lastCovered:
+                # print('PUT COVER REQUEST')
                 self.putCoverTxRequest()
             elif not authenticated:
+                # print('PUT COVER REQUEST')
                 self.putCoverTxRequest()
             else:
+                # print('PUT UPDATE REQUEST')
                 self.putPingOrUpdateRequest()
 
             self.lastUpdate = clockNow
 
-        return self.after(20, self.loop)
+        return self.after(200, self.loop)
 
     def putCoverTxRequest(self):
         assert not self.coverReqOngoing
@@ -175,12 +189,16 @@ class histGraph(Frame):
 
     def putPingOrUpdateRequest(self):
         assert not self.connectReqOngoing
+        assert not self.deferRender
         # print('PING POTATO')
 
-        self.connectReqOngoing = self.master.putRequest({
+        reqAccepted = self.master.putRequest({
             'cmd': QTYPES.SERVER_PING_OR_UPDATE,
             'callback': self.onServerRespond
         }, True)
+
+        self.connectReqOngoing = reqAccepted
+        self.deferRender = reqAccepted
 
     def onUpdateTransactions(self, data):
         # print("TXS-COVERED")
@@ -188,7 +206,8 @@ class histGraph(Frame):
         self.lastCovered = time.clock()
 
     def onServerRespond(self, data):
-        self.connectRequestOngoing = False
+        self.deferRender = False
+        self.connectReqOngoing = False
         CONN_ERROR = requests.exceptions.ConnectionError
         MAX_RETRY_ERROR = urllib3.exceptions.MaxRetryError
 
@@ -212,21 +231,36 @@ class histGraph(Frame):
 
             return
 
-        print("PING RESP", data)
+        # print("PING RESP", data)
         self.lastConnected = time.clock()
         payload = data['payload']
 
         if payload is False:
-            print('HIST LOGOUT')
-            self.settingsBox.logoutFully()
-        elif self.histRangeNeedsRefresh():
-            print('HIST RELOAD')
+            # print('HIST LOGOUT')
+            return self.settingsBox.logoutFully()
+
+        needsRerender, hasMixedTxs, txCount = payload
+        if sum(txCount) == 0:
+            print('PING REMPTY', time.time())
+            return
+
+        print("PING-RESPOND", needsRerender, hasMixedTxs, txCount)
+
+        if self.histRangeNeedsRefresh():
             self.reload()
         else:
-            print('HIST DEFERRED')
+            print('DEFER', needsRerender, hasMixedTxs)
             self.makeDeferredRefresh()
 
-        print("PING DATA", data)
+        """
+        if hasMixedTxs is True:
+            self.master.loadGraph()
+        elif self.histRangeNeedsRefresh():
+            self.reload()
+        else:
+            # print('HIST DEFERRED')
+            self.makeDeferredRefresh()
+        """
 
     def make(self):
         #width = self.width
@@ -528,10 +562,10 @@ class histGraph(Frame):
         return False
 
     def makeDeferredRefresh(self):
-        length = len(self.histBars)
-        for k in range(length - 1, -1, -1):
+        for k in range(len(self.histBars)):
             histBar = self.histBars[k]
             if histBar.needsRefresh:
+                print('REFRESH', histBar.day, len(histBar.day.timeSlots))
                 histBar.refresh(resetCarries=True)
                 return True
 
@@ -736,7 +770,7 @@ if __name__ == '__main__':
     """
     root = Tk()
     root.title('Productivity tracker v2.11')
-    root = histGraph(root, None)
+    root = HistGraph(root, None)
 
     colours = test()
     print(sorted([colours[k] for k in colours]))

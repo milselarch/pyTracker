@@ -10,6 +10,22 @@ def randstr(N=16):
     ))
 
 
+def kwargify(*args, **kwargs):
+    return args, kwargs
+
+
+class ReadSafeDict(dict):
+    def __getitem__(self, item):
+        try:
+            return super().__getitem__(item)
+        except KeyError:
+            return None
+
+    def __setitem__(self, key, value):
+        assert value is not None
+        super().__setitem__(key, value)
+
+
 class Dict(dict):
     def extend(self, other, overwrite=False):
         """

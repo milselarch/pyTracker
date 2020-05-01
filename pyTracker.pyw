@@ -27,7 +27,7 @@ Datetime = datetime.datetime
 
 
 class DataApp(dk.PlusFrame):
-    def __init__(self, master, configFile=None):
+    def __init__(self, master, configFile=None, allowUnsafe=False):
         dk.PlusFrame.__init__(self, master, bindScroll=True)
         self.configData = config.config(configFile)
 
@@ -38,7 +38,7 @@ class DataApp(dk.PlusFrame):
         self.writeQueue = queue.Queue()
         self.threadHist = ThreadHist.ThreadedHist(
             reader=self.readQueue, writer=self.writeQueue,
-            conf=self.configData
+            conf=self.configData, allowUnsafe=allowUnsafe
         )
 
         self.onScroll = self.onMouseWheel
@@ -91,7 +91,7 @@ class DataApp(dk.PlusFrame):
         self.rowconfigure(110, weight=1)
         self.rowconfigure(90, weight=1)
         
-        self.graph = grapher.histGraph(self)
+        self.graph = grapher.HistGraph(self)
         self.graph.height = self.graphHeight
         self.graph.grid(row=100, column=100, sticky='nsew')
 
@@ -190,7 +190,7 @@ class DataApp(dk.PlusFrame):
 
         return self.after(20, self.pollQueue)
 
-    def loadGraph(self, data):
+    def onGraphLoaded(self, data):
         if not (data['error'] is False):
             # print("LOAD ERROR", data)
             messagebox.showerror("Load Error!", data)
@@ -238,11 +238,14 @@ class DataApp(dk.PlusFrame):
             print('ENDSWITH .DB')
             cmd = QTYPES.READ_DB
 
+        self.loadGraph(cmd, filename)
+
+    def loadGraph(self, cmd=QTYPES.READ, filename=None):
         self.loading = True
         self.graph.setLoading()
         self.putRequest({
             'cmd': cmd, 'filename': filename,
-            'callback': self.loadGraph
+            'callback': self.onGraphLoaded
         })
 
     def refreshInfoBox(self):
@@ -281,12 +284,19 @@ if __name__ == '__main__':
         '--config', nargs='?', type=str,
         const=None
     )
+    parser.add_argument(
+        '--allow-unsafe', action='store_true'
+    )
 
     args = parser.parse_args()
 
     root = Tk()
     root.title('pyTracker v3.02')
-    root = DataApp(root, configFile=args.config)
+    root = DataApp(
+        root, configFile=args.config,
+        allowUnsafe=args.allow_unsafe
+    )
+
     #root.setMain()
     #root.grid()
     

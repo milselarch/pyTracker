@@ -12,12 +12,14 @@ Q_TYPES = CmdTypes.CmdTypes
 
 
 class ThreadedHist(threading.Thread):
-    def __init__(self, reader, writer, conf):
+    def __init__(self, reader, writer, conf, allowUnsafe=False):
         threading.Thread.__init__(self)
         conf = config.config() if conf is None else conf
         self.conf = conf
+        self.history = History.History(
+            conf=conf, allow_unsafe=allowUnsafe
+        )
 
-        self.history = History.History(conf=conf)
         self.inputQueue = writer
         self.outputQueue = reader
 

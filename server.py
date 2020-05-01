@@ -141,6 +141,7 @@ def last_update():
 @app.route('/push-transactions', methods=['POST'])
 @jwt_required
 def push_transactions():
+    # print('push log')
     identity = get_jwt_identity()
     user = database.identityLogin(identity)
     clientLastTx = request.json.get('last_tx', None)
@@ -154,8 +155,8 @@ def push_transactions():
         clientLastTx = Transaction(**clientLastTx)
 
     if clientLastTx != lastTx:
-        # print('C_LAST_TX', clientLastTx)
-        # print('LAST_TX', lastTx)
+        print('CL_LAST_TX', clientLastTx)
+        print('SE_LAST_TX', lastTx)
         response['error'] = QTYPES.TX_PUSH_MISMATCH
         response['caughtup'] = False
         return jsonify(response), 200

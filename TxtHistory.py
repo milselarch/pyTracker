@@ -48,6 +48,10 @@ class History(object):
         print(*args)
     """
 
+    def findByEpochDays(self, epochDays):
+        datestr = Day.toDatestring(epochDays)
+        return self[datestr]
+
     def index(self, day):
         for k in range(len(self.days)):
             if self.days[k] == day:

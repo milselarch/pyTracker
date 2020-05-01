@@ -30,7 +30,7 @@ class Day(Hashable.Hashable):
         self, date, reasons, stamp, valid=None,
         debt=None, fake=True, editable=False, ID=None,
         timeSlots=None, asEpochDays=False, syncID=None,
-        syncHash=None, syncStamp=None
+        syncHash=None, syncStamp=None, origin=None
     ):
         super().__init__(syncID, syncHash, syncStamp)
         # print("FFS", fake, editable)
@@ -76,6 +76,7 @@ class Day(Hashable.Hashable):
 
         self.nextDay = None
         self.prevDay = None
+        self.origin = origin
 
         self.debt = debt
         self.dental = None
@@ -240,6 +241,25 @@ class Day(Hashable.Hashable):
             stamp=self.stamp
         )
 
+    def reset(self):
+        self.setReasons([])
+        self.setValid(self.DEFAULT_DAY_STATUS)
+
+        self.desync()
+        self.resetAllCarries()
+
+    def match(self, newDay):
+        assert self.date == newDay.date
+        self.setReasons(newDay.reasons)
+        self.setValid(newDay.valid)
+        self.stamp = newDay.stamp
+
+        self.setSyncData(newDay, enforce=False)
+        self.debt = newDay.debt
+        self.fake = newDay.fake
+        self.editable = newDay.editable
+        self.ID = newDay.ID
+
     def toDict(self):
         reasons = self.getReasons()
         assert type(reasons) == str
@@ -280,7 +300,7 @@ class Day(Hashable.Hashable):
             if timeslot.stamp == refslot.stamp:
                 return timeslot
 
-    def slotTransact(self, newslot, operation):
+    def slotTransact(self, newslot, operation, check=True):
         refslot = self.slotFind(newslot)
         transacted = refslot is not None
 
@@ -300,7 +320,7 @@ class Day(Hashable.Hashable):
             assert not newslot.deleted
             refslot.updateToMatch(newslot)
         elif operation == QTYPES.DELETE_SLOT:
-            assert newslot.deleted
+            assert not check or newslot.deleted
             self.slotDelete(refslot)
         else:
             raise TypeError(
@@ -397,25 +417,22 @@ class Day(Hashable.Hashable):
 
             self.timeSlots = slots
 
-        if needsReorder and trigger:
-            for callback in self.callbacks:
-                callback(self, None, QTYPES.DAY_REORDER)
-
+        trigger = needsReorder and trigger
+        self.triggerCallback(QTYPES.DAY_REORDER, trigger=trigger)
         return needsReorder
 
     def setValid(self, valid):
         self.valid = valid
 
-    def updateToMatch(self, newDay, trigger=True, defer=False):
+    def updateToMatch(self, newDay, trigger=True):
         self.setComments(newDay.getComments())
         self.setValid(newDay.valid)
+        self.triggerCallback(QTYPES.DAY_EDIT, trigger)
 
-        if trigger and defer:
-            self.triggerCallback(QTYPES.DEFERRED_RENDER_DAY)
-        elif trigger:
-            self.triggerCallback(QTYPES.DAY_EDIT)
+    def triggerCallback(self, command, slot=None, trigger=True):
+        if not trigger:
+            return
 
-    def triggerCallback(self, command, slot=None):
         for callback in self.callbacks:
             callback(self, slot, command)
 
@@ -604,6 +621,10 @@ class Day(Hashable.Hashable):
 
     def getID(self):
         return self.ID
+
+    def setOrigin(self, origin):
+        assert self.origin is None
+        self.origin = origin
 
     def getSlots(self, duration=None, seconds=True):
         if duration is None:

@@ -29,11 +29,16 @@ class History(TxtHistory.History):
     BATCH_SIZE = 256
     LAST_STAMP = None
 
-    def __init__(self, fake_time=False, assume_id=True, conf=None):
+    def __init__(
+        self, fake_time=False, assume_id=True, conf=None,
+        allow_unsafe=False
+    ):
         super().__init__()
         assert type(fake_time) is bool
         conf = config.config() if conf is None else conf
         self.conf = conf
+
+        Transaction.CURRENT_DEVICE = self.getDevice()
 
         self.databaseFile = None
         self.fakeStart = None
@@ -55,9 +60,9 @@ class History(TxtHistory.History):
         self.password = None
         self.access_token = None
         self.refresh_token = None
-        self.serverHasTx = None
         self.passlength = 8
 
+        self.allow_unsafe = allow_unsafe
         self.debug = True
 
     def getDevice(self):
@@ -178,8 +183,11 @@ class History(TxtHistory.History):
         cls.LAST_STAMP = timenow
         return timenow
 
-    def stampMake(self):
-        return self.stampNow()
+    def stampMake(self, stamp=None):
+        if stamp is None:
+            stamp = self.stampNow()
+
+        return stamp
 
     def _stampMake(self):
         if self.fakeStart is None:
@@ -225,25 +233,6 @@ class History(TxtHistory.History):
             accessToken VARCHAR (2048) DEFAULT "" NOT NULL,
             refreshToken VARCHAR (2048) DEFAULT "" NOT NULL,
             FOREIGN KEY (username) REFERENCES users(username)
-            );
-            
-        CREATE TABLE IF NOT EXISTS syncs(
-            localID INTEGER,
-            username VARCHAR(128) NOT NULL,
-            server VARCHAR (512) NOT NULL,
-            
-            origin VARCHAR(512) NOT NULL,
-            localHash VARCHAR(512) NOT NULL,
-            operation VARCHAR(128) NOT NULL,
-            rawdata TEXT NOT NULL,
-            syncHash VARCHAR(512) NOT NULL,
-            syncStamp INTEGER NOT NULL,
-            syncID INTEGER NOT NULL,
-            
-            FOREIGN KEY (username) REFERENCES users(username),
-            FOREIGN KEY (server) REFERENCES servers(server),
-            PRIMARY KEY (username, server, syncID, syncHash),
-            UNIQUE (username, server, localID, origin, operation)
             );
             
         CREATE TABLE IF NOT EXISTS timeslots(
@@ -299,7 +288,6 @@ class History(TxtHistory.History):
         CREATE TABLE IF NOT EXISTS transactions(
             ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
             stamp INTEGER UNIQUE NOT NULL,
-            cstamp INTEGER NOT NULL,
             syncStamp INTEGER DEFAULT NULL,
             localID INTEGER NOT NULL,
             origin VARCHAR (512) NOT NULL,
@@ -321,7 +309,26 @@ class History(TxtHistory.History):
             UNIQUE (username, server, syncStamp),
             UNIQUE (username, server, syncHash),
             UNIQUE (syncID, server)
-            );
+        );
+        
+        CREATE TABLE IF NOT EXISTS syncs(
+            localID INTEGER,
+            username VARCHAR(128) NOT NULL,
+            server VARCHAR (512) NOT NULL,
+            
+            origin VARCHAR(512) NOT NULL,
+            localHash VARCHAR(512) NOT NULL,
+            operation VARCHAR(128) NOT NULL,
+            rawdata TEXT NOT NULL,
+            syncHash VARCHAR(512) NOT NULL,
+            syncStamp INTEGER NOT NULL,
+            syncID INTEGER NOT NULL,
+            
+            FOREIGN KEY (username) REFERENCES users(username),
+            FOREIGN KEY (server) REFERENCES servers(server),
+            PRIMARY KEY (username, server, syncID, syncHash),
+            UNIQUE (syncID, server)
+        );
         """)
 
     def _collectSlots(self):
@@ -333,10 +340,10 @@ class History(TxtHistory.History):
                 break
 
             (ID, epochDays, stamp, title, duration,
-             surplus, ordering, deleted, syncID, slotHash
-             ) = row
+                surplus, ordering, deleted, slotHash,
+                syncID, syncHash, syncStamp
+            ) = row
 
-            assert syncID is None
             assert deleted in ('TRUE', 'FALSE')
             deleted = {'TRUE': True, 'FALSE': False}[deleted]
 
@@ -344,8 +351,16 @@ class History(TxtHistory.History):
                 parentDay=None, name=title, duration=duration,
                 surplus=surplus, ID=ID, ordering=ordering,
                 tieToParent=False, stamp=stamp, deleted=deleted,
-                syncID=syncID, epochDays=epochDays, slotHash=slotHash
+                epochDays=epochDays, slotHash=slotHash,
+                syncID=syncID, syncHash=syncHash, syncStamp=syncStamp
             )
+            
+            try:
+                assert not slot.syncInfoFilled()
+            except AssertionError as e:
+                print(f'SLOT WITHOUT TX IS ALR SYNCED {slot}')
+                if not self.allow_unsafe:
+                    raise e
 
             slots.append(slot)
 
@@ -362,14 +377,20 @@ class History(TxtHistory.History):
             duration AS duration,
             surplus AS surplus,
             ordering AS ordering,
+            
             deleted AS deleted,
+            slotHash AS slotHash,
+            
             syncID AS syncID,
-            slotHash AS slotHash
+            syncHash AS syncHash,
+            syncStamp AS syncStamp
         FROM timeslots
         WHERE localID NOT IN (
             SELECT localID FROM transactions
-        )
-        """)
+        ) AND timeslots.origin = ?
+        """, (
+            self.getDevice(),
+        ))
 
         return self._collectSlots()
 
@@ -384,9 +405,13 @@ class History(TxtHistory.History):
             timeslots.duration AS duration,
             timeslots.surplus AS surplus,
             timeslots.ordering AS ordering,
+            
             timeslots.deleted AS deleted,
+            NULL,
+            
             timeslots.syncID AS syncID,
-            NULL
+            timeslots.syncHash AS syncHash,
+            timeslots.syncStamp AS syncStamp
         FROM (
             transactions JOIN timeslots
             ON transactions.localID = timeslots.ID
@@ -400,8 +425,10 @@ class History(TxtHistory.History):
         ) AS t2 ON (
            t.localID = t2.localID AND
            t.stamp = t2.maxstamp
-        )
-        """)
+        ) WHERE timeslots.origin = ?
+        """, (
+            self.getDevice(),
+        ))
 
         return self._collectSlots()
 
@@ -526,9 +553,301 @@ class History(TxtHistory.History):
         self.lastTokenRefresh = time.clock()
         return json_result, True
 
+    def hasLocalTxs(self):
+        self.cursor.execute("""
+            SELECT COUNT(*)
+            FROM transactions WHERE (
+                syncHash IS NULL AND (
+                    (username = ? AND server = ?) OR
+                    (username IS NULL AND server IS NULL)
+                )
+            ) ORDER BY ID
+        """, (self.username, self.server))
+
+        localTxs = int(self.cursor.fetchone()[0])
+        return localTxs > 0
+
+    def getLocalTxs(self):
+        self.cursor.execute("""
+           SELECT 
+               ID, localID, origin, slotHash,
+               operation, data, stamp
+           FROM transactions WHERE ((
+                syncStamp IS NULL OR
+                syncHash IS NULL OR
+                syncID IS NULL
+           ) AND (
+               (username = ? AND server = ?) OR
+               (username IS NULL AND server IS NULL)
+           )) ORDER BY ID DESC
+        """, (self.username, self.server))
+
+        transactions = []
+
+        while True:
+            row = self.cursor.fetchone()
+            if row is None:
+                break
+
+            (ID, localID, origin, slotHash,
+                operation, rawdata, stamp
+            ) = row
+
+            transactions.append(Transaction(
+                origin=origin, slotHash=slotHash,
+                operation=operation, rawdata=rawdata,
+                localID=localID, ID=ID, stamp=stamp
+            ))
+
+        return transactions
+
+    def getPreviousTx(self, tx):
+        self.cursor.execute("""
+            SELECT 
+               ID, localID, origin, slotHash,
+               operation, data, stamp
+            FROM transactions WHERE (
+                ID != ? AND localID = ? AND (
+                   (username = ? AND server = ?) OR
+                   (username IS NULL AND server IS NULL)
+                )
+            ) ORDER BY ID DESC LIMIT 1
+        """, (
+            tx.ID, tx.localID, self.username, self.server
+        ))
+
+        row = self.cursor.fetchone()
+        if row is None:
+            return row
+
+        (ID, localID, origin, slotHash,
+            operation, rawdata, stamp
+        ) = row
+
+        return Transaction(
+            origin=origin, slotHash=slotHash,
+            operation=operation, rawdata=rawdata,
+            localID=localID, ID=ID, stamp=stamp
+        )
+
+    def _purgeLocalTxs(self, commit=True):
+        self.cursor.execute("""
+        DELETE FROM transactions WHERE ((
+            (username = ? AND server = ?) OR
+            (username IS NULL AND server IS NULL)
+         )) AND (
+            syncStamp IS NULL OR syncHash IS NULL OR
+            syncID IS NULL
+         ) ORDER BY ID DESC LIMIT 1
+      """, (self.username, self.server))
+
+        self.commit(commit)
+
+    def _undoTransact(self, tx, commit=True):
+        assert not tx.syncInfoFilled()
+        assert tx.stamp is not None
+        assert tx.localID is not None
+        itemType = tx.getItemType()
+        previousTx = self.getPreviousTx(tx)
+
+        if itemType == QTYPES.DAY:
+            day = Day(**tx.txdata)
+            matchingDay = self[day.date]
+            matchingDay.setID(tx.localID)
+
+            if previousTx is None:
+                matchingDay.reset()
+                self._dayDestroy(matchingDay)
+            else:
+                prevDay = Day(**previousTx.txdata)
+                matchingDay.match(prevDay)
+                prevDay.setID(tx.localID)
+
+                self._dayTransact(
+                    prevDay, operation=previousTx.operation,
+                    updateStamp=tx.stamp, commit=False,
+                    dayUpdate=True, appendTx=False
+                )
+
+        elif itemType == QTYPES.TIMESLOT:
+            slot, pslot = tx.makeItem(), None
+            day = self.getMatchingDay(slot.epochDays)
+
+            if previousTx is not None:
+                pslot = TimeSlot(**previousTx.txdata)
+                pslot.setID(tx.localID)
+
+            if tx.operation == QTYPES.MAKE_SLOT:
+                assert previousTx is None
+                day.slotTransact(slot, QTYPES.DELETE_SLOT, check=False)
+                self._slotDestroy(slot)
+            elif tx.operation == QTYPES.DELETE_SLOT:
+                day.slotTransact(pslot, QTYPES.MAKE_SLOT)
+                self._slotUndelete(pslot, updateStamp=previousTx.stamp)
+            elif tx.operation == QTYPES.EDIT_SLOT:
+                day.slotTransact(pslot, QTYPES.EDIT_SLOT)
+                self._slotTransact(
+                    pslot, operation=QTYPES.EDIT_SLOT,
+                    updateStamp=previousTx.stamp, commit=False,
+                    slotUpdate=True, appendTx=False, enforce=False
+                )
+            else:
+                print(f'TX FAIL {tx} {tx.operation} {previousTx}')
+                raise NotImplementedError
+        else:
+            raise NotImplementedError
+
+        self.commit(commit)
+
+    def cutLocalTxs(self):
+        localTxs = self.getLocalTxs()
+        for localTx in localTxs:
+            self._undoTransact(localTx, commit=False)
+
+        self._purgeLocalTxs(commit=False)
+        self.commit(True)
+        return localTxs
+
+    @staticmethod
+    def _optimizeLocalTxs(localTxs):
+        mapping, finalTxs = {}, []
+        for localTx in localTxs[::-1]:
+            identifier = (localTx.operation, localTx.localID)
+            if identifier in mapping:
+                continue
+
+            mapping[identifier] = localTx
+            finalTxs.append(localTx)
+
+        finalTxs = finalTxs[::-1]
+        return finalTxs
+
+    def _patchLocalSlotTx(
+        self, localTx, orderMap, stampMap, localIdMap
+    ):
+        itemType = localTx.getItemType()
+        assert itemType == QTYPES.TIMESLOT
+        assert not localTx.syncInfoFilled()
+        assert localTx.stamp is not None
+        assert localTx.localID is not None
+
+        slot = TimeSlot(**localTx.txdata)
+        slot.setID(localTx.localID)
+        ordering = slot.ordering
+        stamp = slot.stamp
+        ID = slot.ID
+
+        badOrdering = ordering in orderMap
+        badStamp = stamp in stampMap
+        badLocalID = ID in localIdMap
+        newTx = localTx
+        changed = False
+
+        if badStamp and stampMap[stamp].ID != ID:
+            slot.stamp = self.stampMake()
+            changed = True
+        if badOrdering and orderMap[ordering].ID != ID:
+            slot.ordering = self.stampMake()
+            print('ORDERMAP-TES', orderMap[slot.ordering])
+            assert slot.ordering not in orderMap
+            changed = True
+        if badLocalID and localIdMap[ID].stamp != stamp:
+            assert localTx.operation == QTYPES.MAKE_SLOT
+            slot.ID = self.makeSlotID()
+            changed = True
+
+        if changed:
+            slotHash = slot.getHash(localTx.operation)
+            newTx = Transaction(
+                origin=self.getDevice(),
+                slotHash=slotHash, operation=localTx.operation,
+                localID=slot.ID, rawdata=slot.encode(),
+                ID=None, stamp=None
+            )
+
+        return newTx
+
+    def _patchLocalDayTx(self, localTx, dayLocalIdMap):
+        itemType = localTx.getItemType()
+        assert itemType == QTYPES.DAY
+        assert not localTx.syncInfoFilled()
+        assert localTx.stamp is not None
+        assert localTx.localID is not None
+
+        newTx = localTx
+        ID = localTx.localID
+        day = Day(**localTx.txdata)
+        day.setID(localTx.localID)
+        badLocalID = ID in dayLocalIdMap
+
+        if badLocalID and dayLocalIdMap[ID].date != day.date:
+            assert localTx.operation == QTYPES.MAKE_SLOT
+            day.ID = self.makeDayID()
+
+            dayHash = day.getHash(localTx.operation)
+            newTx = Transaction(
+                origin=self.getDevice(), slotHash=dayHash,
+                operation=localTx.operation, rawdata=day.encode(),
+                localID=day.ID, ID=None, stamp=None
+            )
+
+        return newTx
+
+    def patchLocalTxs(self, localTxs):
+        dayLocalIdMap = {}
+        orderMap, stampMap, localIdMap = {}, {}, {}
+        localTxs = self._optimizeLocalTxs(localTxs)
+        cursor = self.database.cursor()
+
+        for day in self.days:
+            for slot in day.timeSlots:
+                if not slot.saved:
+                    continue
+
+                try:
+                    assert slot.ordering not in orderMap
+                    assert slot.stamp not in stampMap
+                    assert slot.ID is not None
+                    assert slot.ordering is not None
+                    assert slot.ID is not None
+                except AssertionError as e:
+                    print(f'MAPPING CHECK FAIL {slot}')
+                    if not self.allow_unsafe:
+                        raise e
+
+                orderMap[slot.ordering] = slot
+                stampMap[slot.stamp] = slot
+                localIdMap[slot.ID] = slot
+
+            if day.ID is not None:
+                dayLocalIdMap[day.ID] = day
+
+        for tx in localTxs:
+            assert not tx.syncInfoFilled()
+            assert tx.stamp is not None
+            assert tx.localID is not None
+            itemType = tx.getItemType()
+
+            if itemType == QTYPES.TIMESLOT:
+                tx = self._patchLocalSlotTx(
+                    tx, orderMap, stampMap, localIdMap
+                )
+            elif itemType == QTYPES.DAY:
+                tx = self._patchLocalDayTx(
+                    tx, dayLocalIdMap
+                )
+
+            self.applyTx(
+                tx, commit=False, txCursor=cursor,
+                sync=False
+            )
+
+        self.commit()
+
     def serverUpdate(self):
-        lastServerTx = None
         rerenderNeeded = False
+        remoteSyncedCount = 0
+        localSyncedCount = 0
 
         if self.debug:
             # print('DEBUG MODE ON')
@@ -539,65 +858,85 @@ class History(TxtHistory.History):
             pullRemoteTxs = self.pullRemoteTransactions
             pushLocalTxs = self.pushLocalTransactions
 
-        if self.serverHasTx is None:
-            response = self.getLatestServerTx()
-            # print('LATEST-TX-RESP', response)
-            lastServerTx = response['lastTx']
-            self.serverHasTx = True
+        lastTxResponse = self.getLatestServerTx()
+        # print('LATEST-TX-RESP', response)
+        lastServerTx = lastTxResponse['lastTx']
 
         if lastServerTx is None:
             # server has no transactions
-            self.serverHasTx = False
-            return pushLocalTxs()
+            localRerender, localTxs = pushLocalTxs()
+            localSyncedCount = len(localTxs)
+            txCount = (localSyncedCount, remoteSyncedCount)
+            return localRerender, False, txCount
 
-        assert self.serverHasTx
         assert lastServerTx is not None
-
-        self.serverHasTx = True
         lastServerTx = Transaction(**lastServerTx)
         lastSyncedTx = self.getLastSyncedTx()
         print(f'SERV-LAST {lastServerTx}')
         print(f'SYNC-LAST {lastSyncedTx}')
 
-        if lastSyncedTx is None:
-            rerenderNeeded |= pullRemoteTxs()
-        elif lastServerTx.syncID > lastSyncedTx.syncID:
-            # local database lags server syncs
+        nowSyncID = -1
+        newSyncID = lastServerTx.syncID
+        if lastSyncedTx is not None:
+            nowSyncID = lastSyncedTx.syncID
+
+        remoteTxs = []
+        if (newSyncID > nowSyncID) or lastSyncedTx is None:
+            # local database lags server syncs OR
+            # local database has never synced w/ server before
             # pull server transactions before pushing
-            rerenderNeeded |= pullRemoteTxs()
+            localTxs = self.cutLocalTxs()
+            print(f'LOCAL TXS CUT: {len(localTxs)}')
+            remoteRerender, remoteTxs = pullRemoteTxs()
+            remoteSyncedCount = len(remoteTxs)
+            rerenderNeeded |= remoteRerender
+            self.patchLocalTxs(localTxs)
 
         if not (lastSyncedTx is None) and not (lastServerTx is None):
             assert lastServerTx.syncID >= lastSyncedTx.syncID
+        
+        localRerender, localTxs = pushLocalTxs()
+        localSyncedCount = len(localTxs)
+        rerenderNeeded |= localRerender
 
-        rerenderNeeded |= pushLocalTxs()
-        return rerenderNeeded
+        hasMixedTxs = (len(localTxs) > 0) and (len(remoteTxs) > 0)
+        txCount = (localSyncedCount, remoteSyncedCount)
+        return rerenderNeeded, hasMixedTxs, txCount
+
+    def runProfile(self, func, filepath, *args, **kwargs):
+        startTime = Datetime.now().timestamp()
+        profiler = cProfile.Profile()
+        result = profiler.runcall(func, *args, **kwargs)
+        endTime = Datetime.now().timestamp()
+        duration = endTime - startTime
+
+        if duration > 5:
+            profiler.dump_stats(filepath)
+
+        return result
 
     def pushLocalProfile(self, *args, **kwargs):
         pusher = self.pushLocalTransactions
-        profiler = cProfile.Profile()
-        result = profiler.runcall(pusher, *args, **kwargs)
         stamp = int(Datetime.now().timestamp())
-        profiler.dump_stats(f'profiles/pusher-{stamp}.record')
-        return result
+        filepath = f'profiles/pusher-{stamp}.record'
+        return self.runProfile(pusher, filepath, *args, **kwargs)
 
     def pullRemoteProfile(self, *args, **kwargs):
         puller = self.pullRemoteTransactions
-        profiler = cProfile.Profile()
-        result = profiler.runcall(puller, *args, **kwargs)
         stamp = int(Datetime.now().timestamp())
-        profiler.dump_stats(f'profiles/puller-{stamp}.record')
-        return result
+        filepath = f'profiles/puller-{stamp}.record'
+        return self.runProfile(puller, filepath, *args, **kwargs)
 
     def getLastSyncedTx(self):
         self.cursor.execute("""
             SELECT 
                 ID, localID, origin, slotHash,
                 operation, data, syncID, syncHash,
-                syncStamp, cstamp
+                syncStamp, stamp
             FROM transactions WHERE 
                 syncHash IS NOT NULL AND
                 username = ? AND server = ?
-            ORDER BY stamp DESC LIMIT 1
+            ORDER BY syncID DESC LIMIT 1
         """, (self.username, self.server))
 
         row = self.cursor.fetchone()
@@ -605,8 +944,7 @@ class History(TxtHistory.History):
             return None
 
         (ID, localID, origin, slotHash, operation,
-            rawdata, syncID, syncHash, syncStamp,
-            cstamp
+            rawdata, syncID, syncHash, syncStamp, stamp
         ) = row
 
         assert type(rawdata) is str
@@ -614,7 +952,7 @@ class History(TxtHistory.History):
             origin=origin, slotHash=slotHash, operation=operation,
             localID=localID, rawdata=rawdata, syncID=syncID,
             syncHash=syncHash, syncStamp=syncStamp, ID=ID,
-            cstamp=cstamp
+            stamp=stamp
         )
 
         return transaction
@@ -632,7 +970,7 @@ class History(TxtHistory.History):
         self.cursor.execute("""
             SELECT
                 ID, localID, origin, slotHash,
-                operation, data, cstamp
+                operation, data, stamp
             FROM transactions WHERE (
                 syncHash IS NULL AND (
                     (username = ? AND server = ?) OR
@@ -649,7 +987,7 @@ class History(TxtHistory.History):
                 break
 
             (ID, localID, origin, slotHash,
-                operation, rawdata, cstamp
+                operation, rawdata, stamp
             ) = row
 
             # input(f'TXDATA {rawdata} {type(rawdata)}')
@@ -657,7 +995,7 @@ class History(TxtHistory.History):
                 transactions.append(Transaction(
                     origin=origin, slotHash=slotHash,
                     operation=operation, rawdata=rawdata,
-                    localID=localID, ID=ID, cstamp=cstamp
+                    localID=localID, ID=ID, stamp=stamp
                 ))
             except AssertionError as e:
                 print(f'TX ASSERT FAIL {rawdata} {type(rawdata)}')
@@ -667,8 +1005,10 @@ class History(TxtHistory.History):
         return transactions
 
     def pullRemoteTransactions(self):
+        cursorAccum = Accumulator(self.database.cursor())
         rawLastSyncedTx = self.getRawLastSyncedTx()
         server = self.getServer()
+
         result = requests.post(f"{server}/pull-transactions", json={
             'last_tx': rawLastSyncedTx
         }, headers={
@@ -681,15 +1021,16 @@ class History(TxtHistory.History):
 
         for rawTx in rawTransactions:
             tx = Transaction(**rawTx)
-            # print('REMOTE-SYNC-TX', tx)
+            print('REMOTE-SYNC-TX', tx)
             item, rerender = self.syncTransaction(
-                tx, commit=False, isLocalTx=False
+                tx, commit=False, isLocalTx=False,
+                txCursor=cursorAccum
             )
 
             needsRerender |= rerender
 
         self.commit()
-        return needsRerender
+        return needsRerender, rawTransactions
 
     def isLocallyExisting(self, tx, verifyHash=True):
         assert tx.operation is not None
@@ -703,11 +1044,10 @@ class History(TxtHistory.History):
             FROM transactions WHERE 
                 username = ? AND server = ? AND
                 localID = ? AND origin = ? AND
-                operation = ? AND cstamp = ?
+                operation = ?
         """, (
             self.username, self.server,
-            tx.localID, tx.origin, tx.operation,
-            tx.cstamp
+            tx.localID, tx.origin, tx.operation
         ))
 
         result = self.cursor.fetchall()
@@ -797,12 +1137,11 @@ class History(TxtHistory.History):
                 WHERE
                     localID = ? AND slotHash = ? AND
                     operation = ? AND origin = ? AND data = ?
-                    AND cstamp = ?
                 LIMIT 1
             """, (
                 tx.syncID, tx.syncHash, tx.syncStamp,
                 tx.localID, tx.slotHash, tx.operation,
-                tx.origin, tx.rawdata, tx.cstamp
+                tx.origin, tx.rawdata
             ))
 
         if enforce:
@@ -873,32 +1212,29 @@ class History(TxtHistory.History):
 
         return item, dayMatched
 
-    def onRemoteTxSync(self, tx, commit=False, txCursor=None):
-        assert self.username is not None
-        assert self.server is not None
-
-        try:
-            assert tx.origin != self.getDevice()
-        except AssertionError as e:
-            print(f"ORIGIN MISMATCH {tx.toExtraDict()} {tx.origin} {self.getDevice()}")
-            raise e
-
-        assert isinstance(tx, Transaction)
-        assert tx.localID is not None
-        assert tx.syncInfoFilled()
+    def applyTx(
+        self, tx, commit=False, txCursor=None,
+        sync=None
+    ):
         dayMatched = False
-        item = None
+        if sync is None:
+            sync = tx.syncInfoFilled()
 
+        item = tx.makeItem(enforce=sync)
         if tx.operation in tx.SLOT_TXS:
-            newslot = TimeSlot(**tx.txdata)
+            newslot = item
             day = self.getMatchingDay(newslot.epochDays)
-            if not (day is None):
+            if day is not None:
+                print('TRASLOT', newslot, tx)
                 day.slotTransact(newslot, tx.operation)
-
-            item = newslot
+            else:
+                print('DAY EMPTY', day)
 
             if tx.operation == QTYPES.MAKE_SLOT:
                 slotTxExecute = self.slotMake
+                if tx.origin != self.getDevice():
+                    newslot.ID = None
+
             elif tx.operation == QTYPES.EDIT_SLOT:
                 slotTxExecute = self.slotEdit
             elif tx.operation == QTYPES.DELETE_SLOT:
@@ -906,44 +1242,92 @@ class History(TxtHistory.History):
             else:
                 raise TypeError
 
-            newslot.setSyncData(tx)
-            newslot.setID(tx.localID)
-            # print(f'TX {tx} SLO {newslot}')
-            assert newslot.syncInfoFilled()
-
-            slotTxExecute(
+            args, kwargs = mTypes.kwargify(
                 newslot, commit=False, desync=False,
-                origin=tx.origin, syncVerify=True
+                origin=tx.origin, syncVerify=sync
             )
 
-        elif tx.operation == QTYPES.DAY_EDIT:
-            item = day = Day(**tx.txdata)
-            day.setID(tx.localID)
-            day.setSyncData(tx)
+            try:
+                slotTxExecute(*args, **kwargs)
+            except sqlite3.IntegrityError as e:
+                if self.syncedSlotExists(newslot):
+                    return item, dayMatched
 
-            assert day.syncInfoFilled()
+                # timeslot with ID already exists
+                print(f'APPLY TX FAIL {newslot} {e} {tx}')
+                assert tx.operation == QTYPES.MAKE_SLOT
+                if not self.allow_unsafe:
+                    raise e
+
+                # shift synced tx ID of conflicting slot
+                newID = self.makeSlotID()
+                self._shiftSlotID(newslot.ID, newID, commit=False)
+                slotTxExecute(*args, **kwargs)
+
+        elif tx.operation == QTYPES.DAY_EDIT:
+            day = item
+
             dayMatched |= self.insertOrUpdateDay(
                 day, commit=False, desync=False, origin=tx.origin,
-                syncVerify=True, dayEdit=True
+                syncVerify=sync, dayEdit=True
             )
 
         else:
             raise TypeError(f'UNKNOWN OPERATION {tx.operation}')
 
-        self.setTxSync(
-            tx, commit=False, cursor=txCursor,
-            syncTxData=False
-        )
+        if sync:
+            self.setTxSync(
+                tx, commit=False, cursor=txCursor,
+                syncTxData=False
+            )
 
-        if commit:
-            self.commit()
-
+        self.commit(commit)
         return item, dayMatched
+
+    def onRemoteTxSync(self, tx, commit=False, txCursor=None):
+        assert self.username is not None
+        assert self.server is not None
+        origin = self.getDevice()
+
+        try:
+            if not self.allow_unsafe and (tx.origin == origin):
+                itemType = tx.getItemType()
+                item = tx.makeItem()
+
+                epochDays = item.epochDays
+                dayObj = self.findByEpochDays(epochDays)
+                print('DAYOBJ', dayObj, dayObj.epochDays)
+                assert dayObj is not None
+
+                if itemType == QTYPES.TIMESLOT:
+                    slot = dayObj.slotFind(item)
+                    assert slot is not None
+                    assert slot.syncInfoFilled()
+                elif itemType == QTYPES.DAY:
+                    dayObj = self.findByEpochDays(epochDays)
+                    assert dayObj.syncInfoFilled()
+                else:
+                    raise NotImplementedError
+
+                return False
+
+        except AssertionError as e:
+            print(f"ORIGIN MISMATCH {tx} {tx.origin} {origin}")
+            sameOrigin = True
+            if not self.allow_unsafe:
+                raise e
+
+        assert isinstance(tx, Transaction)
+        assert tx.localID is not None
+        assert tx.syncInfoFilled()
+        return self.applyTx(
+            tx, commit=commit, txCursor=txCursor,
+            sync=True
+        )
 
     def insertOrUpdateDay(
         self, day, commit=True, desync=True, dayEdit=True,
-        defer=True, origin=None, syncVerify=False,
-        updateStamp=None
+        origin=None, syncVerify=False, updateStamp=None
     ):
         # print('INSERT UPDATE DATA', dayEdit)
         dayMatched = False
@@ -984,7 +1368,7 @@ class History(TxtHistory.History):
 
         else:
             currentDay = self.mapping[day.date]
-            currentDay.updateToMatch(day, defer=defer)
+            currentDay.updateToMatch(day)
             dayMatched = True
 
         if dayEdit:
@@ -1020,7 +1404,7 @@ class History(TxtHistory.History):
 
                 lastSyncedTx, syncedTxBatch, rerender = results
                 rerenderNeeded |= rerender
-                # print(f'LAST-SYNC-TX {k} {lastSyncedTx}')
+                print(f'LAST-SYNC-TX {k} {lastSyncedTx}')
                 syncedTxs.extend(syncedTxBatch)
                 txBatch.clear()
 
@@ -1029,15 +1413,10 @@ class History(TxtHistory.History):
         assert len(txBatch) == 0
         endTime = time.time()
         duration = round(endTime - startTime, 3)
-        print(f'push time taken {duration}s')
-        return rerenderNeeded
+        if duration > 5:
+            print(f'push time taken {duration}s')
 
-    def profilePushLocalBatch(self, *args, **kwargs):
-        profiler = cProfile.Profile()
-        result = profiler.runcall(self.pushLocalBatch, *args, **kwargs)
-        stamp = int(Datetime.now().timestamp())
-        profiler.dump_stats(f'profiles/myprofile-{stamp}.record')
-        raise NotImplementedError
+        return rerenderNeeded, unsyncedTxs
 
     def pushLocalBatch(
         self, lastSyncedTx, txBatch, commit=False
@@ -1055,7 +1434,9 @@ class History(TxtHistory.History):
         }, headers=headers)
 
         jsonResult = result.json()
-        if jsonResult['caughtup'] is False:
+        if 'caughtup' not in jsonResult:
+            raise ValueError(f'BAD JSON RESULT {jsonResult}')
+        elif jsonResult['caughtup'] is False:
             raise TxMismatchError
 
         needsRerender = False
@@ -1076,7 +1457,7 @@ class History(TxtHistory.History):
                 syncStamp=int(syncRawTx['syncStamp'])
             )
 
-            # print(f"SYNC-LOCAL-PUSH {tx}")
+            print(f"SYNC-LOCAL-PUSH {tx}")
             syncedTxBatch.append(tx)
             item, rerender = self.syncTransaction(
                 tx, commit=False, isLocalTx=True,
@@ -1207,6 +1588,8 @@ class History(TxtHistory.History):
 
             for rawSlot in rawSlots:
                 assert rawSlot[7] == 'FALSE'
+                assert rawSlot[8] is not None
+
                 day.addRawSlot({
                     'stamp': rawSlot[1],
                     'name': rawSlot[2],
@@ -1214,6 +1597,7 @@ class History(TxtHistory.History):
                     'surplus': rawSlot[4],
                     'ID': rawSlot[5],
                     'ordering': rawSlot[6],
+                    'origin': rawSlot[8],
                     'deleted': False,
                     'saved': True
                 })
@@ -1280,7 +1664,7 @@ class History(TxtHistory.History):
         self.cursor.execute("""
             SELECT 
                 epochDays, stamp, title, duration,
-                surplus, ID, ordering, deleted
+                surplus, ID, ordering, deleted, origin
             FROM timeslots 
             WHERE deleted = "FALSE" AND (
                 (username = ? AND server = ?) OR
@@ -1302,9 +1686,10 @@ class History(TxtHistory.History):
 
     def slotEdit(
         self, slot, commit=True, desync=True,
-        origin=None, syncVerify=False
+        origin=None, syncVerify=False, updateStamp=None
     ):
         origin = self.device if origin is None else origin
+        updateStamp = self.stampMake(updateStamp)
 
         assert isinstance(slot, TimeSlot)
         assert slot.ordering > 128
@@ -1313,11 +1698,10 @@ class History(TxtHistory.History):
         operation = QTYPES.EDIT_SLOT
         slotHash = slot.getHash(operation)
         cursor = self.database.cursor()
-        slotStamp = self.stampMake()
 
         self._slotTransact(
             slot=slot, operation=operation,
-            updateStamp=slotStamp, slotHash=slotHash,
+            updateStamp=updateStamp, slotHash=slotHash,
             cursor=cursor, commit=False, slotUpdate=True,
             origin=origin, syncVerify=syncVerify
         )
@@ -1327,17 +1711,17 @@ class History(TxtHistory.History):
     def _dayMake(
         self, day, ignoreFake=False, commit=True,
         desync=True, origin=None, syncVerify=False,
-        rejectDefault=True
+        rejectDefault=True, updateStamp=None
     ):
         if rejectDefault and day.isDefault():
             return day
 
         origin = self.device if origin is None else origin
+        updateStamp = self.stampMake(updateStamp)
         day.desync(desync=desync)
 
         assert ignoreFake or day.getIsFake()
         assert type(commit) is bool
-        updateStamp = self.stampMake()
         maxID = self.dayLastID
 
         if (not self.assumeID) or (self.dayLastID is None):
@@ -1388,6 +1772,7 @@ class History(TxtHistory.History):
         updateStamp=None
     ):
         origin = self.device if origin is None else origin
+        updateStamp = self.stampMake(updateStamp)
         day.desync(desync=desync)
 
         if day.getIsFake():
@@ -1401,8 +1786,6 @@ class History(TxtHistory.History):
 
         assert not day.getIsFake() and day.ID is not None
         operation = QTYPES.DAY_EDIT
-        if updateStamp is None:
-            updateStamp = self.stampMake()
 
         self._dayTransact(
             day, commit=False, updateStamp=updateStamp,
@@ -1415,6 +1798,12 @@ class History(TxtHistory.History):
             self.commit()
 
         return day
+
+    def _dayDestroy(self, day, commit=False):
+        self.cursor.execute("""
+            DELETE FROM days WHERE ID = ?
+        """, (day.ID,))
+        self.commit(commit)
 
     def _dayTransact(
         self, day, operation=None, updateStamp=None,
@@ -1455,12 +1844,12 @@ class History(TxtHistory.History):
                 INSERT INTO transactions (
                     localID, stamp, slotHash, operation, origin,
                     data, txItem, username, server,
-                    cstamp, syncID, syncHash, syncStamp
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    syncID, syncHash, syncStamp
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 ID, updateStamp, dayHash, operation, origin,
                 day.encode(), QTYPES.DAY, self.username, self.server,
-                day.stamp, day.syncID, day.syncHash, day.syncStamp
+                day.syncID, day.syncHash, day.syncStamp
             ))
 
         if dayUpdate:
@@ -1535,31 +1924,52 @@ class History(TxtHistory.History):
     def device(self):
         return self.getDevice()
 
+    def makeSlotID(self, cursor=None):
+        if cursor is None:
+            cursor = self.database.cursor()
+
+        maxID = self.slotLastID
+        if (not self.assumeID) or (self.slotLastID is None):
+            cursor.execute('SELECT MAX(ID) FROM timeslots LIMIT 1')
+            maxID = cursor.fetchone()[0]
+            maxID = 1 if maxID is None else int(maxID)
+
+        newMaxID = maxID + 1
+        self.slotLastID = newMaxID
+        return newMaxID
+
+    def makeDayID(self, cursor=None):
+        if cursor is None:
+            cursor = self.database.cursor()
+
+        maxID = self.dayLastID
+        if (not self.assumeID) or (self.dayLastID is None):
+            cursor.execute('SELECT MAX(ID) FROM days LIMIT 1')
+            maxID = cursor.fetchone()[0]
+            maxID = 1 if maxID is None else int(maxID)
+
+        newMaxID = maxID + 1
+        self.dayLastID = newMaxID
+        return newMaxID
+
     def slotMake(
         self, slot, commit=True, desync=True,
-        origin=None, syncVerify=False
+        origin=None, syncVerify=False, updateStamp=None
     ):
         # print(f'{slot}')
         origin = self.device if origin is None else origin
+        updateStamp = self.stampMake(updateStamp)
 
         assert slot.saved
         assert slot.ordering > 128
         slot.desync(desync=desync)
 
         operation = QTYPES.MAKE_SLOT
-        updateStamp = self.stampMake()
         cursor = self.database.cursor()
-        maxID = self.slotLastID
-
-        if (not self.assumeID) or (self.slotLastID is None):
-            cursor.execute('SELECT MAX(ID) FROM timeslots LIMIT 1')
-            maxID = cursor.fetchone()[0]
-            maxID = 1 if maxID is None else int(maxID)
-            self.slotLastID = maxID
 
         if not slot.hasID():
-            slot.setID(maxID + 1)
-            self.slotLastID += 1
+            slotID = self.makeSlotID(cursor=cursor)
+            slot.setID(slotID)
 
         slotHash = slot.getHash(operation)
         saved = "TRUE" if slot.saved else "FALSE"
@@ -1601,6 +2011,12 @@ class History(TxtHistory.History):
             slot.save()
             self.slotMake(slot, *args, **kwargs)
 
+    def _slotDestroy(self, slot, commit=False):
+        self.cursor.execute("""
+           DELETE FROM timeslots WHERE ID = ?
+       """, (slot.ID,))
+        self.commit(commit)
+
     def _slotTransact(
         self, slot, operation, updateStamp,
         slotHash=None, cursor=None, commit=False,
@@ -1637,12 +2053,12 @@ class History(TxtHistory.History):
                INSERT INTO transactions (
                    localID, stamp, slotHash, operation, origin,
                    data, txItem, username, server,
-                   cstamp, syncID, syncHash, syncStamp
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ? ,?, ? ,?, ?)
+                   syncID, syncHash, syncStamp
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ? ,?, ? ,?)
             """, (
                 slot.ID, updateStamp, slotHash, operation, origin,
                 slot.encode(), txItem, self.username, self.server,
-                slot.stamp, slot.syncID, slot.syncHash, slot.syncStamp
+                slot.syncID, slot.syncHash, slot.syncStamp
             ))
 
         if slotUpdate is True:
@@ -1697,16 +2113,51 @@ class History(TxtHistory.History):
         if commit is True:
             self.commit()
 
+    def syncedSlotExists(self, timeslot):
+        self.cursor.execute("""
+            SELECT COUNT(*) FROM timeslots WHERE syncID = ?
+        """, (timeslot.syncID,))
+        count = int(self.cursor.fetchone()[0])
+        return count > 0
+
+    def _shiftSlotID(self, ID, newID, commit=False):
+        self.cursor.execute("""
+            SELECT origin FROM timeslots WHERE ID = ?
+        """, (ID,))
+        origin = self.cursor.fetchone()[0]
+        assert origin != self.getDevice()
+        print('SLOT SHIFT TARGET IS FOREIGN', ID, newID)
+
+        self.cursor.execute("""
+           UPDATE timeslots SET ID = ? WHERE ID = ?
+       """, (newID, ID))
+        self.commit(commit)
+
+    def _slotUndelete(self, slot, updateStamp, commit=False):
+        try:
+            self.cursor.execute("""
+                UPDATE timeslots 
+                SET deleted = "FALSE", updateStamp = ?
+                WHERE ID = ?
+            """, (
+                updateStamp, slot.ID
+            ))
+        except sqlite3.IntegrityError as e:
+            print('UNDELETE FAIL', slot, slot.ID, updateStamp)
+            raise e
+
+        self.commit(commit)
+
     def slotDelete(
         self, slot, commit=True, desync=True,
-        origin=None, syncVerify=False
+        origin=None, syncVerify=False, updateStamp=None
     ):
         origin = self.device if origin is None else origin
+        updateStamp = self.stampMake(updateStamp)
 
         slot.desync(desync=desync)
         operation = QTYPES.DELETE_SLOT
         assert slot.deleted
-        stamp = self.stampMake()
 
         slotHash = slot.getHash(operation)
         self.cursor.execute("""
@@ -1715,7 +2166,7 @@ class History(TxtHistory.History):
 
         self._slotTransact(
             slot=slot, operation=operation,
-            updateStamp=stamp, slotHash=slotHash,
+            updateStamp=updateStamp, slotHash=slotHash,
             origin=origin, syncVerify=syncVerify,
             slotUpdate=True
         )
