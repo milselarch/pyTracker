@@ -7,6 +7,7 @@ import functools
 import platform
 import datetime
 import random
+import time
 import re
 
 import importlib
@@ -21,13 +22,14 @@ class HourLabel(dk.PlusFrame):
 
     def __init__(
         self, master, cmdWriter, selectable,
-        slotInfo, infoBox
+        slotInfo, infoBox, history
     ):
         dk.PlusFrame.__init__(self, master)
         self.__class__.labelIndex += 1
         master.hourLabel = self
         self.ID = self.__class__.labelIndex
 
+        self.history = history
         self.cmdWriter = cmdWriter
         self.infoBox = infoBox
         self.master = master
@@ -203,68 +205,151 @@ class HourLabel(dk.PlusFrame):
         self.onClose(self)
         self.onResize()
 
+    def swapInfoByIndex(self, targetIndex):
+        widgetCount = self.getWidgetCount()
+        assert widgetCount >= targetIndex >= 0
+        targetWidget = self.getWidgetByIndex(targetIndex)
+        targetLabel = targetWidget.hourLabel
+        self.swapInfo(targetLabel, self)
+
+    def swapInfo(self, label1, label2):
+        self.infoBox.setIsUpdating()
+        info1, info2 = label1.slotInfo, label2.slotInfo
+        TimeSlot.swapInfo(info1, info2)
+
+        label1.onPress()
+        label1.reload()
+        self.reload()
+
+        self.cmdWriter({
+            'callback': self.infoBox.onHourEditDone,
+            'cmd': Q_TYPES.SWAP_SLOTS,
+            'slot1': info1.copy(),
+            'slot2': info2.copy()
+        })
+
+    def getWidgetByIndex(self, index=None, showForgotten=False):
+        if index is None:
+            index = self.getGridIndex(
+                showForgotten=showForgotten
+            )
+        return self.master.getWidgetByGridIndex(
+            index, showForgotten=showForgotten
+        )
+
+    def getOrderingByIndex(self, index, showForgotten=False):
+        widget = self.getWidgetByIndex(
+            index, showForgotten=showForgotten
+        )
+        return widget.hourLabel.slotInfo.ordering
+
+    def getGridIndex(self, showForgotten=False):
+        return self.master.getGridIndex(
+            showForgotten=showForgotten
+        )
+
+    def getWidgetCount(self, showForgotten=False):
+        return self.master.getWigetCount(
+            showForgotten=showForgotten
+        )
+
+    @property
+    def days(self):
+        return self.history.days
+
+    def tryMoveOrderUp(self):
+        index = self.getGridIndex()
+        assert index > 0
+        prevOrdering = self.getOrderingByIndex(index - 1)
+        prevPrevOrdering = prevOrdering - 9973
+
+        if index >= 2:
+            prevPrevOrdering = self.getOrderingByIndex(index - 2)
+        elif self.days.hasOrdering(prevPrevOrdering):
+            return False
+
+        newOrdering = int((prevPrevOrdering + prevOrdering) / 2)
+        assert prevOrdering >= prevPrevOrdering
+        if not (prevOrdering > newOrdering > prevPrevOrdering):
+            return False
+
+        self.slotInfo.setOrdering(newOrdering, trigger=False)
+        assert newOrdering > prevPrevOrdering
+        self.master.moveUp(self)
+        if self.day is not None:
+            self.day.reorder(trigger=False)
+
+        if self.slotInfo.saved:
+            self.infoBox.setIsUpdating()
+            self.cmdWriter({
+                'callback': self.infoBox.onHourEditDone,
+                'slot': self.slotInfo,
+                'cmd': Q_TYPES.EDIT_SLOT
+            })
+
+        return True
+
     def moveUp(self, event, *args):
         if self.infoBox.isBusy():
             return
 
-        self.infoBox.setIsUpdating()
-        index = self.master.getGridIndex(showForgotten=False)
-        print("INDEX", index)
-        # widgetCount = self.master.getWigetCount()
+        index = self.getGridIndex()
+        if index == 0:
+            return
 
-        if index > 0:
-            # print("UPINDEX", index)
-            prevWidget = self.master.getWidgetByGridIndex(
-                index - 1, showForgotten=False
-            )
+        successful = self.tryMoveOrderUp()
+        if not successful:
+            print('SWAP-WITH-INFO')
+            self.swapInfoByIndex(index - 1)
+        else:
+            print('SWAP-WITH-ORDER')
 
-            prevLabel = prevWidget.hourLabel
-            prevSlotInfo = prevLabel.slotInfo
-            TimeSlot.swapInfo(self.slotInfo, prevSlotInfo)
+    def tryMoveOrderDown(self):
+        index = self.getGridIndex()
+        assert index < self.getWidgetCount() - 1
+        nextOrdering = self.getOrderingByIndex(index + 1)
+        nextNextOrdering = nextOrdering + 9973
 
-            prevLabel.onPress()
-            prevLabel.reload()
-            self.reload()
+        if index < self.getWidgetCount() - 2:
+            nextNextOrdering = self.getOrderingByIndex(index + 2)
+        elif self.days.hasOrdering(nextNextOrdering):
+            return False
 
+        assert nextNextOrdering >= nextOrdering
+        newOrdering = int((nextNextOrdering + nextOrdering) / 2)
+        if not (nextNextOrdering > newOrdering > nextOrdering):
+            return False
+
+        self.slotInfo.setOrdering(newOrdering, trigger=False)
+        assert newOrdering > nextOrdering
+        self.master.moveDown(self)
+        if self.day is not None:
+            self.day.reorder(trigger=False)
+
+        if self.slotInfo.saved:
+            self.infoBox.setIsUpdating()
             self.cmdWriter({
                 'callback': self.infoBox.onHourEditDone,
-                'cmd': Q_TYPES.SWAP_SLOTS,
-                'slot1': prevSlotInfo.copy(),
-                'slot2': self.slotInfo.copy()
+                'slot': self.slotInfo,
+                'cmd': Q_TYPES.EDIT_SLOT
             })
 
-            if self.day is not None:
-                self.day.reorder(trigger=False)
+        return True
 
     def moveDown(self, event, *args):
         if self.infoBox.isBusy():
             return
 
-        self.infoBox.setIsUpdating()
-        index = self.master.getGridIndex(showForgotten=False)
-        widgetCount = self.master.getWigetCount(showForgotten=False)
-        print("INDEX", index)
+        index = self.getGridIndex()
+        if index == self.getWidgetCount() - 1:
+            return
 
-        if index < widgetCount - 1:
-            # print("DOWN INDEX", index, widgetCount)
-            nextWidget = self.master.getWidgetByGridIndex(
-                index + 1, showForgotten=False
-            )
-
-            nextLabel = nextWidget.hourLabel
-            nextSlotInfo = nextLabel.slotInfo
-            TimeSlot.swapInfo(self.slotInfo, nextSlotInfo)
-
-            nextLabel.onPress()
-            nextLabel.reload()
-            self.reload()
-
-            self.cmdWriter({
-                'callback': self.infoBox.onHourEditDone,
-                'cmd': Q_TYPES.SWAP_SLOTS,
-                'slot1': nextSlotInfo.copy(),
-                'slot2': self.slotInfo.copy()
-            })
+        successful = self.tryMoveOrderDown()
+        if not successful:
+            print('SWAP-WITH-INFO')
+            self.swapInfoByIndex(index + 1)
+        else:
+            print('SWAP-WITH-ORDER')
 
     def setStatusText(self, text='X', fg='red'):
         self.statusColor = fg

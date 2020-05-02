@@ -5,6 +5,7 @@ from tkinter import messagebox
 import time
 import copy
 import platform
+import datetime
 import requests
 import importlib
 import CmdTypes
@@ -112,7 +113,10 @@ class HistGraph(Frame):
         return self.lastCovered == -1 and not self.coverReqOngoing
 
     def needsInitConnect(self):
-        return self.lastConnected == -1 and not self.connectReqOngoing
+        return (
+            self.lastConnected == -1
+            and not self.connectReqOngoing
+        )
 
     def loop(self):
         poll_delay = 5
@@ -140,7 +144,6 @@ class HistGraph(Frame):
             # print('TEXTDATA LAODED')
             pollable = False
         elif self.coverReqOngoing or self.connectReqOngoing:
-            # print('GRAPHER LOADING', self.coverReqOngoing, self.connectReqOngoing)
             pollable = False
         else:
             clockNow = time.time()
@@ -166,7 +169,9 @@ class HistGraph(Frame):
             pollable = False
 
         if pollable:
-            if self.lastConnected > self.lastCovered:
+            if self.isNewDay():
+                self.pyTracker.loadGraph()
+            elif self.lastConnected > self.lastCovered:
                 # print('PUT COVER REQUEST')
                 self.putCoverTxRequest()
             elif not authenticated:
@@ -179,6 +184,16 @@ class HistGraph(Frame):
             self.lastUpdate = clockNow
 
         return self.after(200, self.loop)
+
+    def isNewDay(self):
+        lastBar = self.histBars[-1]
+        lastDt = lastBar.day.getDatetime()
+        currentDt = datetime.datetime.now()
+        timePassed = (currentDt - lastDt).total_seconds()
+        if timePassed > 3600 * 22:
+            return True
+
+        return False
 
     def putCoverTxRequest(self):
         assert not self.coverReqOngoing
@@ -457,6 +472,9 @@ class HistGraph(Frame):
         self.settingsIcon.enableIcon()
         self.loading = False
 
+    def deferSetNotLoading(self, delay=100):
+        self.after(delay, self.setNotLoading)
+
     def onCnvEnter(self, event):
         if not self.isLoading():
             self.updateDayDisplay(event)
@@ -610,7 +628,7 @@ class HistGraph(Frame):
         self.canvas.config(scrollregion=(0, 0, graphWidth, 1))
         self.canvas.xview('moveto', 1)
         # self.lastUpdate = time.time()
-        self.setNotLoading()
+        self.deferSetNotLoading()
 
 
 class SettingsMenuIcon(dk.Button):
@@ -740,6 +758,7 @@ class RefreshMenuIcon(dk.Button):
         #self.pyTracker.txtHistory.read()
 
     def reload(self, data):
+        self.setLoading()
         filename = self.pyTracker.ThreadHist.filename()
         filename = filename[filename.rindex('/') + 1:]
         self.pyTracker.menuFrame.setName(filename)
@@ -747,6 +766,7 @@ class RefreshMenuIcon(dk.Button):
         self.origin.reset()
         self.origin.makeSlots(self.pyTracker.ThreadHist)
         self.pyTracker.refreshInfoBox()
+        self.deferSetNotLoading()
 
 
 def test(step=0.01,top=15):

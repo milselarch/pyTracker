@@ -42,7 +42,7 @@ class HistBar(object):
         self.prevHistBar = histbar
 
     def onDayEdit(self, day, slot=None, cmd=None):
-        print('EDIT-HISTB', day, slot, cmd)
+        # print('EDIT-HISTB', day, slot, cmd)
         assert self.day is day
         defer = self.grapher.deferRender
         defer |= cmd == QTYPES.DEFERRED_RENDER_DAY

@@ -794,6 +794,9 @@ class History(TxtHistory.History):
         return newTx
 
     def patchLocalTxs(self, localTxs):
+        if len(localTxs) == 0:
+            return
+
         dayLocalIdMap = {}
         orderMap, stampMap, localIdMap = {}, {}, {}
         localTxs = self._optimizeLocalTxs(localTxs)

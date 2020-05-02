@@ -14,6 +14,77 @@ def kwargify(*args, **kwargs):
     return args, kwargs
 
 
+class Node(object):
+    def __init__(self, val):
+        self.left = None
+        self.right = None
+        self.value = val
+
+
+class Tree(object):
+    # https://stackoverflow.com/questions/2598437/how-to-implement-a-binary-tree
+    def __init__(self, *values):
+        self.root = None
+        for value in values:
+            self.add(value)
+
+    def getRoot(self):
+        return self.root
+
+    def add(self, val):
+        if self.root is None:
+            self.root = Node(val)
+        else:
+            self._add(val, self.root)
+
+    def _add(self, val, node):
+        while True:
+            assert node.value != val
+
+            if val < node.value:
+                if node.left is None:
+                    node.left = Node(val)
+                    return
+
+                node = node.left
+            else:
+                if node.right is None:
+                    node.right = Node(val)
+                    return
+
+                node = node.right
+
+    def find(self, val):
+        if self.root is not None:
+            return self._find(val, self.root)
+
+    def _find(self, val, node):
+        while val != node.value:
+            if val < node.value:
+                node = node.left
+            elif val > node.value:
+                node = node.right
+
+            if node is None:
+                return
+
+        return node
+
+    def deleteTree(self):
+        # garbage collector will do this for us.
+        self.root = None
+
+    def printTree(self):
+        if self.root is not None:
+            self._printTree(self.root)
+
+    def _printTree(self, node):
+        if node is not None:
+            self._printTree(node.left)
+            print(str(node.value) + ' ')
+            self._printTree(node.right)
+
+
 class ReadSafeDict(dict):
     def __getitem__(self, item):
         try:

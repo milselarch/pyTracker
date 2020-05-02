@@ -26,6 +26,10 @@ class ThreadedHist(threading.Thread):
         self.callbacking = mTypes.Boolean(False)
         self.processing = False
 
+    @property
+    def days(self):
+        return self.history.days
+
     def __len__(self):
         return len(self.history)
 

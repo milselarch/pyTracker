@@ -261,21 +261,33 @@ class TimeSlot(Hashable.Hashable):
 
     def setOrdering(self, ordering, trigger=True):
         ordering = int(ordering)
+        prevOrdering = self.ordering
 
         changed = False
-        if ordering != self.ordering:
+        if ordering != prevOrdering:
             self.ordering = ordering
             changed = True
 
         trigger &= changed
         self.trigger(TRIGGER_TYPES.ORDERING, trigger)
+        if self.day is not None:
+            self.onSlotOrderUpdate(ordering, prevOrdering)
+
         return changed
+
+    def onSlotOrderUpdate(self, ordering=None, prevOrdering=None):
+        ordering = self.ordering if ordering is None else ordering
+        if self.day is not None:
+            self.day.onSlotOrderUpdate(
+                ordering, prevOrdering, self
+            )
 
     def trigger(self, *args, **kwargs):
         return self.triggerCallback(*args, **kwargs)
 
     def triggerCallback(self, itemName, trigger=True):
-        if not trigger: return
+        if not trigger:
+            return
         for callback in self.callbacks:
             callback(self, itemName)
 

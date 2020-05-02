@@ -104,7 +104,7 @@ class Transaction(Hashable.Hashable):
             item = TimeSlot(**self.txdata)
 
         origin = type(self).CURRENT_DEVICE
-        if (origin is None) or origin == self.origin:
+        if (origin is None) or (origin == self.origin):
             item.setID(self.localID)
 
         item.setSyncData(self, enforce=enforce)

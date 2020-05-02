@@ -11,13 +11,16 @@ import HourLabel as HourLabel
 import importlib
 dk = importlib.__import__('dkinter')
 render = importlib.__import__('renderer')
-history = importlib.__import__('History')
+History = importlib.__import__('History')
 CmdTypes = importlib.__import__('CmdTypes')
 Q_TYPES = CmdTypes.CmdTypes
 
 
 class InfoBox(Frame):
-    def __init__(self, master, cmdWriter, conf=None):
+    def __init__(
+        self, master, cmdWriter, hist,
+        conf=None
+    ):
         Frame.__init__(self, master)
         self.cmdWriter = cmdWriter
         self.hideIcon = None
@@ -27,6 +30,7 @@ class InfoBox(Frame):
         else:
             self.conf = conf
 
+        self.history = hist
         self.commentsUpdated = False
         self.hourListWidth = None
         self.hourListUpdated = False
@@ -357,12 +361,12 @@ class InfoBox(Frame):
 
     def preload(self):
         # load dummy data to resize InfoBox
-        day = history.Day(
+        day = History.Day(
             date='1-1-1970', reasons=[],
             valid='F', stamp=True
         )
 
-        slot = history.TimeSlot(
+        slot = History.TimeSlot(
             ordering=0, ID=1, parentDay=day, name='test',
             duration=1, surplus=1, tieToParent=True,
             origin=self.conf
@@ -465,7 +469,7 @@ class InfoBox(Frame):
             slotFrame = HourLabel.HourLabel(
                 listItem, selectable=slot.day.editable,
                 slotInfo=slot, cmdWriter=self.onSlotEdit,
-                infoBox=self
+                infoBox=self, history=self.history
             )
 
             slotFrame.setOnResize(self.setListUpdate)

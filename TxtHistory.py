@@ -1,7 +1,7 @@
 import TimeDay
 import TimeSlot
 
-from collections import deque
+from HistDeque import HistDeque
 import datetime
 import re
 
@@ -25,22 +25,21 @@ class History(object):
         self.lastFilename = None
         self.filename = None
         self.loadType = None
-        self._days = deque([])
-        self.mapping = {}
+        self._days = HistDeque()
 
     @property
     def days(self):
         return self._days
 
+    @property
+    def mapping(self):
+        return self._days.mapping
+
     def __len__(self):
         return len(self.days)
 
     def __getitem__(self, item):
-        if type(item) == int:
-            return self.days[item]
-        
-        elif type(item) == str:
-            return self.mapping[item]
+        return self.days[item]
             
     """
     def __getattr__(self,*args):
@@ -257,7 +256,6 @@ class History(object):
         currentDay.nextDay = day
         day.prevDay = currentDay
         self.days.append(day)
-        self.mapping[day.date] = day
         return True
 
     def revChainDay(self, day):
@@ -273,7 +271,6 @@ class History(object):
         day.nextDay = firstDay
         firstDay.prevDay = day
         self.days.appendleft(day)
-        self.mapping[day.date] = day
         firstDay.resetAllCarries()
         return True
 
@@ -281,9 +278,8 @@ class History(object):
         dtref = Datetime.now() + datetime.timedelta(hours=2)
         todayStringDate = self.stringFromDate(dtref)
         DEFAULT_DAY_STATUS = 'F'
-        patchedDays = []
+        patchedDays = HistDeque()
 
-        self.mapping = {}
         if (editable is None) and (len(days) > 0):
             lastDay = days[-1]
             editable = lastDay.editable
@@ -303,7 +299,6 @@ class History(object):
             lastEpochDays = days[-1].getEpochDays()
 
         if today.getEpochDays() > lastEpochDays:
-            self.mapping[today.date] = today
             days.append(today)
 
         for k in range(len(days)):
@@ -352,8 +347,6 @@ class History(object):
         prevDay = None
         for i in range(len(patchedDays)):
             currentDay = patchedDays[i]
-            self.mapping[currentDay.date] = currentDay
-            nextDay = None
 
             if callback is not None:
                 callback(currentDay)
@@ -391,8 +384,8 @@ class History(object):
     def read(self, filename=None, output=False):
         self.loadType = 'file'
 
-        if filename == None:
-            if self.filename == None:
+        if filename is None:
+            if self.filename is None:
                 filename = 'slot history.txt'
             else:
                 filename = self.filename
@@ -402,9 +395,8 @@ class History(object):
 
         self.lastFilename = filename
         data = self.readChunks(filename)
-        self.mapping = {}
 
-        days = []
+        days = HistDeque()
         prevDate = ''
         prevDebt = 0
         prevValid = False
@@ -429,7 +421,6 @@ class History(object):
                 )
 
                 assert '-' in day.date
-                self.mapping[day.date] = day
                 days.append(day)
                 
             prevDate = date
@@ -444,7 +435,8 @@ class History(object):
             return
 
     def assignDays(self, days):
-        self._days = deque(days)
+        # print(f'ORDERINGS f{days.mapping.keys()}')
+        self._days = days
 
     def exportFile(self, fileobj):
         strdays = []

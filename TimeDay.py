@@ -30,7 +30,8 @@ class Day(Hashable.Hashable):
         self, date, reasons, stamp, valid=None,
         debt=None, fake=True, editable=False, ID=None,
         timeSlots=None, asEpochDays=False, syncID=None,
-        syncHash=None, syncStamp=None, origin=None
+        syncHash=None, syncStamp=None, origin=None,
+        history=None
     ):
         super().__init__(syncID, syncHash, syncStamp)
         # print("FFS", fake, editable)
@@ -72,6 +73,7 @@ class Day(Hashable.Hashable):
         self.fake = fake
 
         self.callbacks = []
+        self.history = history
         self.dentalSessions = None
 
         self.nextDay = None
@@ -154,12 +156,15 @@ class Day(Hashable.Hashable):
 
         return index
 
-    def removeByID(self, ID):
+    def removeByID(self, ID, trigger=True):
         assert ID is not None
-        self.timeSlots = list(filter(
-            lambda slot: slot.ID != ID,
-            self.timeSlots
-        ))
+        for slot in self.timeSlots:
+            if slot.ID != ID:
+                continue
+
+            self.slotDelete(
+                ID, trigger=trigger
+            )
 
     @staticmethod
     def toDatetime(date):
@@ -331,6 +336,10 @@ class Day(Hashable.Hashable):
 
     def slotDelete(self, slot, trigger=True):
         self.timeSlots.remove(slot)
+        self.onSlotOrderUpdate(
+            ordering=None, prevOrdering=slot.ordering,
+            slot=slot
+        )
 
         if not trigger:
             return
@@ -353,12 +362,27 @@ class Day(Hashable.Hashable):
         if not slot.hasDay():
             slot.bind(self, slotAdd=False)
 
+        self.onSlotOrderUpdate(
+            slot.ordering, None, slot
+        )
+
         if not trigger:
             return
 
         for callback in self.callbacks:
             self.resetAllCarries()
             callback(self, slot, QTYPES.MAKE_SLOT)
+
+    def onSlotOrderUpdate(self, ordering, prevOrdering, slot):
+        if self.history is not None:
+            self.history.onSlotOrderUpdate(
+                ordering, prevOrdering, slot
+            )
+
+    def setHistory(self, history):
+        self.history = history
+        for slot in self.timeSlots:
+            slot.onSlotOrderUpdate()
 
     def slotCheckUnique(self, refslot):
         for timeslot in self.timeSlots:
@@ -618,9 +642,6 @@ class Day(Hashable.Hashable):
 
     def getIsFake(self):
         return self.fake
-
-    def getID(self):
-        return self.ID
 
     def setOrigin(self, origin):
         assert self.origin is None
