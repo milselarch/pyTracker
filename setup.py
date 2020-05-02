@@ -13,20 +13,20 @@ os.environ['TCL_LIBRARY'] = os.path.join(PYTHON_INSTALL_DIR, 'tcl', 'tcl8.6')
 os.environ['TK_LIBRARY'] = os.path.join(PYTHON_INSTALL_DIR, 'tcl', 'tk8.6')
 
 #remove console
-base = "Win32GUI" if sys.platform=='win32' else None
-
+base = "Win32GUI" if sys.platform == 'win32' else None
 executables = [Executable("pyTracker.pyw", base=base)]
 
 packages = [
     "tkinter", "PIL", "txtHistory", "History",
     "dkinter", "grapher", "config", "InfoBox",
-    "menubar", "PlusFrame", "renderer"
+    "menubar", "PlusFrame", "renderer", "pyyaml",
+    "pymysql", "flask-jwt-extended", "overrides"
 ]
 
 options = {
     'build_exe': {
         'packages':packages,
-        'include_files':[
+        'include_files': [
             os.path.join(PYTHON_INSTALL_DIR, 'DLLs', 'tk86t.dll'),
             os.path.join(PYTHON_INSTALL_DIR, 'DLLs', 'tcl86t.dll'),
          ]
@@ -36,7 +36,8 @@ options = {
 setup(
     name="pyTracker",
     options=options,
-    version="2.5.4",
-    description='pyTracker with oranged dental slot indicators',
-    executables=executables
+    version="3.0.2",
+    description='pyTracker',
+    executables=executables,
+    include_package_data=True
 )

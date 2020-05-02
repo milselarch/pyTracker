@@ -13,6 +13,9 @@ import time
 import copy
 
 import config
+import sys
+
+sys.path.insert(0, "./")
 
 import importlib
 dk = importlib.__import__('dkinter')

@@ -1,0 +1,5 @@
+ID: potato
+cheaklist-file: null
+secret: potato
+sqlite-file: /home/user/PycharmProjects/PyTracker/history.db
+text-file: /home/user/PycharmProjects/PyTracker/slot-history.txt

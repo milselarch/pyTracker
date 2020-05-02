@@ -1,5 +1,6 @@
 from tkinter import *
 from PIL import ImageTk
+from PIL import _imagingtk
 from TimeSlot import TimeSlot
 
 import tkinter
