@@ -53,7 +53,7 @@ executables = [
 
 setup(
     name='pyTracker',
-    version='3.0.2',
+    version='3.0.3',
     description='pyTracker',
     options=dict(build_exe=buildOptions),
     install_requires=[
