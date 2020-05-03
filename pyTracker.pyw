@@ -15,8 +15,6 @@ import copy
 import config
 import sys
 
-sys.path.insert(0, "./")
-
 import importlib
 dk = importlib.__import__('dkinter')
 grapher = importlib.__import__('grapher')
@@ -202,8 +200,7 @@ class DataApp(dk.PlusFrame):
         self.loading = True
         cmd = data['cmd']
         print("COMMAND", cmd)
-
-        assert (cmd == QTYPES.READ_DB) or (cmd == QTYPES.READ_TXT)
+        assert cmd in (QTYPES.READ_DB, QTYPES.READ_TXT, QTYPES.READ)
         filename = data['payload']
         error = data['error']
 

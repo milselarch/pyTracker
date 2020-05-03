@@ -16,11 +16,14 @@ class SafeDict(dict):
 
 
 class HistDeque(deque):
-    def __init__(self):
+    def __init__(self, *days):
         deque.__init__(self, [])
         self.mapping = SafeDict({})
         self.orderings = SafeDict({})
         self.orderList = []
+
+        for day in days:
+            self.append(day)
 
     def __getitem__(self, item):
         if type(item) == int:

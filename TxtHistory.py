@@ -396,7 +396,7 @@ class History(object):
         self.lastFilename = filename
         data = self.readChunks(filename)
 
-        days = HistDeque()
+        days = []
         prevDate = ''
         prevDebt = 0
         prevValid = False

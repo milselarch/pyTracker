@@ -13,6 +13,7 @@ thumbs.db
 __pycache__/*
 build
 builds
+dist
 
 data/config.yml
 data/*.yml
