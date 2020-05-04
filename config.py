@@ -5,6 +5,7 @@ import os
 import string
 import random
 import yaml
+import copy
 
 """
 load config data from gitignored config.yml file
@@ -23,7 +24,7 @@ def randstr(N=32):
 
 
 class config(object):
-    data = {
+    TEMPLATE = {
         'text-file': None,
         'sqlite-file': None,
         'cheaklist-file': None,
@@ -34,6 +35,7 @@ class config(object):
     filename = 'data/config.yml'
 
     def __init__(self, filename=None):
+        self.data = copy.copy(self.TEMPLATE)
         print('CONFIG FILE NAME', filename)
         if filename is not None:
             type(self).filename = filename
@@ -60,7 +62,7 @@ class config(object):
             #print(self.data)
             current = self.data[key]
 
-            if current == None:
+            if current is None:
                 self.data[key] = input(key + ": ")
             else:
                 param = input(key + " [%s]" % current + ": ")
@@ -89,11 +91,15 @@ class config(object):
 
         for key in self.data:
             current = self.data[key]
-            self.data[key] = input(key + " [%s]" % current + ": ")
+            param = input(key + " [%s]" % current + ": ")
+            param = current if param == "" else param
+            # print('KEY_VALE', key, param, self.data)
+            self.data[key] = param
 
         self.writeOut()
 
     def writeOut(self):
+        print('WRITEOUT', self.filename, self.data)
         with open(self.filename, 'w') as outfile:
             yaml.dump(self.data, outfile, default_flow_style=False)
 

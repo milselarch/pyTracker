@@ -360,8 +360,9 @@ class HourLabel(dk.PlusFrame):
         self.status.labelColor = fg
         self.status.config(text=text, fg=fg, justify='center')
 
-    def statusLoad(self, name, hours, surplus, isDental):
+    def statusLoad(self, name, seconds, surplus, isDental):
         statusRender = False
+        hours = seconds / 3600
 
         if surplus == 1:
             if name == 'socialised':
@@ -386,18 +387,28 @@ class HourLabel(dk.PlusFrame):
         #frame.nameLabel.config(text=day.getSlots()[k]['name'])
         #frame.grid()
 
-        if hours > 1:
+        if seconds in (3600, 3601):
+            status = '●'
+        elif 1.25 > hours >= 1:
+            status = '◷'
+        elif 1.5 > hours >= 1.25:
+            status = '◶'
+        elif 1.75 > hours >= 1.5:
+            status = '◵'
+        elif 2 > hours >= 1.75:
+            status = '◴'
+
+        elif hours > 1:
             # "◙◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪△▲"
             # "◙◎◉◍▢▣◫▥▤▦▩◁◀▽▼▷▶△▲"
             # "◵◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪▣◆◼"
-            statusIcons = "◵◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪▣◆◼"
+            statusIcons = "◎◉◍▢▣◫▥▤▦▧▨▩◧◨◩◪▣◆◼"
             # print("HOURS", hours)
-            status = statusIcons[int(hours) - 1]
-        elif hours == 1:
-            status = '●'
+            status = statusIcons[int(hours) - 2]
         elif hours == 0.5:
             status = '◑'
         else:
+            assert seconds < 3600
             statusRender = True
             secs = int(hours * 3600)
             # image = ImageTk.PhotoImage(render.makeImage(secs))
@@ -553,7 +564,7 @@ class HourLabel(dk.PlusFrame):
         self.setDurationEntry(duration=self.duration)
         self.setSurplus(surplus=self.surplus)
         self.statusLoad(
-            name=name, hours=duration / 3600, surplus=surplus,
+            name=name, seconds=duration, surplus=surplus,
             isDental=isDental
         )
 

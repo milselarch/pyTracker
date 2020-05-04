@@ -13,7 +13,7 @@ buildOptions = dict(
         "dkinter", "grapher", "config", "InfoBox",
         'SettingsBox', 'Accumulator', 'CmdTypes',
         "menubar", "PlusFrame", "renderer",
-        "pymysql", "overrides", 'jinja2', 'jinja2.ext',
+        "overrides",
         'email', 'TimeDay', 'TimeSlot', 'Transaction',
         'HistDeque', 'LoadingIcon', 'Hashable',
         'ThreadedHist'
@@ -27,7 +27,9 @@ buildOptions = dict(
         'libk5crypto.so.3',
         'libkeyutils.so.1',
         'libssl.so.1.0.1e',
-        'libssl.so.10'
+        'libssl.so.10',
+        'matplotlib',
+        'numpy'
     ],
 
     # We can list binary includes here if our target environment is missing them.
