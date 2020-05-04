@@ -2,6 +2,7 @@ import mTypes
 
 CmdTypes = mTypes.Enum(
     'EXPORT_TXT_FILE',
+    'EXPORT_DB_FILE',
 
     'SERVER_PING_OR_UPDATE',
     'SERVER_PING',

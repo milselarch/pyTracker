@@ -79,7 +79,8 @@ class DataApp(dk.PlusFrame):
     def make(self):
         self.menuFrame = MenuBar.Menubar(
             self, onOpen=self.openFile, onDefault=self.onDefault,
-            onExport=self.onExport, onCreate=self.initDb
+            onExport=self.onExport, onCreate=self.initDb,
+            onExportDb=self.onExportDb
         )
         self.menuFrame.grid(row=1, column=100, sticky='ew')
 
@@ -160,6 +161,11 @@ class DataApp(dk.PlusFrame):
             'cmd': QTYPES.EXPORT_TXT_FILE, 'fileobj': fileobj
         })
 
+    def onExportDb(self, fileobj):
+        self.putRequest({
+            'cmd': QTYPES.EXPORT_DB_FILE, 'fileobj': fileobj
+        })
+
     def isReadQueueEmpty(self):
         return self.readQueue.empty()
 
@@ -202,6 +208,7 @@ class DataApp(dk.PlusFrame):
         print("COMMAND", cmd)
         assert cmd in (QTYPES.READ_DB, QTYPES.READ_TXT, QTYPES.READ)
         filename = data['payload']
+        filename = '' if filename is None else filename
         error = data['error']
 
         if isinstance(error, FileNotFoundError):

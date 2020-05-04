@@ -194,6 +194,10 @@ class ThreadedHist(threading.Thread):
             fileobj = request['fileobj']
             self.history.exportFile(fileobj)
 
+        elif cmd == Q_TYPES.EXPORT_DB_FILE:
+            fileobj = request['fileobj']
+            self.history.exportDbFile(fileobj)
+
         else:
             raise NotImplementedError
 

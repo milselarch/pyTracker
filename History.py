@@ -80,6 +80,54 @@ class History(TxtHistory.History):
             self.cursor is not None
         )
 
+    def exportDbFile(self, filename):
+        startTime = time.time()
+        outHist = self.__class__(fake_time=True)
+        outHist.openDatabase(filename, makeTables=True)
+        slotID = outHist.slotMaxID()
+        turn = 0
+
+        maxDuration = 0
+        for day in self.days:
+            # print(day, day.valid)
+            timestamp = time.mktime(day.getDatetime().timetuple())
+            epochDays = day.getEpochDays()
+            # print(epochDays, day.date, day.fake)
+            timePassed = 300
+
+            day.setfake()
+            outHist.dayEdit(day, ignoreFake=True, commit=False)
+
+            for timeSlot in day.timeSlots:
+                if turn % 100 == 0:
+                    print(f"TURN {turn} {day.date} {day.getIsFake()}")
+
+                slotName = timeSlot.name
+                duration = timeSlot.getDuration()
+                surplus = timeSlot.surplus
+                slotstamp = 1000 * (timestamp + timePassed)
+                maxDuration = max(timePassed, maxDuration)
+                # assert timePassed < 3600 * 24
+
+                outHist.slotRawMake(
+                    epochDays, slotName, duration, surplus,
+                    saved=True, parentDay=day, tieToParent=False,
+                    stamp=slotstamp, ordering=slotstamp, commit=False
+                )
+
+                timePassed += duration + 60
+                slotID += 1
+                turn += 1
+
+        outHist.commit()
+        endTime = time.time()
+        duration = endTime - startTime
+        timePerSlot = duration / turn
+
+        print("MAX DURATION", maxDuration / 3600)
+        print(f"TIME TAKEN {round(duration, 2)}s")
+        print(f"TIME PER SLOT {round(timePerSlot, 5)}s")
+
     def patchAddress(self, address):
         if address.startswith('http://'):
             assert address.startswith((
