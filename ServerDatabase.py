@@ -37,9 +37,9 @@ class User(object):
             self.username, transactions
         )
 
-    def getTransactionsAfter(self, lastTx):
+    def getTransactionsAfter(self, lastTx, count=None):
         return self.database.getTransactionsAfter(
-            self.username, lastTx
+            self.username, lastTx, count
         )
 
     def verifyTx(self, tx):
@@ -257,10 +257,18 @@ class ServerDatabase(object):
 
         return transactions
 
-    def getTransactionsAfter(self, username, lastTx):
-        transactions, lastTxID = [], 0
+    def getTransactionsAfter(self, username, lastTx, count=None):
+        transactions, lastTxID, ID = [], 0, -1
+        count = 512 if count is None else count
+        count = max([count, 2048])
+
         if lastTx is not None:
             lastTxID = lastTx.syncID
+
+        finalTxID = -1
+        finalTx = self.getLastSync(username)
+        if finalTx is not None:
+            finalTxID = finalTx.syncID
 
         self.executeQuery("""
             SELECT 
@@ -268,8 +276,8 @@ class ServerDatabase(object):
                 operation, data, localID
             FROM transactions
             WHERE username = %s AND ID > %s
-            ORDER BY ID ASC
-        """, (username, lastTxID))
+            ORDER BY ID ASC LIMIT %s
+        """, (username, lastTxID, count))
 
         while True:
             result = self.cursor.fetchone()
@@ -286,7 +294,8 @@ class ServerDatabase(object):
                 syncID=ID, localID=localID
             ))
 
-        return transactions
+        done = finalTxID >= ID
+        return transactions, done
 
     def verifyTransaction(self, username, tx):
         self.executeQuery("""

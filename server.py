@@ -204,13 +204,18 @@ def pull_transactions():
     user = database.identityLogin(identity)
     response = {'error': False}
 
+    count = request.json.get('count', None)
     clientLastTx = request.json.get('last_tx', None)
     mPrint(f'PULL CL_LAST_TX {clientLastTx}')
     if clientLastTx is not None:
         clientLastTx = Transaction(**clientLastTx)
         user.verifyTx(clientLastTx)
 
-    unsynced = user.getTransactionsAfter(clientLastTx)
+    unsynced, done = user.getTransactionsAfter(
+        clientLastTx, count
+    )
+
+    response['done'] = done
     response['transactions'] = [tx.toExtraDict() for tx in unsynced]
     return jsonify(response), 200
 

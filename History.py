@@ -26,7 +26,7 @@ Day = TimeDay.Day
 
 
 class History(TxtHistory.History):
-    BATCH_SIZE = 256
+    BATCH_SIZE = 512
     LAST_STAMP = None
 
     def __init__(
@@ -402,7 +402,7 @@ class History(TxtHistory.History):
                 epochDays=epochDays, slotHash=slotHash,
                 syncID=syncID, syncHash=syncHash, syncStamp=syncStamp
             )
-            
+
             try:
                 assert not slot.syncInfoFilled()
             except AssertionError as e:
@@ -752,10 +752,10 @@ class History(TxtHistory.History):
     def cutLocalTxs(self):
         localTxs = self.getLocalTxs()
         for localTx in localTxs:
+            print('LOCALTX', localTx)
             self._undoTransact(localTx, commit=False)
 
         self._purgeLocalTxs(commit=False)
-        self.commit(True)
         return localTxs
 
     @staticmethod
@@ -938,6 +938,7 @@ class History(TxtHistory.History):
             # local database lags server syncs OR
             # local database has never synced w/ server before
             # pull server transactions before pushing
+            print(f'CUTTING LOCAL TXS')
             localTxs = self.cutLocalTxs()
             print(f'LOCAL TXS CUT: {len(localTxs)}')
             remoteRerender, remoteTxs = pullRemoteTxs()
@@ -947,13 +948,14 @@ class History(TxtHistory.History):
 
         if not (lastSyncedTx is None) and not (lastServerTx is None):
             assert lastServerTx.syncID >= lastSyncedTx.syncID
-        
+
         localRerender, localTxs = pushLocalTxs()
         localSyncedCount = len(localTxs)
         rerenderNeeded |= localRerender
 
         hasMixedTxs = (len(localTxs) > 0) and (len(remoteTxs) > 0)
         txCount = (localSyncedCount, remoteSyncedCount)
+        print('SERVER UPDATE COMPLETE')
         return rerenderNeeded, hasMixedTxs, txCount
 
     def runProfile(self, func, filepath, *args, **kwargs):
@@ -1057,32 +1059,80 @@ class History(TxtHistory.History):
         # print('UNSYNC COLLECTED', self.cursor.rowcount, len(transactions))
         return transactions
 
-    def pullRemoteTransactions(self):
-        cursorAccum = Accumulator(self.database.cursor())
-        rawLastSyncedTx = self.getRawLastSyncedTx()
-        server = self.getServer()
+    @property
+    def reqHeader(self):
+        return {'Authorization': f"Bearer {self.access_token}"}
 
-        result = requests.post(f"{server}/pull-transactions", json={
-            'last_tx': rawLastSyncedTx
-        }, headers={
-            'Authorization': f"Bearer {self.access_token}"
-        })
+    def makePullRequest(self, finalTx, server=None):
+        jsonData = {'last_tx': finalTx}
+        endpoint = f"{server}/pull-transactions"
+        result = requests.post(
+           endpoint, json=jsonData, headers=self.reqHeader
+        )
+
+        try:
+            jsonResult = result.json()
+            rawTransactions = jsonResult['transactions']
+            return rawTransactions
+
+        except json.decoder.JSONDecodeError as e:
+            print('PULL-FAIL-STATUS', result.status_code)
+            raise e
+
+    def pullRemoteBatch(self, finalTx, cursor=None, commit=False):
+        server = self.getServer()
+        result = self.makePullRequest(finalTx, server=server)
+        if cursor is None:
+            cursor = self.database.cursor()
 
         needsRerender = False
         jsonResult = result.json()
-        rawTransactions = jsonResult['transactions']
+        transactions = jsonResult['transactions']
+        done = jsonResult['done']
+        rawTx = finalTx
 
-        for rawTx in rawTransactions:
+        for rawTx in transactions:
             tx = Transaction(**rawTx)
             print('REMOTE-SYNC-TX', tx)
             item, rerender = self.syncTransaction(
                 tx, commit=False, isLocalTx=False,
-                txCursor=cursorAccum
+                txCursor=cursor
             )
 
             needsRerender |= rerender
 
-        self.commit()
+        self.commit(commit)
+        return needsRerender, transactions, rawTx, done
+
+    def pullRemoteTransactions(self):
+        cursorAccum = Accumulator(self.database.cursor())
+        lastSyncedTx = self.getLastSyncedTx()
+        lastSyncedID, rawLastSyncedTx = -1, None
+
+        if lastSyncedTx is not None:
+            rawLastSyncedTx = lastSyncedTx.toExtraDict()
+            lastSyncedID = lastSyncedTx.syncID
+
+        needsRerender = False
+        lastTxResponse = self.getLatestServerTx()
+        lastServerTx = lastTxResponse['lastTx']
+        assert lastServerTx is not None
+        lastServerTx = Transaction(**lastServerTx)
+        newSyncID = lastServerTx.syncID
+        rawTransactions = []
+
+        while newSyncID > lastSyncedID:
+            result = self.pullRemoteBatch(
+                rawLastSyncedTx, cursor=cursorAccum,
+                commit=False
+            )
+
+            rerender, transactions, rawTx, done = result
+            rawTransactions.extend(transactions)
+            needsRerender |= rerender
+            rawLastSyncedTx = rawTx
+            newSyncID = rawTx.syncID
+
         return needsRerender, rawTransactions
 
     def isLocallyExisting(self, tx, verifyHash=True):
@@ -1486,7 +1536,12 @@ class History(TxtHistory.History):
             'transactions': rawTxBatch, 'last_tx': rawLastSyncedTx
         }, headers=headers)
 
-        jsonResult = result.json()
+        try:
+            jsonResult = result.json()
+        except json.decoder.JSONDecodeError as e:
+            print('JSON-FAILED', result.status_code)
+            raise e
+
         if 'caughtup' not in jsonResult:
             raise ValueError(f'BAD JSON RESULT {jsonResult}')
         elif jsonResult['caughtup'] is False:
