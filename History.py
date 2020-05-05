@@ -701,7 +701,7 @@ class History(TxtHistory.History):
         if itemType == QTYPES.DAY:
             day = Day(**tx.txdata)
             matchingDay = self[day.date]
-            matchingDay.setID(tx.localID)
+            matchingDay.setID(tx.localID, check=False)
 
             if previousTx is None:
                 matchingDay.reset()
@@ -709,7 +709,7 @@ class History(TxtHistory.History):
             else:
                 prevDay = Day(**previousTx.txdata)
                 matchingDay.match(prevDay)
-                prevDay.setID(tx.localID)
+                prevDay.setID(previousTx.localID)
 
                 self._dayTransact(
                     prevDay, operation=previousTx.operation,

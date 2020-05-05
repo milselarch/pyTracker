@@ -94,8 +94,11 @@ class Day(Hashable.Hashable):
         type(self).RECORDS[self.datetime] = self
         """
 
-    def setID(self, ID):
-        assert self.ID is None
+    def setID(self, ID, check=True):
+        if self.ID == ID:
+            return
+
+        assert not check or (self.ID is None)
         assert type(ID) == int
         self.ID = ID
 
