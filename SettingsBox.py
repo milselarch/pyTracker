@@ -191,7 +191,7 @@ class SettingsBox(Frame):
         password = self.passwordEntry.get()
 
         if not self.connected:
-            print("CONP", self.connected, server, username, password)
+            # print("CONP-FAIL", server, username, password)
             self.pyTracker.putRequest({
                 'cmd': Q_TYPES.LOGIN, 'callback': self.afterConnect,
                 'username': username, 'password': password,

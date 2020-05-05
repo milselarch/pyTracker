@@ -10,9 +10,13 @@ import argparse
 import time
 import hmac
 
+mPrint = print
+
 
 class User(object):
-    def __init__(self, ID, username, origin, database=None):
+    def __init__(
+        self, ID, username, origin, database=None
+    ):
         assert '-' not in username
         assert '-' not in origin
 
@@ -55,7 +59,11 @@ class User(object):
 
 
 class ServerDatabase(object):
-    def __init__(self):
+    def __init__(self, printer=None):
+        if printer is not None:
+            global mPrint
+            mPrint = printer
+
         self.database = pymysql.connect(
             host='localhost', user='tracker',
             passwd=os.environ.get('PYTRACKER_DB_PASSWD', ''), db='pyTracker'

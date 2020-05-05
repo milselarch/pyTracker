@@ -655,13 +655,15 @@ class History(TxtHistory.History):
                ID, localID, origin, slotHash,
                operation, data, stamp
             FROM transactions WHERE (
-                ID != ? AND localID = ? AND (
+                ID != ? AND localID = ? AND 
+                txItem = ? AND (
                    (username = ? AND server = ?) OR
                    (username IS NULL AND server IS NULL)
                 )
             ) ORDER BY ID DESC LIMIT 1
         """, (
-            tx.ID, tx.localID, self.username, self.server
+            tx.ID, tx.localID, tx.getItemType(),
+            self.username, self.server
         ))
 
         row = self.cursor.fetchone()

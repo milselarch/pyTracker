@@ -35,7 +35,7 @@ class HistDeque(deque):
 
     def onSlotOrderUpdate(self, ordering, prevOrdering, slot):
         if prevOrdering in self.orderings:
-            print('REORDER', ordering, prevOrdering)
+            # print('REORDER', ordering, prevOrdering)
             self.orderList.remove(prevOrdering)
             del self.orderings[prevOrdering]
 

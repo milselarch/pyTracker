@@ -13,6 +13,7 @@ from ServerDatabase import ServerDatabase
 from ServerDatabase import User
 import config
 import CmdTypes
+import logging
 import re
 
 QTYPES = CmdTypes.CmdTypes
@@ -21,14 +22,30 @@ QTYPES = CmdTypes.CmdTypes
 conf = config.config()
 
 app = Flask(__name__)
+mPrint = app.logger.info
+
 app.debug = True
 app.config['SECRET_KEY'] = conf["secret"]
+gunicorn_logger = logging.getLogger('gunicorn.log')
+app.logger.handlers.extend(gunicorn_logger.handlers)
+app.logger.setLevel(logging.INFO)
+app.logger.debug('this will show in the log')
 jwt = JWTManager(app)
 
 database = ServerDatabase()
 
 # Standard login endpoint. Will return a fresh access token and
 # a refresh token
+
+
+@app.route('/test', methods=['POST'])
+def test():
+    app.logger.debug("this is a DEBUG message")
+    app.logger.info("this is an INFO message")
+    app.logger.warning("this is a WARNING message")
+    app.logger.error("this is an ERROR message")
+    app.logger.critical("this is a CRITICAL message")
+    return jsonify("hello world")
 
 
 @app.route('/login', methods=['POST'])
@@ -90,9 +107,11 @@ def fresh_login():
     user = database.login(username, device, password)
 
     if user is None:
+        mPrint(f'LOGIN-REJECT {username} {device}')
         msg = "Bad username or device or or password"
         return jsonify({"msg": msg}), 401
 
+    mPrint(f'LOGIN-REJECT {username} {device}')
     new_token = create_access_token(identity=user.identity, fresh=True)
     ret = {'access_token': new_token}
     return jsonify(ret), 200
@@ -141,7 +160,6 @@ def last_update():
 @app.route('/push-transactions', methods=['POST'])
 @jwt_required
 def push_transactions():
-    # print('push log')
     identity = get_jwt_identity()
     user = database.identityLogin(identity)
     clientLastTx = request.json.get('last_tx', None)
@@ -154,16 +172,16 @@ def push_transactions():
     if clientLastTx is not None:
         clientLastTx = Transaction(**clientLastTx)
 
+    mPrint(f'CL_LAST_TX {clientLastTx}')
+    mPrint(f'SE_LAST_TX {lastTx}')
     if clientLastTx != lastTx:
-        print('CL_LAST_TX', clientLastTx)
-        print('SE_LAST_TX', lastTx)
         response['error'] = QTYPES.TX_PUSH_MISMATCH
         response['caughtup'] = False
         return jsonify(response), 200
 
     for rawTx in rawTransactions:
         if rawTx is None:
-            print(f'NONE RAWTXS {rawTransactions}')
+            mPrint(f'NONE RAWTXS {rawTransactions}')
             response['error'] = QTYPES.TX_RAW_NULL
             return jsonify(response), 200
 
@@ -187,6 +205,7 @@ def pull_transactions():
     response = {'error': False}
 
     clientLastTx = request.json.get('last_tx', None)
+    mPrint(f'PULL CL_LAST_TX {clientLastTx}')
     if clientLastTx is not None:
         clientLastTx = Transaction(**clientLastTx)
         user.verifyTx(clientLastTx)
