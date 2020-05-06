@@ -37,6 +37,7 @@ buildOptions = dict(
     ],
     include_files=[
         ('lib/config.example.yml', 'data/config.example.yml'),
+        ('todo.yml', 'profiles/todo.yml'),
         wrap('libjpeg-ba7bf5af.so.9.4.0'),
         wrap('libjpeg-3b10b538.so.9.3.0'),
         wrap('libopenjp2-b3d7668a.so.2.3.1'),
