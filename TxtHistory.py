@@ -274,11 +274,13 @@ class History(object):
         firstDay.resetAllCarries()
         return True
 
-    def patchDays(self, days, editable=None, callback=None):
+    def patchDays(
+        self, days, editable=None, callback=None, safe=False
+    ):
         dtref = Datetime.now() + datetime.timedelta(hours=2)
         todayStringDate = self.stringFromDate(dtref)
         DEFAULT_DAY_STATUS = 'F'
-        patchedDays = HistDeque()
+        patchedDays = HistDeque(safe=safe)
 
         if (editable is None) and (len(days) > 0):
             lastDay = days[-1]
@@ -427,7 +429,7 @@ class History(object):
             prevValid = valid
             prevDebt = debt
 
-        days = self.patchDays(days[::-1])
+        days = self.patchDays(days[::-1], safe=False)
         # days = self.fillDebt(days)
         self.assignDays(days)
 

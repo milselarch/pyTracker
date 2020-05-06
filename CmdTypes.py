@@ -30,5 +30,6 @@ CmdTypes = mTypes.Enum(
     'TIMESLOT',
 
     'TX_PUSH_MISMATCH',
+    'TX_PULL_MISMATCH',
     'TX_RAW_NULL',
 )

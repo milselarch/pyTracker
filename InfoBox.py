@@ -66,9 +66,18 @@ class InfoBox(Frame):
     def unsetIsUpdating(self):
         self.isUpdating = False
 
+    def __enter__(self):
+        # ttysetattr etc goes here before opening and returning the file object
+        assert not self.isBusy()
+        self.setIsUpdating()
+
+    def __exit__(self, type, value, traceback):
+        self.unsetIsUpdating()
+
     def onHourEditDone(self, response):
-        assert self.isUpdating
-        self.isUpdating = False
+        # assert self.isUpdating
+        # self.isUpdating = False
+        pass
 
     def loadIcons(self, master):
         if self.hideIcon is None:

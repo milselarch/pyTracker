@@ -343,6 +343,10 @@ class Day(Hashable.Hashable):
             ordering=None, prevOrdering=slot.ordering,
             slot=slot
         )
+        self.onSlotStampUpdate(
+            stamp=None, prevStamp=slot.stamp,
+            slot=slot
+        )
 
         if not trigger:
             return
@@ -368,6 +372,9 @@ class Day(Hashable.Hashable):
         self.onSlotOrderUpdate(
             slot.ordering, None, slot
         )
+        self.onSlotStampUpdate(
+            slot.stamp, None, slot
+        )
 
         if not trigger:
             return
@@ -380,6 +387,12 @@ class Day(Hashable.Hashable):
         if self.history is not None:
             self.history.onSlotOrderUpdate(
                 ordering, prevOrdering, slot
+            )
+
+    def onSlotStampUpdate(self, stamp, prevStamp, slot):
+        if self.history is not None:
+            self.history.onSlotStampUpdate(
+                stamp, prevStamp, slot
             )
 
     def setHistory(self, history):

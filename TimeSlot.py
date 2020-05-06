@@ -27,9 +27,14 @@ class TimeSlot(Hashable.Hashable):
         durationAsHours=False, tieToParent=False,
         deleted=False, syncID=None, syncHash=None,
         syncStamp=None, saved=True, slotHash=None,
-        origin=None, trace=False
+        origin=None, trace=False, localID=None,
+        passTrace=True
     ):
         super().__init__(syncID, syncHash, syncStamp)
+
+        if self.syncInfoFilled():
+            assert localID is not None
+            assert origin is not None
 
         duration *= 3600 if durationAsHours else 1
         duration = int(duration)
@@ -47,11 +52,6 @@ class TimeSlot(Hashable.Hashable):
         assert epochDays is not None
         assert len(name) > 0
 
-        if stamp is True:
-            stamp = self.stampNow()
-        elif stamp is not None:
-            stamp = int(stamp)
-
         if ordering is not None:
             ordering = int(ordering)
         else:
@@ -61,8 +61,9 @@ class TimeSlot(Hashable.Hashable):
         self.callbacks = []
         self.day = None
 
-        trace = mTypes.randstr(16) if trace is True else trace
-        self.trace = trace
+        self.trace = None
+        self.enableTrace(trace)
+        self.passTrace = passTrace
         self._saved = saved
 
         self.name = name
@@ -74,6 +75,8 @@ class TimeSlot(Hashable.Hashable):
         self.stamp = stamp
         self.ID = ID
 
+        self.localID = localID
+
         self.slotHash = slotHash
         self.origin = origin
 
@@ -83,6 +86,16 @@ class TimeSlot(Hashable.Hashable):
 
     def hasDay(self):
         return self.day is not None
+
+    def enableTrace(self, trace=True, passTrace=None):
+        if trace is None:
+            return
+
+        trace = mTypes.randstr(16) if trace is True else trace
+        if trace is not None:
+            self.trace = trace
+        if passTrace is not None:
+            self.passTrace = passTrace
 
     @property
     def saved(self):
@@ -99,10 +112,15 @@ class TimeSlot(Hashable.Hashable):
 
         self.trigger(TRIGGER_TYPES.SAVE, trigger)
 
-    def setID(self, ID):
-        assert self.ID is None
+    def setID(self, ID, check=True):
+        assert not check or self.ID is None
         assert type(ID) is int
         self.ID = ID
+
+    def setLocalID(self, localID):
+        assert self.localID is None
+        assert type(localID) is int
+        self.localID = localID
 
     def hasID(self):
         assert type(self.ID) is int or self.ID is None
@@ -111,6 +129,25 @@ class TimeSlot(Hashable.Hashable):
     def getID(self):
         assert type(self.ID) is int or self.ID is None
         return self.ID
+
+    def setStamp(self, stamp, check=True):
+        prevStamp = self.stamp
+        if stamp is True:
+            stamp = self.stampNow()
+
+        assert not check or self.stamp is None
+        assert not check or type(stamp) is int
+        self.stamp = stamp
+
+        if self.day is not None and type(stamp) is int:
+            self.onSlotStampUpdate(stamp, prevStamp)
+
+    def onSlotStampUpdate(self, stamp=None, prevStamp=None):
+        stamp = self.stamp if stamp is None else stamp
+        if self.day is not None:
+            self.day.onSlotStampUpdate(
+                stamp, prevStamp, self
+            )
 
     def updateToMatch(self, slot):
         assert slot.stamp == self.stamp
@@ -152,6 +189,8 @@ class TimeSlot(Hashable.Hashable):
             epochDays=self.epochDays,
             duration=self.duration,
             deleted=self.deleted,
+            localID=self.localID,
+            origin=self.origin
         )
 
     def toDict(self):
@@ -161,14 +200,16 @@ class TimeSlot(Hashable.Hashable):
 
         if not self.saved:
             rawData.extend(dict(saved=False))
-        if self.trace:
+        if self.passTrace and self.trace:
             rawData.extend(dict(trace=True))
 
         return rawData
 
     def toExtraDict(self):
         rawData = self.toDict()
-        rawData['trace'] = self.trace
+        if self.passTrace:
+            rawData['trace'] = self.trace
+
         return rawData
 
     def __repr__(self):

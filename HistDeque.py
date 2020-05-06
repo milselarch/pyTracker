@@ -16,11 +16,14 @@ class SafeDict(dict):
 
 
 class HistDeque(deque):
-    def __init__(self, *days):
+    def __init__(self, *days, safe=True):
         deque.__init__(self, [])
         self.mapping = SafeDict({})
         self.orderings = SafeDict({})
         self.orderList = []
+        self.stamps = SafeDict({})
+        self.stampList = []
+        self.safe = safe
 
         for day in days:
             self.append(day)
@@ -42,8 +45,32 @@ class HistDeque(deque):
         assert isinstance(slot, TimeSlot)
         if ordering is not None:
             assert ordering not in self.orderings
-            bisect.insort(self.orderList, ordering)
+            if not self.safe:
+                self.orderList.append(ordering)
+            else:
+                bisect.insort(self.orderList, ordering)
+
             self.orderings.set(ordering, slot)
+
+    def onSlotStampUpdate(self, stamp, prevStamp, slot):
+        if prevStamp in self.stamps:
+            # print('REORDER', ordering, prevOrdering)
+            self.stampList.remove(prevStamp)
+            del self.stamps[prevStamp]
+
+        assert isinstance(slot, TimeSlot)
+        if stamp is not None:
+            assert stamp not in self.stamps
+            if not self.safe:
+                self.stampList.append(stamp)
+            else:
+                bisect.insort(self.stamps, stamp)
+
+            # print(f'ADD STAMP {stamp}')
+            self.stamps.set(stamp, slot)
+
+    def getSlotByStamp(self, stamp):
+        return self.stamps[stamp]
 
     def orderingToIndex(self, ordering):
         return self.orderList.index(ordering)

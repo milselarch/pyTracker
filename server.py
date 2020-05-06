@@ -172,8 +172,8 @@ def push_transactions():
     if clientLastTx is not None:
         clientLastTx = Transaction(**clientLastTx)
 
-    mPrint(f'CL_LAST_TX {clientLastTx}')
-    mPrint(f'SE_LAST_TX {lastTx}')
+    # mPrint(f'CL_LAST_TX {clientLastTx}')
+    # mPrint(f'SE_LAST_TX {lastTx}')
     if clientLastTx != lastTx:
         response['error'] = QTYPES.TX_PUSH_MISMATCH
         response['caughtup'] = False
@@ -206,10 +206,15 @@ def pull_transactions():
 
     count = request.json.get('count', None)
     clientLastTx = request.json.get('last_tx', None)
-    mPrint(f'PULL CL_LAST_TX {clientLastTx}')
+    # mPrint(f'PULL CL_LAST_TX {clientLastTx} {count}')
+
     if clientLastTx is not None:
         clientLastTx = Transaction(**clientLastTx)
-        user.verifyTx(clientLastTx)
+        verified = user.verifyTx(clientLastTx)
+
+        if verified:
+            response['error'] = QTYPES.TX_PULL_MISMATCH
+            return jsonify(response), 200
 
     unsynced, done = user.getTransactionsAfter(
         clientLastTx, count

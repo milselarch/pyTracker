@@ -284,9 +284,13 @@ class ServerDatabase(object):
             if result is None:
                 break
 
-            (ID, stamp, lhash, shash,
-                origin, op, data, localID
-            ) = result
+            try:
+                (ID, stamp, lhash, shash,
+                    origin, op, data, localID
+                ) = result
+            except ValueError as e:
+                mPrint(f'ROW INVALID {result}')
+                raise e
 
             transactions.append(Transaction(
                 origin=origin, slotHash=lhash, operation=op,
@@ -318,7 +322,10 @@ class ServerDatabase(object):
             syncID=ID, localID=localID
         )
 
-        assert transaction == tx
+        verified = transaction == tx
+        if not verified:
+            mPrint(f'V-CLIENT-FAIL {transaction}')
+            mPrint(f'V-SERVER-FAIL {tx}')
 
 
 if __name__ == '__main__':

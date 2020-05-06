@@ -264,8 +264,9 @@ class HistGraph(Frame):
         if self.histRangeNeedsRefresh():
             self.reload()
         else:
+            refreshInfoBox = sum(txCount) > 0
             print('DEFER', needsRerender, hasMixedTxs)
-            self.makeDeferredRefresh()
+            self.makeDeferredRefresh(refreshInfoBox)
 
         """
         if hasMixedTxs is True:
@@ -579,14 +580,18 @@ class HistGraph(Frame):
 
         return False
 
-    def makeDeferredRefresh(self):
+    def makeDeferredRefresh(self, refreshInfoBox=True):
+        self.setLoading()
         for k in range(len(self.histBars)):
             histBar = self.histBars[k]
             if histBar.needsRefresh:
-                print('REFRESH', histBar.day, len(histBar.day.timeSlots))
+                # print('REFRESH', histBar.day, len(histBar.day.timeSlots))
                 histBar.refresh(resetCarries=True)
-                return True
 
+        if refreshInfoBox:
+            self.pyTracker.refreshInfoBox()
+
+        self.deferSetNotLoading()
         return False
 
     def reload(self):

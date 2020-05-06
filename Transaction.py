@@ -108,7 +108,7 @@ class Transaction(Hashable.Hashable):
             item.setID(self.localID)
 
         item.setSyncData(self, enforce=enforce)
-        item.setOrigin(self.origin)
+        # item.setOrigin(self.origin)
         assert item is not None
         return item
 

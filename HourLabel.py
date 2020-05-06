@@ -7,6 +7,7 @@ import tkinter
 import functools
 import platform
 import datetime
+import mTypes
 import random
 import time
 import re
@@ -66,6 +67,9 @@ class HourLabel(dk.PlusFrame):
         self.iconWidth = None
         self.iconHeight = None
 
+        self.trace = None
+        self.deferredEvent = None
+
         if platform.system() == "Linux":
             self.font = ('Anson', 14, 'bold')
 
@@ -81,10 +85,24 @@ class HourLabel(dk.PlusFrame):
         self.loadSlotInfo(slotInfo)
         self.bind_tree(self, '<Button-1>', self.onPress)
         self.grid()
+        self.poll()
 
     @property
     def day(self):
         return self.slotInfo.day
+
+    def maketrace(self):
+        self.trace = mTypes.randstr(16)
+
+    def poll(self):
+        if self.infoBox.isBusy():
+            pass
+        elif self.deferredEvent is not None:
+            self.deferredEvent.callOnMatch(self.slotInfo, self.trace)
+            self.deferredEvent = None
+            self.enableButtons()
+
+        return self.after(250, self.poll)
 
     def setWrapLength(self, wraplength):
         self.wraplength = wraplength
@@ -160,6 +178,18 @@ class HourLabel(dk.PlusFrame):
         widget.bind(event, callback, add)
         for child in widget.children.values():
             self.bind_tree(child, event, callback)
+
+    def disableButtons(self):
+        self.upBttn.config(disabled=True)
+        self.downBttn.config(disabled=True)
+        self.deleteBttn.config(disabled=True)
+        self.editBttn.config(disabled=True)
+
+    def enableButtons(self):
+        self.upBttn.config(disabled=False)
+        self.downBttn.config(disabled=False)
+        self.deleteBttn.config(disabled=False)
+        self.editBttn.config(disabled=False)
 
     def loadHoverUI(self):
         if self.hovering:
@@ -294,16 +324,17 @@ class HourLabel(dk.PlusFrame):
         if self.infoBox.isBusy():
             return
 
-        index = self.getGridIndex()
-        if index == 0:
-            return
+        with self.infoBox:
+            index = self.getGridIndex()
+            if index == 0:
+                return
 
-        successful = self.tryMoveOrderUp()
-        if not successful:
-            print('SWAP-WITH-INFO')
-            self.swapInfoByIndex(index - 1)
-        else:
-            print('SWAP-WITH-ORDER')
+            successful = self.tryMoveOrderUp()
+            if not successful:
+                print('SWAP-WITH-INFO')
+                self.swapInfoByIndex(index - 1)
+            else:
+                print('SWAP-WITH-ORDER')
 
     def tryMoveOrderDown(self):
         index = self.getGridIndex()
@@ -341,16 +372,17 @@ class HourLabel(dk.PlusFrame):
         if self.infoBox.isBusy():
             return
 
-        index = self.getGridIndex()
-        if index == self.getWidgetCount() - 1:
-            return
+        with self.infoBox:
+            index = self.getGridIndex()
+            if index == self.getWidgetCount() - 1:
+                return
 
-        successful = self.tryMoveOrderDown()
-        if not successful:
-            print('SWAP-WITH-INFO')
-            self.swapInfoByIndex(index + 1)
-        else:
-            print('SWAP-WITH-ORDER')
+            successful = self.tryMoveOrderDown()
+            if not successful:
+                print('SWAP-WITH-INFO')
+                self.swapInfoByIndex(index + 1)
+            else:
+                print('SWAP-WITH-ORDER')
 
     def setStatusText(self, text='X', fg='red'):
         self.statusColor = fg
@@ -659,7 +691,7 @@ class HourLabel(dk.PlusFrame):
             self.options, font=self.font, fg='grey32',
             highlightcolor='white', bg='white',
             hoverFg='#1b9eea', pressFg='#417aeb',
-            text="✛", onRelease = self.onSurplusToggle
+            text="✛", onRelease=self.onSurplusToggle
         )
         self.surplusBttn.grid(row=100, column=200, sticky='w')
 
@@ -728,6 +760,22 @@ class HourLabel(dk.PlusFrame):
         self.editBox.columnconfigure(100, weight=1)
         self.editWhite.columnconfigure(100, weight=1)
 
+    def deferIf(self, func):
+        def callback(*args, **kwargs):
+            callable = lambda *_: func(*args, **kwargs)
+
+            if self.infoBox.isBusy():
+                self.makeTrace()
+                print('TRACE', self.trace)
+                self.deferredEvent = DeferredEvent(
+                    callable, self.slotInfo.stamp,
+                    self.trace
+                )
+            else:
+                func(*args, **kwargs)
+
+        return callback
+
     def redoEditName(self, event):
         try:
             self.nameEdit.edit_redo()
@@ -765,58 +813,64 @@ class HourLabel(dk.PlusFrame):
         if self.infoBox.isBusy():
             return
 
-        self.infoBox.setIsUpdating()
-        self.master.forget()
-        self.slotInfo.delete()
+        with self.infoBox:
+            self.master.forget()
+            self.slotInfo.delete()
 
-        if self.ID is not None:
-            self.cmdWriter({
-                'callback': self.infoBox.onHourEditDone,
-                'cmd': Q_TYPES.DELETE_SLOT,
-                'slot': self.slotInfo
-            })
+            if self.ID is not None:
+                self.cmdWriter({
+                    'callback': self.infoBox.onHourEditDone,
+                    'cmd': Q_TYPES.DELETE_SLOT,
+                    'slot': self.slotInfo
+                })
+            else:
+                print('BLANK-SLOT-DELETE', self.slotInfo)
 
     def onEdit(self, *args):
         if self.infoBox.isBusy():
             return
 
-        self.infoBox.setIsUpdating()
-        rawName = self.nameEdit.get('1.0', 'end')
-        self.name = rawName.replace('\n', ' ').strip()
-        self.load(
-            isDental=self.slotInfo.isDental(self.name),
-            duration=self.duration, surplus=self.surplus,
-            name=self.name, ID=self.ID
-        )
+        with self.infoBox:
+            rawName = self.nameEdit.get('1.0', 'end')
+            self.name = rawName.replace('\n', ' ').strip()
+            self.load(
+                isDental=self.slotInfo.isDental(self.name),
+                duration=self.duration, surplus=self.surplus,
+                name=self.name, ID=self.ID
+            )
 
-        savables = [
-            not self.slotInfo.saved,
-            self.slotInfo.setName(self.name),
-            self.slotInfo.setDuration(self.duration),
-            self.slotInfo.setSurplus(self.surplus)
-        ]
+            savables = [
+                not self.slotInfo.saved,
+                self.slotInfo.setName(self.name),
+                self.slotInfo.setDuration(self.duration),
+                self.slotInfo.setSurplus(self.surplus)
+            ]
 
-        savable = functools.reduce(
-            lambda a, b: a or b, savables
-        )
+            savable = functools.reduce(
+                lambda a, b: a or b, savables
+            )
 
-        if not savable:
-            print('NOT SAVALBE', savables, self.slotInfo)
-            self.infoBox.unsetIsUpdating()
-            return
+            if not savable:
+                print('NOT SAVALBE', savables, self.slotInfo)
+                self.infoBox.unsetIsUpdating()
+                return
 
-        print('callbacks', self.day.callbacks)
+            print('callbacks', self.day.callbacks)
 
-        cmd = Q_TYPES.EDIT_SLOT
-        if not self.slotInfo.saved:
-            cmd = Q_TYPES.SAVE_SLOT
-            self.slotInfo.save()
+            cmd = Q_TYPES.EDIT_SLOT
+            if not self.slotInfo.saved:
+                cmd = Q_TYPES.SAVE_SLOT
+                self.slotInfo.save()
 
-        self.cmdWriter({
-            'callback': self.infoBox.onHourEditDone,
-            'slot': self.slotInfo,
-            'cmd': cmd
-        })
+            print('SLOTEDIT', self.slotInfo)
+            self.cmdWriter({
+                'callback': self.onEditDone,
+                'slot': self.slotInfo,
+                'cmd': cmd
+            })
+
+    def onEditDone(self, response):
+        assert self.slotInfo.ID is not None
 
     def onSurplusToggle(self, *args):
         allowedValues = (-1, 0, 1)
@@ -875,3 +929,20 @@ class HourLabel(dk.PlusFrame):
             self.durationText.set(self.lastDurationText)
         else:
             self.lastDurationText = entryInput
+
+
+class DeferredEvent(object):
+    def __init__(self, func, stamp, identifier):
+        self.stamp = stamp
+        self.identifier = identifier
+        self.func = func
+
+    def matches(self, slot, trace):
+        return (
+            self.stamp == slot.stamp and
+            self.identifier == trace
+        )
+
+    def callOnMatch(self, slot, trace):
+        if self.matches(slot, trace):
+            self.func()

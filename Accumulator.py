@@ -7,6 +7,10 @@ class Accumulator(object):
         self.cursor = cursor
         self.mapping = {}
 
+    @property
+    def rowcount(self):
+        return self.cursor.rowcount
+
     def execute(self, query, args):
         if query not in self.mapping:
             self.mapping[query] = []
