@@ -362,7 +362,7 @@ class Day(Hashable.Hashable):
         assert self.slotCheckUnique(slot)
         self.timeSlots.append(slot)
 
-        if reorder:
+        if reorder and self.editable:
             self.reorder(trigger=False)
 
         slot.addCallback(self.onSlotChange)

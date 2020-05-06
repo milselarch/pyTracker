@@ -44,7 +44,9 @@ class HistDeque(deque):
 
         assert isinstance(slot, TimeSlot)
         if ordering is not None:
+            # print('ORDERING', ordering, slot)
             assert ordering not in self.orderings
+
             if not self.safe:
                 self.orderList.append(ordering)
             else:

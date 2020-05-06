@@ -52,6 +52,11 @@ class TimeSlot(Hashable.Hashable):
         assert epochDays is not None
         assert len(name) > 0
 
+        if stamp is True:
+            stamp = self.stampNow()
+        if ordering is True:
+            ordering = stamp
+
         if ordering is not None:
             ordering = int(ordering)
         else:
