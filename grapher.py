@@ -265,7 +265,7 @@ class HistGraph(Frame):
             self.reload()
         else:
             localNum, remoteNum = txCount
-            refreshInfoBox = sum(remoteNum) > 0
+            refreshInfoBox = remoteNum > 0
             print('DEFER', needsRerender, hasMixedTxs)
             self.makeDeferredRefresh(refreshInfoBox)
 
