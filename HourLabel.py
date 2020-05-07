@@ -36,6 +36,8 @@ class HourLabel(dk.PlusFrame):
         self.infoBox = infoBox
         self.master = master
 
+        self.onlySwapInfo = False
+
         self.active = False
         self.hovering = False
         self.selectable = selectable
@@ -236,21 +238,44 @@ class HourLabel(dk.PlusFrame):
         self.onClose(self)
         self.onResize()
 
-    def swapInfoByIndex(self, targetIndex):
+    def swapInfoByIndex(
+        self, targetIndex, jump=False, reverse=False,
+        press=True
+    ):
         widgetCount = self.getWidgetCount()
         assert widgetCount >= targetIndex >= 0
         targetWidget = self.getWidgetByIndex(targetIndex)
         targetLabel = targetWidget.hourLabel
-        self.swapInfo(targetLabel, self)
 
-    def swapInfo(self, label1, label2):
+        pressLbl1 = not jump
+        lbl1, lbl2 = targetLabel, self
+        if reverse:
+            lbl2, lbl1 = lbl1, lbl2
+
+        self.swapInfo(
+            lbl1, lbl2, pressLbl1=pressLbl1, press=press
+        )
+
+    def swapInfo(
+        self, label1, label2, pressLbl1=True, press=True
+    ):
         self.infoBox.setIsUpdating()
         info1, info2 = label1.slotInfo, label2.slotInfo
+        # print('INFO1', info1)
+        # print('INFO2', info2)
         TimeSlot.swapInfo(info1, info2)
+        # print('POST-INFO1', info1)
+        # print('POST-INFO2', info2)
 
-        label1.onPress()
         label1.reload()
-        self.reload()
+        label2.reload()
+
+        if not press:
+            pass
+        elif pressLbl1:
+            label1.onPress()
+        else:
+            label2.onPress()
 
         self.cmdWriter({
             'callback': self.infoBox.onHourEditDone,
@@ -268,11 +293,12 @@ class HourLabel(dk.PlusFrame):
             index, showForgotten=showForgotten
         )
 
-    def getOrderingByIndex(self, index, showForgotten=False):
-        widget = self.getWidgetByIndex(
-            index, showForgotten=showForgotten
-        )
-        return widget.hourLabel.slotInfo.ordering
+    def getSlotByIndex(self, index):
+        widget = self.getWidgetByIndex(index, showForgotten=False)
+        return widget.hourLabel.slotInfo
+
+    def getOrderingByIndex(self, index):
+        return self.getSlotByIndex(index).ordering
 
     def getGridIndex(self, showForgotten=False):
         return self.master.getGridIndex(
@@ -324,17 +350,27 @@ class HourLabel(dk.PlusFrame):
         if self.infoBox.isBusy():
             return
 
-        with self.infoBox:
-            index = self.getGridIndex()
-            if index == 0:
-                return
+        if not self.slotInfo.saved:
+            self.master.moveUp()
+            return
 
+        index = self.getGridIndex()
+        if index == 0:
+            return
+        elif not self.getSlotByIndex(index - 1).saved:
+            print('IGNORE UP UNSAVED')
+            self.master.moveUp()
+            return
+
+        successful = False
+        if not self.onlySwapInfo:
             successful = self.tryMoveOrderUp()
-            if not successful:
-                print('SWAP-WITH-INFO')
-                self.swapInfoByIndex(index - 1)
-            else:
-                print('SWAP-WITH-ORDER')
+
+        if not successful:
+            print('SWAP-WITH-INFO')
+            self.swapInfoByIndex(index - 1)
+        else:
+            print('SWAP-WITH-ORDER')
 
     def tryMoveOrderDown(self):
         index = self.getGridIndex()
@@ -372,17 +408,27 @@ class HourLabel(dk.PlusFrame):
         if self.infoBox.isBusy():
             return
 
-        with self.infoBox:
-            index = self.getGridIndex()
-            if index == self.getWidgetCount() - 1:
-                return
+        if not self.slotInfo.saved:
+            self.master.moveDown()
+            return
 
+        index = self.getGridIndex()
+        if index == self.getWidgetCount() - 1:
+            return
+        elif not self.getSlotByIndex(index + 1).saved:
+            print('IGNORE DOWN UNSAVED')
+            self.master.moveDown()
+            return
+
+        successful = False
+        if not self.onlySwapInfo:
             successful = self.tryMoveOrderDown()
-            if not successful:
-                print('SWAP-WITH-INFO')
-                self.swapInfoByIndex(index + 1)
-            else:
-                print('SWAP-WITH-ORDER')
+
+        if not successful:
+            print('SWAP-WITH-INFO')
+            self.swapInfoByIndex(index + 1)
+        else:
+            print('SWAP-WITH-ORDER')
 
     def setStatusText(self, text='X', fg='red'):
         self.statusColor = fg
@@ -813,61 +859,105 @@ class HourLabel(dk.PlusFrame):
         if self.infoBox.isBusy():
             return
 
-        with self.infoBox:
-            self.master.forget()
-            self.slotInfo.delete()
+        self.master.forget()
+        self.slotInfo.delete()
 
-            if self.ID is not None:
-                self.cmdWriter({
-                    'callback': self.infoBox.onHourEditDone,
-                    'cmd': Q_TYPES.DELETE_SLOT,
-                    'slot': self.slotInfo
-                })
-            else:
-                print('BLANK-SLOT-DELETE', self.slotInfo)
+        if self.ID is not None:
+            self.cmdWriter({
+                'callback': self.infoBox.onHourEditDone,
+                'cmd': Q_TYPES.DELETE_SLOT,
+                'slot': self.slotInfo
+            })
+        else:
+            print('BLANK-SLOT-DELETE', self.slotInfo)
+
+    def saveAndSwapInfo(self):
+        index = self.getGridIndex()
+        self.swapInfoByIndex(index + 1, jump=False)
+        self.slotInfo.save()
+
+        if self.day is not None:
+            self.day.reorder(trigger=False)
+
+        self.infoBox.refresh()
+        # self.update_idletasks()
+
+    def isLastSlot(self):
+        index = self.getGridIndex()
+        lastIndex = self.getWidgetCount() - 1
+        return index == lastIndex
 
     def onEdit(self, *args):
         if self.infoBox.isBusy():
             return
 
-        with self.infoBox:
-            rawName = self.nameEdit.get('1.0', 'end')
-            self.name = rawName.replace('\n', ' ').strip()
-            self.load(
-                isDental=self.slotInfo.isDental(self.name),
-                duration=self.duration, surplus=self.surplus,
-                name=self.name, ID=self.ID
-            )
+        rawName = self.nameEdit.get('1.0', 'end')
+        self.name = rawName.replace('\n', ' ').strip()
+        self.load(
+            isDental=self.slotInfo.isDental(self.name),
+            duration=self.duration, surplus=self.surplus,
+            name=self.name, ID=self.ID
+        )
 
-            savables = [
-                not self.slotInfo.saved,
-                self.slotInfo.setName(self.name),
-                self.slotInfo.setDuration(self.duration),
-                self.slotInfo.setSurplus(self.surplus)
-            ]
+        savables = [
+            not self.slotInfo.saved,
+            self.slotInfo.setName(self.name),
+            self.slotInfo.setDuration(self.duration),
+            self.slotInfo.setSurplus(self.surplus)
+        ]
 
-            savable = functools.reduce(
-                lambda a, b: a or b, savables
-            )
+        savable = functools.reduce(
+            lambda a, b: a or b, savables
+        )
 
-            if not savable:
-                print('NOT SAVALBE', savables, self.slotInfo)
-                self.infoBox.unsetIsUpdating()
-                return
+        if not savable:
+            print('NOT SAVALBE', savables, self.slotInfo)
+            return
 
-            print('callbacks', self.day.callbacks)
+        cmd = Q_TYPES.EDIT_SLOT
+        if not self.slotInfo.saved:
+            assert self.slotInfo.ID is None
+            cmd = Q_TYPES.SAVE_SLOT
+            lastIndex = self.getWidgetCount() - 1
+            index = self.getGridIndex()
 
-            cmd = Q_TYPES.EDIT_SLOT
-            if not self.slotInfo.saved:
-                cmd = Q_TYPES.SAVE_SLOT
-                self.slotInfo.save()
+            if index != lastIndex:
+                nextOrdering = self.getOrderingByIndex(index + 1)
 
-            print('SLOTEDIT', self.slotInfo)
-            self.cmdWriter({
-                'callback': self.onEditDone,
-                'slot': self.slotInfo,
-                'cmd': cmd
-            })
+                if index > 0:
+                    prevOrdering = self.getOrderingByIndex(index - 1)
+                else:
+                    prevOrdering = nextOrdering - 9973
+
+                assert nextOrdering > prevOrdering
+                hasGap = nextOrdering - prevOrdering > 1
+                newOrdering = int((prevOrdering + nextOrdering) / 2)
+                isNew = not self.days.hasOrdering(newOrdering)
+
+                if not self.onlySwapInfo and isNew and hasGap:
+                    self.slotInfo.setOrdering(newOrdering)
+                    self.day.reorder(trigger=False)
+                    self.setActive()
+                else:
+                    print("SAVESWAPINOF")
+                    self.saveAndSwapInfo()
+                    return
+
+            assert self.slotInfo.ID is None
+            self.slotInfo.save()
+
+        # print('SLOTEDIT', self.slotInfo)
+        return self.cmdWriter({
+            'callback': self.onEditDone,
+            'slot': self.slotInfo,
+            'cmd': cmd
+        })
+
+    def getOrderingBefore(self, ordering):
+        return self.days.getOrderingBefore(ordering)
+
+    def getOrderingAfter(self, ordering):
+        return self.days.getOrderingAfter(ordering)
 
     def onEditDone(self, response):
         assert self.slotInfo.ID is not None

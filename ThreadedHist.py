@@ -56,6 +56,12 @@ class ThreadedHist(threading.Thread):
         username = '' if username is None else username
         return username
 
+    def getOrderingBefore(self, ordering):
+        return self.history.getOrderingBefore(ordering)
+
+    def getOrderingAfter(self, ordering):
+        return self.history.getOrderingAfter(ordering)
+
     def getFakepass(self):
         return '-' * self.history.passlength
 
@@ -124,6 +130,11 @@ class ThreadedHist(threading.Thread):
             slot1 = request['slot1']
             slot2 = request['slot2']
             self.history.slotSwapOrder(slot1, slot2)
+
+        elif cmd == Q_TYPES.SAVE_THEN_SWAP:
+            slot1 = request['slot1']
+            slot2 = request['slot2']
+            self.history.saveThenSwap(slot1, slot2)
 
         elif cmd == Q_TYPES.EDIT_SLOT:
             slot = request['slot']

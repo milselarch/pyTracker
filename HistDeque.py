@@ -61,18 +61,28 @@ class HistDeque(deque):
             del self.stamps[prevStamp]
 
         assert isinstance(slot, TimeSlot)
+
         if stamp is not None:
             assert stamp not in self.stamps
             if not self.safe:
                 self.stampList.append(stamp)
             else:
-                bisect.insort(self.stamps, stamp)
+                bisect.insort(self.stampList, stamp)
 
             # print(f'ADD STAMP {stamp}')
             self.stamps.set(stamp, slot)
 
+    def getFromStamp(self, stamp):
+        return self.getSlotByStamp(stamp)
+
     def getSlotByStamp(self, stamp):
         return self.stamps[stamp]
+
+    def getFromOrdering(self, ordering):
+        return self.getSlotByOrdering(ordering)
+
+    def getSlotByOrdering(self, ordering):
+        return self.orderings[ordering]
 
     def orderingToIndex(self, ordering):
         return self.orderList.index(ordering)
@@ -88,6 +98,23 @@ class HistDeque(deque):
 
     def hasOrdering(self, ordering):
         return ordering in self.orderList
+
+    def getOrderingBefore(self, ordering):
+        index = bisect.bisect_left(self.orderList, ordering)
+        try:
+            return self.orderList[index]
+        except IndexError:
+            return None
+
+    def getOrderingAfter(self, ordering):
+        index = bisect.bisect_right(self.orderList, ordering)
+        try:
+            return self.orderList[index]
+        except IndexError:
+            return None
+
+    def hasStamp(self, stamp):
+        return stamp in self.stampList
 
     def assignDay(self, day):
         assert isinstance(day, Day)

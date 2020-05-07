@@ -4,6 +4,7 @@ import CmdTypes
 import config
 
 import traceback
+import functools
 import Hashable
 import mTypes
 
@@ -263,10 +264,14 @@ class TimeSlot(Hashable.Hashable):
         return changed
 
     def setInfo(self, slot, trigger=True):
-        changed = (
-            self.setName(slot.name, trigger=False) or
-            self.setSurplus(slot.surplus, trigger=False) or
+        changes = [
+            self.setName(slot.name, trigger=False),
+            self.setSurplus(slot.surplus, trigger=False),
             self.setDuration(slot.duration, trigger=False)
+        ]
+
+        changed = functools.reduce(
+            lambda a, b: a or b, changes
         )
 
         trigger &= changed

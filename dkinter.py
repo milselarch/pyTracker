@@ -616,6 +616,9 @@ class WidgetList(PlusFrame):
     def acqWidgetDict(self):
         return(self.WidLabel.acqWidgetDict())
 
+    def acqWidgetCount(self, showForgotten=False):
+        return self.WidLabel.getWigetCount(showForgotten=showForgotten)
+
     def enter(self,event):
         self.entered = True
     def leave(self,event):

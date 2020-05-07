@@ -13,6 +13,7 @@ CmdTypes = mTypes.Enum(
 
     'DAY_EDIT',
     'SWAP_SLOTS',
+    'SAVE_THEN_SWAP',
     'DELETE_SLOT',
     'EDIT_SLOT',
     'MAKE_SLOT',

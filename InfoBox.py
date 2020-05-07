@@ -41,6 +41,7 @@ class InfoBox(Frame):
         self.currentDay = None
         self.lastActiveID = None
         self.activeSlot = None
+        self.day = None
 
         self.isUpdating = False
 
@@ -65,14 +66,6 @@ class InfoBox(Frame):
 
     def unsetIsUpdating(self):
         self.isUpdating = False
-
-    def __enter__(self):
-        # ttysetattr etc goes here before opening and returning the file object
-        assert not self.isBusy()
-        self.setIsUpdating()
-
-    def __exit__(self, type, value, traceback):
-        self.unsetIsUpdating()
 
     def onHourEditDone(self, response):
         # assert self.isUpdating
@@ -313,6 +306,12 @@ class InfoBox(Frame):
         :return:
         """
 
+        maxIndex = self.hourList.acqWidgetCount(showForgotten=False)
+        for index in range(maxIndex):
+            listItem, isNew = self.hourList.makeOrAcquire(index)
+            if not listItem.frame.slotInfo.saved:
+                listItem.frame.onDelete()
+
         self.cmdWriter({
             'cmd': Q_TYPES.MAKE_SLOT, 'callback': self.slotOnAdded,
             'day': self.currentDay, 'stamp': None, 'title': 'test',
@@ -399,7 +398,11 @@ class InfoBox(Frame):
 
         self.debtLbl.config(text=debtStr, fg=debtColor, anchor='n')
 
-    def populate(self, day, lock=False):
+    def refresh(self):
+        # self.hourList.forgetAll()
+        self.populate(self.day, ignoreDate=True)
+
+    def populate(self, day, lock=False, ignoreDate=False):
         if day is None:
             if self.lockDay is not None:
                 day = self.lockDay
@@ -410,16 +413,18 @@ class InfoBox(Frame):
         self.gridHourList(show=True)
         self.imageCache = []
         
-        if day == None:
+        if day is None:
             day = self.lockDay
-        elif lock == True:
+        elif lock is True:
             self.lockDay = day
 
         self.currentDay = day
         #if self.lockDay == None and self.day
                 
-        if day.date != self.date:
+        if ignoreDate or (day.date != self.date):
             self.date = day.date
+            self.day = day
+
             self.dateLbl.config(text=day.date.replace('-', '/'))
             self.loadDebtLbl(day)
             self.hourList.forgetAll()
@@ -435,6 +440,8 @@ class InfoBox(Frame):
                     self.activeSlot = listItem.frame
                     self.activeSlot.setActive()
                     # listItem.frame.onPress()
+                else:
+                    listItem.frame.makeInactive()
 
             if self.activeSlot is not None:
                 # print("ACTIVE SLOT", self.activeSlot)
@@ -450,6 +457,7 @@ class InfoBox(Frame):
         self.enableAddButton(enable=day.editable)
 
     def onSlotEdit(self, payload):
+        self.setIsUpdating()
         callback = None
         if 'callback' in payload:
             callback = payload['callback']
@@ -463,11 +471,13 @@ class InfoBox(Frame):
 
     def onSlotEditDone(self, *args, callback=None, **kwargs):
         if callback is not None:
+            print('CALLBACK', callback)
             callback(*args, **kwargs)
 
         # print("DEBT LOAD", self.currentDay.getDebtHours())
         self.setListUpdate()
         self.loadDebtLbl()
+        self.unsetIsUpdating()
 
     def slotLoad(self, index, slot):
         listItem, isNew = self.hourList.makeOrAcquire(index)

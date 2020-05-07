@@ -36,7 +36,7 @@ options = {
 setup(
     name="pyTracker",
     options=options,
-    version="3.0.2",
+    version="3.0.8",
     description='pyTracker',
     executables=executables,
     include_package_data=True

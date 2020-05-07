@@ -488,6 +488,42 @@ class History(TxtHistory.History):
 
         return self._collectSlots()
 
+    def getOrderingBefore(self, ordering):
+        self.cursor.execute("""
+            SELECT ordering
+            FROM timeslots WHERE (
+                (username = ? AND server = ?) OR
+                (username IS NULL AND server IS NULL)
+            ) AND ordering < ?
+            ORDER BY ordering DESC LIMIT 1
+        """, (
+            self.username, self.server, ordering
+        ))
+
+        row = self.cursor.fetchone()
+        if row is None:
+            return None
+
+        return row[0]
+
+    def getOrderingAfter(self, ordering):
+        self.cursor.execute("""
+           SELECT ordering
+           FROM timeslots WHERE (
+               (username = ? AND server = ?) OR
+               (username IS NULL AND server IS NULL)
+           ) AND ordering > ?
+           ORDER BY ordering DESC LIMIT 1
+       """, (
+            self.username, self.server, ordering
+        ))
+
+        row = self.cursor.fetchone()
+        if row is None:
+            return None
+
+        return row[0]
+
     def coverDays(self, commit=True):
         assert self.database is not None
         assert self.cursor is not None
@@ -529,6 +565,14 @@ class History(TxtHistory.History):
             )
 
         self.commit(commit)
+
+    def __enter__(self):
+        assert self.allowCommits
+        self.ban()
+
+    def __exit__(self, type, value, traceback):
+        assert not self.allowCommits
+        self.unban()
 
     def coverTransactions(self):
         # create txs for slots without txs
@@ -814,7 +858,7 @@ class History(TxtHistory.History):
         return finalTxs
 
     def _patchLocalSlotTx(
-        self, localTx, orderMap, stampMap, localIdMap
+        self, localTx, localIdMap
     ):
         itemType = localTx.getItemType()
         assert itemType == QTYPES.TIMESLOT
@@ -828,19 +872,26 @@ class History(TxtHistory.History):
         stamp = slot.stamp
         ID = slot.ID
 
-        badOrdering = ordering in orderMap
-        badStamp = stamp in stampMap
         badLocalID = ID in localIdMap
         newTx = localTx
         changed = False
 
-        if badStamp and stampMap[stamp].ID != ID:
-            slot.setStamp(self.stampMake(), check=False)
-        if badOrdering and orderMap[ordering].ID != ID:
-            slot.ordering = self.stampMake()
-            print('ORDERMAP-TES', orderMap[slot.ordering])
-            assert slot.ordering not in orderMap
-            changed = True
+        try:
+            if ID != self.days.getFromStamp(stamp).ID:
+                slot.ordering = self.stampMake()
+                assert not self.days.hasStamp(slot.stamp)
+                changed = True
+        except KeyError:
+            pass
+
+        try:
+            if ID != self.days.getFromOrdering(ordering).ID:
+                slot.ordering = self.stampMake()
+                assert not self.days.hasOrdering(slot.ordering)
+                changed = True
+        except KeyError:
+            pass
+
         if badLocalID and localIdMap[ID].stamp != stamp:
             assert localTx.operation == QTYPES.MAKE_SLOT
             slot.setID(self.makeSlotID(), check=False)
@@ -883,58 +934,52 @@ class History(TxtHistory.History):
 
         return newTx
 
-    def patchCachedLocalTxs(self,):
-        self.ban()
-        dayLocalIdMap = {}
-        orderMap, stampMap, localIdMap = {}, {}, {}
-        localTxs = self._fetchLocalCache()
-        localTxs = self._optimizeLocalTxs(localTxs)
-        cursor = self.database.cursor()
+    def patchCachedLocalTxs(self):
+        with self:
+            dayLocalIdMap = {}
+            localIdMap = {}
+            localTxs = self._fetchLocalCache()
+            if len(localTxs) == 0:
+                return
 
-        for day in self.days:
-            for slot in day.timeSlots:
-                if not slot.saved:
-                    continue
+            localTxs = self._optimizeLocalTxs(localTxs)
+            cursor = self.database.cursor()
 
-                try:
-                    assert slot.ordering not in orderMap
-                    assert slot.stamp not in stampMap
-                    assert slot.ID is not None
-                    assert slot.ordering is not None
-                    assert slot.ID is not None
-                except AssertionError as e:
-                    print(f'MAPPING CHECK FAIL {slot}')
-                    if not self.allow_unsafe:
-                        raise e
+            for day in self.days:
+                for slot in day.timeSlots:
+                    if not slot.saved:
+                        continue
 
-                orderMap[slot.ordering] = slot
-                stampMap[slot.stamp] = slot
-                localIdMap[slot.ID] = slot
+                    try:
+                        assert slot.ID is not None
+                        assert slot.ordering is not None
+                        assert slot.ID is not None
+                    except AssertionError as e:
+                        print(f'MAPPING CHECK FAIL {slot}')
+                        if not self.allow_unsafe:
+                            raise e
 
-            if day.ID is not None:
-                dayLocalIdMap[day.ID] = day
+                    localIdMap[slot.ID] = slot
 
-        for tx in localTxs:
-            assert not tx.syncInfoFilled()
-            assert tx.stamp is not None
-            assert tx.localID is not None
-            itemType = tx.getItemType()
+                if day.ID is not None:
+                    dayLocalIdMap[day.ID] = day
 
-            if itemType == QTYPES.TIMESLOT:
-                tx = self._patchLocalSlotTx(
-                    tx, orderMap, stampMap, localIdMap
+            for tx in localTxs:
+                assert not tx.syncInfoFilled()
+                assert tx.stamp is not None
+                assert tx.localID is not None
+                itemType = tx.getItemType()
+
+                if itemType == QTYPES.TIMESLOT:
+                    tx = self._patchLocalSlotTx(tx, localIdMap)
+                elif itemType == QTYPES.DAY:
+                    tx = self._patchLocalDayTx(tx, dayLocalIdMap)
+
+                self.applyTx(
+                    tx, commit=False, txCursor=cursor,
+                    sync=False
                 )
-            elif itemType == QTYPES.DAY:
-                tx = self._patchLocalDayTx(
-                    tx, dayLocalIdMap
-                )
 
-            self.applyTx(
-                tx, commit=False, txCursor=cursor,
-                sync=False
-            )
-
-        self.unban()
         self.commit()
 
     def serverUpdate(self):
@@ -1885,18 +1930,8 @@ class History(TxtHistory.History):
 
         assert ignoreFake or day.getIsFake()
         assert type(commit) is bool
-        maxID = self.dayLastID
 
-        if (not self.assumeID) or (self.dayLastID is None):
-            self.cursor.execute('SELECT MAX(ID) FROM days LIMIT 1')
-            maxID = self.cursor.fetchone()[0]
-            maxID = 1 if maxID is None else int(maxID)
-            self.dayLastID = maxID
-
-        if not day.hasID():
-            day.setID(maxID + 1)
-            self.dayLastID += 1
-
+        day.setID(self.makeDayID())
         operation = QTYPES.DAY_EDIT
         dayHash = day.getHash(operation)
         reasons = day.getReasons()
@@ -2137,7 +2172,9 @@ class History(TxtHistory.History):
 
         if not slot.hasID():
             slotID = self.makeSlotID(cursor=cursor)
+            print('SLOTID', slotID)
             slot.setID(slotID)
+
             if origin == self.device:
                 slot.setLocalID(slot.ID)
                 slot.setOrigin(origin)
@@ -2372,12 +2409,12 @@ class History(TxtHistory.History):
         oldSlot.desync(desync=desync)
         newSlot.desync(desync=desync)
 
-        self.slotEdit(
+        self.slotEditOrMake(
             oldSlot, commit=False, desync=desync,
             origin=origin, syncVerify=syncVerify
         )
 
-        self.slotEdit(
+        self.slotEditOrMake(
             newSlot, commit=False, desync=desync,
             origin=origin, syncVerify=syncVerify
         )
