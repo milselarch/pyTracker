@@ -41,6 +41,7 @@ class InfoBox(Frame):
         self.currentDay = None
         self.lastActiveID = None
         self.activeSlot = None
+        self.activeDay = None
         self.day = None
 
         self.isUpdating = False
@@ -290,6 +291,7 @@ class InfoBox(Frame):
     def forcePopulate(self, *args, **kwargs):
         self.date = None
         self.activeSlot = None
+        self.activeDay = None
         self.lastActiveID = None
         self.currentDay = None
 
@@ -310,7 +312,7 @@ class InfoBox(Frame):
         for index in range(maxIndex):
             listItem, isNew = self.hourList.makeOrAcquire(index)
             if not listItem.frame.slotInfo.saved:
-                listItem.frame.onDelete()
+                listItem.frame.onDelete(force=True)
 
         self.cmdWriter({
             'cmd': Q_TYPES.MAKE_SLOT, 'callback': self.slotOnAdded,
@@ -342,19 +344,23 @@ class InfoBox(Frame):
         """
 
     def setActive(self, hourLabel, slotInfo):
-        if self.activeSlot == HourLabel:
+        if self.activeSlot == hourLabel:
             print("SAME SLOT PRESS")
             return
-
-        if self.activeSlot is not None:
+        elif self.activeSlot is not None:
             # print(hourLabel.ID, "ACTIVE DEATIVE")
             self.activeSlot.makeInactive()
             #print("MAKE INACTIVE")
 
         self.hourList.update()
-        self.lastActiveID = hourLabel.ID
+        assert hourLabel.ID is not None
+        self.setLastActiveID(hourLabel.ID)
         self.activeSlot = hourLabel
+        self.activeDay = slotInfo.day
         self.activeSlot.setActive()
+
+    def setLastActiveID(self, ID):
+        self.lastActiveID = ID
 
     def setInactive(self, hourLabel=None):
         # print("HLABEL", hourLabel)
@@ -366,6 +372,7 @@ class InfoBox(Frame):
         self.activeSlot.makeInactive()
         self.lastActiveID = None
         self.activeSlot = None
+        self.activeDay = None
 
     def preload(self):
         # load dummy data to resize InfoBox
@@ -438,14 +445,19 @@ class InfoBox(Frame):
                 if day.editable and self.lastActiveID == slot['ID']:
                     # print("MATCHES", listItem.frame)
                     self.activeSlot = listItem.frame
+                    self.activeDay = day
                     self.activeSlot.setActive()
                     # listItem.frame.onPress()
                 else:
                     listItem.frame.makeInactive()
 
             if self.activeSlot is not None:
-                # print("ACTIVE SLOT", self.activeSlot)
-                if self.activeSlot.ID != self.lastActiveID:
+                sameSlot = self.activeSlot.ID == self.lastActiveID
+                sameDay = self.activeDay == day
+
+                if sameSlot and sameDay:
+                    self.activeSlot.setActive()
+                else:
                     self.activeSlot.makeInactive()
 
             self.hourList.update()
@@ -481,6 +493,7 @@ class InfoBox(Frame):
 
     def slotLoad(self, index, slot):
         listItem, isNew = self.hourList.makeOrAcquire(index)
+        assert listItem.ID is not None
         # print("LISTITEM", listItem, isNew)
 
         if isNew or not hasattr(listItem, 'frame'):

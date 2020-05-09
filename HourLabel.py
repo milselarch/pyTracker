@@ -111,7 +111,6 @@ class HourLabel(dk.PlusFrame):
         self.nameLabel.config(wraplength=self.wraplength)
 
     def makeInactive(self):
-        # print(self.ID, "MAKE INACTIVE")
         self.active = False
         self.disableSelect()
         self.editWrapper.grid_forget()
@@ -128,7 +127,6 @@ class HourLabel(dk.PlusFrame):
         # self.setNameEdit(self.name)
         # self.setDurationEntry(self.duration)
 
-        # print(self.ID, "SET ACTIVE-INERR")
         self.editWrapper.config(width=self.wraplength)
         self.editWrapper.grid(
             row=300, column=100, pady=(1, 0), sticky='ew'
@@ -631,7 +629,7 @@ class HourLabel(dk.PlusFrame):
         self, ID, name, duration, surplus,
         isDental=False, day=None
     ):
-        self.ID = ID
+        self.slotID = ID
         self.name = name
         self.duration = duration
         self.surplus = surplus
@@ -855,14 +853,15 @@ class HourLabel(dk.PlusFrame):
 
         return "break"
 
-    def onDelete(self, *args):
-        if self.infoBox.isBusy():
+    def onDelete(self, *args, force=False):
+        if not force and self.infoBox.isBusy():
             return
 
         self.master.forget()
         self.slotInfo.delete()
+        self.infoBox.setInactive()
 
-        if self.ID is not None:
+        if self.slotID is not None:
             self.cmdWriter({
                 'callback': self.infoBox.onHourEditDone,
                 'cmd': Q_TYPES.DELETE_SLOT,
@@ -896,7 +895,7 @@ class HourLabel(dk.PlusFrame):
         self.load(
             isDental=self.slotInfo.isDental(self.name),
             duration=self.duration, surplus=self.surplus,
-            name=self.name, ID=self.ID
+            name=self.name, ID=self.slotID
         )
 
         savables = [
@@ -961,6 +960,8 @@ class HourLabel(dk.PlusFrame):
 
     def onEditDone(self, response):
         assert self.slotInfo.ID is not None
+        # print(f'LABELS {self.infoBox.activeSlot} {self.master}')
+        # self.infoBox.setLastActiveID(self.master.ID)
 
     def onSurplusToggle(self, *args):
         allowedValues = (-1, 0, 1)

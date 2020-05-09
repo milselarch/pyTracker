@@ -65,6 +65,7 @@ class History(TxtHistory.History):
         self.passlength = 8
 
         self.allow_unsafe = allow_unsafe
+        print(f'ALLOW-UNSAFE: {allow_unsafe}')
         self.debug = True
 
     def getDevice(self):
@@ -798,12 +799,18 @@ class History(TxtHistory.History):
 
     def _cacheLocalTx(self, localTx):
         assert not localTx.syncInfoFilled()
-        self.cursor.execute("""
-            INSERT INTO transaction_cache(rawdata)
-            VALUES (?)
-        """, (localTx.toExtraDict(),))
-
         assert localTx.ID is not None
+        rawLocalTx = localTx.toExtraDict()
+
+        try:
+            self.cursor.execute("""
+                INSERT INTO transaction_cache(rawdata)
+                VALUES (?)
+            """, (rawLocalTx,))
+        except sqlite3.InterfaceError as e:
+            print(f'CACHE ERROR {localTx} {rawLocalTx}')
+            raise e
+
         self.cursor.execute("""
             DELETE FROM transactions WHERE ID = ?
         """, (localTx.ID,))
@@ -1427,8 +1434,10 @@ class History(TxtHistory.History):
                 newslot.setID(self.makeSlotID(), check=False)
             else:
                 slot = self.days.getSlotByStamp(newslot.stamp)
-                assert slot.origin == newslot.origin
-                assert slot.localID == newslot.localID
+                if not self.allow_unsafe:
+                    assert slot.origin == newslot.origin
+                    assert slot.localID == newslot.localID
+
                 assert slot.ID is not None
                 newslot.setID(slot.ID, check=False)
 
@@ -1506,7 +1515,7 @@ class History(TxtHistory.History):
 
                 epochDays = item.epochDays
                 dayObj = self.findByEpochDays(epochDays)
-                print('DAYOBJ', dayObj, dayObj.epochDays)
+                # print('DAYOBJ', self.allow_unsafe, dayObj, epochDays)
                 assert dayObj is not None
 
                 if itemType == QTYPES.TIMESLOT:
