@@ -11,6 +11,9 @@ from werkzeug.security import safe_str_cmp
 from Transaction import Transaction
 from ServerDatabase import ServerDatabase
 from ServerDatabase import User
+
+import argparse
+
 import config
 import CmdTypes
 import logging
@@ -172,15 +175,17 @@ def push_transactions():
     if clientLastTx is not None:
         clientLastTx = Transaction(**clientLastTx)
 
-    # mPrint(f'CL_LAST_TX {clientLastTx}')
-    # mPrint(f'SE_LAST_TX {lastTx}')
     if clientLastTx != lastTx:
+        mPrint(f'CL_LAST_TX {clientLastTx}')
+        mPrint(f'SE_LAST_TX {lastTx}')
         response['error'] = QTYPES.TX_PUSH_MISMATCH
         response['caughtup'] = False
         return jsonify(response), 200
 
     for rawTx in rawTransactions:
         if rawTx is None:
+            mPrint(f'CL_LAST_TX {clientLastTx}')
+            mPrint(f'SE_LAST_TX {lastTx}')
             mPrint(f'NONE RAWTXS {rawTransactions}')
             response['error'] = QTYPES.TX_RAW_NULL
             return jsonify(response), 200
@@ -226,4 +231,13 @@ def pull_transactions():
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        '--print', action='store_true'
+    )
+
+    args = parser.parse_args()
+    if args.print:
+        mPrint = print
+
     app.run()

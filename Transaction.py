@@ -145,6 +145,7 @@ class Transaction(Hashable.Hashable):
             assert not verify or self.isValidHash()
             assert self.syncID is not None
         except AssertionError as e:
+            print(f'BAD HASH {self} {self.slotHash}')
             traceback.print_stack()
             raise e
 

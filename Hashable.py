@@ -84,7 +84,9 @@ class Hashable(object):
         return json_object
 
     @classmethod
-    def stampNow(cls, delay=False, virtual=True):
+    def stampNow(
+        cls, delay:bool = False, virtual: bool = True
+    ) -> int:
         if delay:
             time.sleep(0.001)
 

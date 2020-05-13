@@ -33,10 +33,6 @@ class TimeSlot(Hashable.Hashable):
     ):
         super().__init__(syncID, syncHash, syncStamp)
 
-        if self.syncInfoFilled():
-            assert localID is not None
-            assert origin is not None
-
         duration *= 3600 if durationAsHours else 1
         duration = int(duration)
 
@@ -55,6 +51,9 @@ class TimeSlot(Hashable.Hashable):
 
         if stamp is True:
             stamp = self.stampNow()
+        if stamp is not None:
+            stamp = int(stamp)
+
         if ordering is True:
             ordering = stamp
 
@@ -136,13 +135,13 @@ class TimeSlot(Hashable.Hashable):
         assert type(self.ID) is int or self.ID is None
         return self.ID
 
-    def setStamp(self, stamp, check=True):
+    def setStamp(self, stamp:int, check=True):
         prevStamp = self.stamp
         if stamp is True:
             stamp = self.stampNow()
 
         assert not check or self.stamp is None
-        assert not check or type(stamp) is int
+        assert type(stamp) is int
         self.stamp = stamp
 
         if self.day is not None and type(stamp) is int:
@@ -187,6 +186,8 @@ class TimeSlot(Hashable.Hashable):
 
     @overrides
     def toHashableDict(self):
+        assert type(self.stamp) is int
+
         return mTypes.Dict(
             name=self.name,
             stamp=self.stamp,
@@ -194,9 +195,7 @@ class TimeSlot(Hashable.Hashable):
             ordering=self.ordering,
             epochDays=self.epochDays,
             duration=self.duration,
-            deleted=self.deleted,
-            localID=self.localID,
-            origin=self.origin
+            deleted=self.deleted
         )
 
     def toDict(self):

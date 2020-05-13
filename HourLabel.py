@@ -106,6 +106,19 @@ class HourLabel(dk.PlusFrame):
 
         return self.after(250, self.poll)
 
+    def iconPoll(self):
+        if self.iconWidth is not None:
+            return
+
+        iconWidth = self.status.winfo_width()
+
+        if iconWidth > 0:
+            self.iconWidth = iconWidth
+            self.iconHeight = self.status.winfo_height()
+            return
+
+        return self.after(100, self.iconPoll)
+
     def setWrapLength(self, wraplength):
         self.wraplength = wraplength
         self.nameLabel.config(wraplength=self.wraplength)
@@ -524,6 +537,7 @@ class HourLabel(dk.PlusFrame):
 
             if self.iconWidth is None:
                 self.statusIcon.bind('<Configure>', self.onResizeStatus)
+                self.iconPoll()
             else:
                 # print("RENDER IAMGE")
                 self.renderImage(

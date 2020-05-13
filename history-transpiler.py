@@ -33,13 +33,15 @@ if __name__ == "__main__":
         '--outfile', nargs='?', const='history.db', type=str
     )
     parser.add_argument(
-        '--create', action='store_true'
+        '--create', nargs='?', const='blank.db', type=str,
+        default=False
     )
 
+    # python3.6 history-transpiler.py --create blank.db
     # python3.6 history-transpiler.py --infile sample.txt --outfile potato.db
     # "D:\Google Drive\Python\pyTracker\slot history.txt",
     args = parser.parse_args()
     if args.create:
-        create(args.outfile)
+        create(args.create)
     else:
         transpile(args.infile, args.outfile)
