@@ -298,7 +298,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     root = Tk()
-    root.title('pyTracker v3.0.10')
+    root.title('pyTracker v3.0.11')
     root = DataApp(
         root, configFile=args.config,
         allowUnsafe=args.allow_unsafe
