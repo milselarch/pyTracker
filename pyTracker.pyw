@@ -95,7 +95,7 @@ class DataApp(dk.PlusFrame):
         
         self.graph = grapher.HistGraph(self)
         self.graph.height = self.graphHeight
-        self.graph.grid(row=100, column=100, sticky='nsew')
+        self.graph.grid(row=100, column=100, sticky='nsew', pady=5)
 
         #self.rowconfigure(100, weight=1)
         self.columnconfigure(100, weight=1)

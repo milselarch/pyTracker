@@ -9,6 +9,7 @@ import datetime
 import requests
 import importlib
 import CmdTypes
+import History
 import HistBar
 import urllib3
 
@@ -42,9 +43,9 @@ class HistGraph(Frame):
         self.refreshIcon = None
         self.histBars = []
 
-        self.width = 1000
-        self.height = 470
-        self.baseLine = 320
+        self.width = 1200
+        self.height = 490
+        self.baseLine = 330
         self.leftOffset = 50
         self.rightOffset = 50
         self.hourHeight = 20
@@ -228,6 +229,21 @@ class HistGraph(Frame):
 
         if not data['error'] is False:
             error = data['error']
+
+            if isinstance(error, History.TxMismatchError):
+                resync = messagebox.askretrycancel(
+                    "Transaction Mismatch Error!",
+                    "Transactions mismatch, resync all?"
+                )
+
+                if resync:
+                    self.master.putRequest({
+                        'cmd': QTYPES.RESYNC_ALL,
+                        'callback': self.onResyncAll
+                    }, False)
+
+                return
+
             self.days.logout()
             self.settingsBox.logoutFully()
 
@@ -241,6 +257,7 @@ class HistGraph(Frame):
                     "Connection Retries Failed",
                     "Connection retries failed to connect to server"
                 )
+
             else:
                 messagebox.showerror("Connect Error!", data)
 
@@ -278,6 +295,15 @@ class HistGraph(Frame):
             # print('HIST DEFERRED')
             self.makeDeferredRefresh()
         """
+
+    def onResyncAll(self, data):
+        self.lastConnected = time.clock()
+        self.master.loadGraph()
+
+        if not data['error'] is False:
+            self.days.logout()
+            self.settingsBox.logoutFully()
+            messagebox.showerror("Resync Error!", data)
 
     def make(self):
         #width = self.width
@@ -521,7 +547,7 @@ class HistGraph(Frame):
     def drawQuotaLines(self):
         baseLine = self.baseLine
 
-        for k in range(1,5):
+        for k in range(1,6):
             cHourHeight = 3 * k * self.cHourHeight
             cHourHeight += baseLine + self.botSep
             hourHeight = baseLine - 3 * k * self.hourHeight - 1

@@ -1,3 +1,5 @@
+from sys import stdout
+
 import uuid
 import hashlib
 import os
@@ -91,8 +93,14 @@ class config(object):
 
         for key in self.data:
             current = self.data[key]
-            param = input(key + " [%s]" % current + ": ")
-            param = current if param == "" else param
+            isatty = stdout.isatty()
+
+            if isatty:
+                param = input(f"{key} [{current}]: ")
+                param = current if param == "" else param
+            else:
+                param = current
+
             # print('KEY_VALE', key, param, self.data)
             self.data[key] = param
 

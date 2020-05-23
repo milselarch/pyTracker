@@ -95,6 +95,7 @@ class Transaction(Hashable.Hashable):
         return m.hexdigest(length)
 
     def makeItem(self, enforce=False):
+        syncedTx = self.syncInfoFilled()
         itemType = self.getItemType()
         item = None
 
@@ -109,6 +110,7 @@ class Transaction(Hashable.Hashable):
 
         item.setSyncData(self, enforce=enforce)
         # item.setOrigin(self.origin)
+        assert item.syncInfoFilled() or not syncedTx
         assert item is not None
         return item
 

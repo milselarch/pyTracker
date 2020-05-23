@@ -209,6 +209,9 @@ class ThreadedHist(threading.Thread):
             fileobj = request['fileobj']
             self.history.exportDbFile(fileobj)
 
+        elif cmd == Q_TYPES.RESYNC_ALL:
+            payload = self.history.resyncAll()
+
         else:
             raise NotImplementedError
 

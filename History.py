@@ -735,6 +735,16 @@ class History(TxtHistory.History):
 
         self.commit(commit)
 
+    def _purgeAll(self, commit=True):
+        self.cursor.execute("DELETE FROM transaction_cache")
+        self.cursor.execute("DELETE FROM transactions")
+        self.cursor.execute("DELETE FROM timeslots")
+        self.cursor.execute("DELETE FROM days")
+
+        self.commit(commit)
+        self.slotLastID = 0
+        self.dayLastID = 0
+
     def _undoTransact(self, tx, commit=True):
         assert not tx.syncInfoFilled()
         assert tx.stamp is not None
@@ -995,19 +1005,39 @@ class History(TxtHistory.History):
 
         self.commit()
 
+    @property
+    def pullTransactions(self):
+        if self.debug:
+            # print('DEBUG MODE ON')
+            return self.pullRemoteProfile
+        else:
+            # print('DEBUG MODE OFF')
+            return self.pullRemoteTransactions
+
+    @property
+    def pushTransactions(self):
+        if self.debug:
+            # print('DEBUG MODE ON')
+            return self.pushLocalProfile
+        else:
+            # print('DEBUG MODE OFF')
+            return self.pushLocalTransactions
+
+    def resyncAll(self):
+        self._purgeAll()
+        return self.pullTransactions(ignoreLocal=True)
+
     def serverUpdate(self):
+        try:
+            return self._serverUpdate()
+        except Exception as e:
+            self.unban()
+            raise e
+
+    def _serverUpdate(self):
         rerenderNeeded = False
         remoteSyncedCount = 0
         localSyncedCount = 0
-
-        if self.debug:
-            # print('DEBUG MODE ON')
-            pullRemoteTxs = self.pullRemoteProfile
-            pushLocalTxs = self.pushLocalProfile
-        else:
-            # print('DEBUG MODE OFF')
-            pullRemoteTxs = self.pullRemoteTransactions
-            pushLocalTxs = self.pushLocalTransactions
 
         lastTxResponse = self.getLatestServerTx()
         # print('LATEST-TX-RESP', response)
@@ -1015,7 +1045,7 @@ class History(TxtHistory.History):
 
         if lastServerTx is None:
             # server has no transactions
-            localRerender, localTxs = pushLocalTxs()
+            localRerender, localTxs = self.pushTransactions()
             localSyncedCount = len(localTxs)
             txCount = (localSyncedCount, remoteSyncedCount)
             return localRerender, False, txCount
@@ -1039,7 +1069,7 @@ class History(TxtHistory.History):
             print(f'CUTTING LOCAL TXS')
             localTxs = self.cutLocalTxs()
             print(f'LOCAL TXS CUT: {len(localTxs)}')
-            remoteRerender, remoteTxs = pullRemoteTxs()
+            remoteRerender, remoteTxs = self.pullTransactions()
             remoteSyncedCount = len(remoteTxs)
             rerenderNeeded |= remoteRerender
             self.patchCachedLocalTxs()
@@ -1047,7 +1077,7 @@ class History(TxtHistory.History):
         if not (lastSyncedTx is None) and not (lastServerTx is None):
             assert lastServerTx.syncID >= lastSyncedTx.syncID
 
-        localRerender, localTxs = pushLocalTxs()
+        localRerender, localTxs = self.pushTransactions()
         localSyncedCount = len(localTxs)
         rerenderNeeded |= localRerender
 
@@ -1163,7 +1193,7 @@ class History(TxtHistory.History):
 
     def pullRemoteBatch(
         self, txNow, commit=False, cursorAccum=None,
-        executeBatch=False, idList=None
+        executeBatch=False, idList=None, ignoreLocal=False
     ):
         idList = [] if idList is None else idList
 
@@ -1179,12 +1209,16 @@ class History(TxtHistory.History):
         transactions = jsonResult['transactions']
         done = jsonResult['done']
 
+        if ignoreLocal:
+            print('BATCH IGNORE LOCAL', ignoreLocal)
+
         for rawTx in transactions:
             tx = Transaction(**rawTx)
             # print('REMOTE-SYNC-TX', tx)
             item, rerender = self.syncTransaction(
                 tx, commit=False, isLocalTx=False,
-                txCursor=cursorAccum, idList=idList
+                txCursor=cursorAccum, idList=idList,
+                ignoreLocal=ignoreLocal
             )
 
             needsRerender |= rerender
@@ -1200,7 +1234,7 @@ class History(TxtHistory.History):
         self.commit(commit)
         return needsRerender, transactions, finalTx, done
 
-    def pullRemoteTransactions(self):
+    def pullRemoteTransactions(self, ignoreLocal=False):
         cursorAccum = Accumulator(self.database.cursor())
         lastSyncedTx = self.getLastSyncedTx()
         lastSyncedID, rawLastSyncedTx = -1, None
@@ -1218,11 +1252,14 @@ class History(TxtHistory.History):
         rawTransactions = []
         idList = []
 
+        if ignoreLocal:
+            print('REMOTE PULL IGNORE LOCAL', ignoreLocal)
+
         while newSyncID > lastSyncedID:
             result = self.pullRemoteBatch(
                 rawLastSyncedTx, commit=False,
                 cursorAccum=cursorAccum, executeBatch=False,
-                idList=idList
+                idList=idList, ignoreLocal=ignoreLocal
             )
 
             rerender, transactions, rawTx, done = result
@@ -1296,7 +1333,7 @@ class History(TxtHistory.History):
 
     def syncTransaction(
         self, tx, commit=False, isLocalTx=None,
-        txCursor=None, idList=None
+        txCursor=None, idList=None, ignoreLocal=False
     ):
         idList = [] if idList is None else idList
         assert isinstance(tx, Transaction)
@@ -1306,10 +1343,12 @@ class History(TxtHistory.History):
 
         try:
             if not isLocalTx:
-                # print('ON RETMOTE SYNC')
+                if ignoreLocal:
+                    print('ON RETMOTE SYNC', ignoreLocal)
+
                 item, rerender = self.onRemoteTxSync(
                     tx, commit=False, txCursor=txCursor,
-                    idList=idList
+                    idList=idList, ignoreLocal=ignoreLocal
                 )
             else:
                 # print('ON LOCALEE SYNC')
@@ -1452,7 +1491,7 @@ class History(TxtHistory.History):
 
     def applyTx(
         self, tx, commit=False, txCursor=None,
-        sync=None, idList=None
+        sync=None, idList=None, ignoreLocal=False
     ):
         idList = [] if idList is None else idList
         dayMatched = False
@@ -1460,19 +1499,34 @@ class History(TxtHistory.History):
         if sync is None:
             sync = tx.syncInfoFilled()
 
+        if ignoreLocal:
+            print('APPLY IGNORE LOCAL', ignoreLocal)
+
         item = tx.makeItem(enforce=sync)
         if tx.operation in tx.SLOT_TXS:
             newslot = item
             day = self.getMatchingDay(newslot.epochDays)
 
             if tx.origin == self.getDevice():
-                assert newslot.ID is not None
+                if not ignoreLocal:
+                    assert newslot.ID is not None
+                elif newslot.ID is None:
+                    newslot.setID(self.makeSlotID())
+
             elif tx.operation == QTYPES.MAKE_SLOT:
                 newslot.setID(self.makeSlotID(), check=False)
             else:
                 slot = self.days.getSlotByStamp(newslot.stamp)
-                assert slot.ID is not None
-                newslot.setID(slot.ID, check=False)
+                try:
+                    assert slot.ID is not None
+                    newslot.setID(slot.ID, check=False)
+                except AssertionError as e:
+                    if not ignoreLocal:
+                        raise e
+
+                    if slot.ID is None:
+                        slot.setID(self.makeSlotID())
+                        newslot.setID(slot.getID())
 
             if tx.operation == QTYPES.MAKE_SLOT:
                 while newslot.ID in idList:
@@ -1485,7 +1539,8 @@ class History(TxtHistory.History):
 
             if day is not None:
                 # print('TRASLOT', newslot, tx)
-                day.slotTransact(newslot, tx.operation)
+                if not ignoreLocal:
+                    day.slotTransact(newslot, tx.operation)
             else:
                 # print('DAY EMPTY', day)
                 pass
@@ -1546,12 +1601,16 @@ class History(TxtHistory.History):
         return item, dayMatched
 
     def onRemoteTxSync(
-        self, tx, commit=False, txCursor=None, idList=None
+        self, tx, commit=False, txCursor=None, idList=None,
+        ignoreLocal=False
     ):
         idList = [] if idList is None else idList
         assert self.username is not None
         assert self.server is not None
         origin = self.getDevice()
+
+        if ignoreLocal:
+            print('IGNORE LOCAL RX TX SYNC', ignoreLocal)
 
         try:
             if not self.allow_unsafe and (tx.origin == origin):
@@ -1561,19 +1620,23 @@ class History(TxtHistory.History):
                 epochDays = item.epochDays
                 dayObj = self.findByEpochDays(epochDays)
                 # print('DAYOBJ', self.allow_unsafe, dayObj, epochDays)
-                assert dayObj is not None
+                assert ignoreLocal or dayObj is not None
 
                 if itemType == QTYPES.TIMESLOT:
-                    slot = dayObj.slotFind(item)
-                    assert slot is not None
+                    if not ignoreLocal:
+                        slot = dayObj.slotFind(item)
+                        if slot is None:
+                            raise TxMismatchError
+
                     # assert slot.syncInfoFilled()
                 elif itemType == QTYPES.DAY:
                     dayObj = self.findByEpochDays(epochDays)
-                    assert dayObj.syncInfoFilled()
+                    assert ignoreLocal or dayObj.syncInfoFilled()
                 else:
                     raise NotImplementedError
 
-                return False
+                if not ignoreLocal:
+                    return False
 
         except AssertionError as e:
             print(f"ORIGIN MISMATCH {tx} {tx.origin} {origin}")
@@ -1582,16 +1645,16 @@ class History(TxtHistory.History):
                 raise e
 
         assert isinstance(tx, Transaction)
-        assert tx.localID is not None
+        assert ignoreLocal or tx.localID is not None
         assert tx.syncInfoFilled()
         assert tx.origin is not None
 
-        if not self.allow_unsafe:
+        if not ignoreLocal and not self.allow_unsafe:
             assert tx.origin != self.device
 
         return self.applyTx(
             tx, commit=commit, txCursor=txCursor,
-            sync=True, idList=idList
+            sync=True, idList=idList, ignoreLocal=ignoreLocal
         )
 
     def insertOrUpdateDay(
@@ -1639,6 +1702,12 @@ class History(TxtHistory.History):
             currentDay = self.mapping[day.date]
             currentDay.updateToMatch(day)
             dayMatched = True
+
+            if currentDay.getID() is not None:
+                if day.getIsFake():
+                    assert day.getID() is None
+                    day.setID(currentDay.getID())
+                    day.unfake()
 
         if dayEdit:
             self.dayEdit(

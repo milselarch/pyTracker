@@ -10,6 +10,7 @@ CmdTypes = mTypes.Enum(
 
     'DEFERRED_RENDER_DAY',
     'DAY_REORDER',
+    'RESYNC_ALL',
 
     'DAY_EDIT',
     'SWAP_SLOTS',
