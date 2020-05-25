@@ -205,7 +205,7 @@ class SettingsBox(Frame):
             }, False)
 
     def afterConnect(self, response):
-        print("ADT-CCC", response)
+        # print("ADT-CCC", response)
         if response['error'] is not False:
             self['bg'] = self.errorBorderCll
             messagebox.showerror("Connect Error!", response['error'])

@@ -54,9 +54,9 @@ class DataApp(dk.PlusFrame):
         self.threadHist.start()
 
     def setMain(self):
-        self.topline = Frame(self,height=2,bg='grey96')
+        self.topline = Frame(self, height=2, bg='grey96')
         self.topline.grid(
-            row=0,column=100,columnspan=1000,sticky='ew'
+            row=0, column=100, columnspan=1000, sticky='ew'
             )
         
         self.graph.onMasterHover = self.onCnvEnter
@@ -95,7 +95,9 @@ class DataApp(dk.PlusFrame):
         
         self.graph = grapher.HistGraph(self)
         self.graph.height = self.graphHeight
-        self.graph.grid(row=100, column=100, sticky='nsew', pady=5)
+        self.graph.grid(
+            row=100, column=100, sticky='nsew', pady=(0, 12)
+        )
 
         #self.rowconfigure(100, weight=1)
         self.columnconfigure(100, weight=1)

@@ -25,6 +25,34 @@ TimeSlot = TimeSlot.TimeSlot
 Day = TimeDay.Day
 
 
+class SlotMapping(object):
+    def __init__(self):
+        self.id_map = {}
+        self.sync_id_map = {}
+        self.stamp_map = {}
+
+    def __contains__(self, item):
+        return item in self.id_map
+
+    def add(self, newslot):
+        slot_id = newslot.getID()
+        stamp = int(newslot.stamp)
+        assert slot_id is not None
+        assert newslot.stamp is not None
+        self.id_map[slot_id] = newslot
+
+        if newslot.syncInfoFilled():
+            self.sync_id_map[newslot.syncID] = slot_id
+
+        self.stamp_map[stamp] = slot_id
+
+    def sync_id_to_id(self, sync_id):
+        return self.sync_id_map[sync_id]
+
+    def stamp_to_id(self, stamp):
+        return self.stamp_map[stamp]
+
+
 class History(TxtHistory.History):
     BATCH_SIZE = 1024
     LAST_STAMP = None
@@ -1195,7 +1223,8 @@ class History(TxtHistory.History):
         self, txNow, commit=False, cursorAccum=None,
         executeBatch=False, idList=None, ignoreLocal=False
     ):
-        idList = [] if idList is None else idList
+        idList = SlotMapping() if idList is None else idList
+        assert isinstance(idList, SlotMapping)
 
         self.ban()
         server = self.getServer()
@@ -1250,7 +1279,7 @@ class History(TxtHistory.History):
         lastServerTx = Transaction(**lastServerTx)
         newSyncID = lastServerTx.syncID
         rawTransactions = []
-        idList = []
+        idList = SlotMapping()
 
         if ignoreLocal:
             print('REMOTE PULL IGNORE LOCAL', ignoreLocal)
@@ -1335,7 +1364,8 @@ class History(TxtHistory.History):
         self, tx, commit=False, isLocalTx=None,
         txCursor=None, idList=None, ignoreLocal=False
     ):
-        idList = [] if idList is None else idList
+        idList = SlotMapping() if idList is None else idList
+        assert isinstance(idList, SlotMapping)
         assert isinstance(tx, Transaction)
 
         if isLocalTx is None:
@@ -1343,13 +1373,19 @@ class History(TxtHistory.History):
 
         try:
             if not isLocalTx:
-                if ignoreLocal:
-                    print('ON RETMOTE SYNC', ignoreLocal)
-
-                item, rerender = self.onRemoteTxSync(
+                item, rerender = None, True
+                result = self.onRemoteTxSync(
                     tx, commit=False, txCursor=txCursor,
                     idList=idList, ignoreLocal=ignoreLocal
                 )
+
+                if result is None:
+                    print('LOCAL SYNC NONE')
+                elif result is False:
+                    print('LOCAL HAS SYNC')
+                else:
+                    item, rerender = result
+
             else:
                 # print('ON LOCALEE SYNC')
                 item, rerender = self.onLocalTxSync(
@@ -1493,16 +1529,15 @@ class History(TxtHistory.History):
         self, tx, commit=False, txCursor=None,
         sync=None, idList=None, ignoreLocal=False
     ):
-        idList = [] if idList is None else idList
+        idList = SlotMapping() if idList is None else idList
+        assert isinstance(idList, SlotMapping)
         dayMatched = False
 
         if sync is None:
             sync = tx.syncInfoFilled()
 
-        if ignoreLocal:
-            print('APPLY IGNORE LOCAL', ignoreLocal)
-
         item = tx.makeItem(enforce=sync)
+
         if tx.operation in tx.SLOT_TXS:
             newslot = item
             day = self.getMatchingDay(newslot.epochDays)
@@ -1516,15 +1551,31 @@ class History(TxtHistory.History):
             elif tx.operation == QTYPES.MAKE_SLOT:
                 newslot.setID(self.makeSlotID(), check=False)
             else:
-                slot = self.days.getSlotByStamp(newslot.stamp)
+                slotID, slot = None, None
+
                 try:
-                    assert slot.ID is not None
-                    newslot.setID(slot.ID, check=False)
+                    assert newslot.stamp is not None
+                    assert type(newslot.stamp) == int
+                except AssertionError as e:
+                    print('BAD NEWSTAMP', newslot, newslot.stamp)
+                    raise e
+
+                try:
+                    slot = self.days.getSlotByStamp(newslot.stamp)
+                    slotID = slot.ID
+                except KeyError as e:
+                    if ignoreLocal:
+                        assert newslot.syncInfoFilled()
+                        slotID = idList.stamp_to_id(newslot.stamp)
+                    else:
+                        raise e
+                try:
+                    assert slotID is not None
+                    newslot.setID(slotID, check=False)
                 except AssertionError as e:
                     if not ignoreLocal:
                         raise e
-
-                    if slot.ID is None:
+                    if slot is not None and slotID is None:
                         slot.setID(self.makeSlotID())
                         newslot.setID(slot.getID())
 
@@ -1535,7 +1586,7 @@ class History(TxtHistory.History):
                     print('NEW SLOT-ID', newslot)
 
                 assert newslot.ID not in idList
-                idList.append(newslot.getID())
+                idList.add(newslot)
 
             if day is not None:
                 # print('TRASLOT', newslot, tx)
@@ -1583,10 +1634,16 @@ class History(TxtHistory.History):
         elif tx.operation == QTYPES.DAY_EDIT:
             day = item
 
-            dayMatched |= self.insertOrUpdateDay(
-                day, commit=False, desync=False, origin=tx.origin,
-                syncVerify=sync, dayEdit=True
-            )
+            try:
+                dayMatched |= self.insertOrUpdateDay(
+                    day, commit=False, desync=False, origin=tx.origin,
+                    syncVerify=sync, dayEdit=True,
+                    ignoreLocal=ignoreLocal
+                )
+            except sqlite3.IntegrityError as e:
+                print('DAY SQLITE ERROR', day)
+                if not ignoreLocal:
+                    raise e
 
         else:
             raise TypeError(f'UNKNOWN OPERATION {tx.operation}')
@@ -1604,13 +1661,11 @@ class History(TxtHistory.History):
         self, tx, commit=False, txCursor=None, idList=None,
         ignoreLocal=False
     ):
-        idList = [] if idList is None else idList
+        idList = SlotMapping() if idList is None else idList
+        assert isinstance(idList, SlotMapping)
         assert self.username is not None
         assert self.server is not None
         origin = self.getDevice()
-
-        if ignoreLocal:
-            print('IGNORE LOCAL RX TX SYNC', ignoreLocal)
 
         try:
             if not self.allow_unsafe and (tx.origin == origin):
@@ -1618,7 +1673,14 @@ class History(TxtHistory.History):
                 item = tx.makeItem()
 
                 epochDays = item.epochDays
-                dayObj = self.findByEpochDays(epochDays)
+                dayObj = None
+
+                try:
+                    dayObj = self.findByEpochDays(epochDays)
+                except KeyError as e:
+                    if not ignoreLocal:
+                        raise TxMismatchError
+
                 # print('DAYOBJ', self.allow_unsafe, dayObj, epochDays)
                 assert ignoreLocal or dayObj is not None
 
@@ -1630,8 +1692,8 @@ class History(TxtHistory.History):
 
                     # assert slot.syncInfoFilled()
                 elif itemType == QTYPES.DAY:
-                    dayObj = self.findByEpochDays(epochDays)
-                    assert ignoreLocal or dayObj.syncInfoFilled()
+                    # assert ignoreLocal or dayObj.syncInfoFilled()
+                    pass
                 else:
                     raise NotImplementedError
 
@@ -1659,7 +1721,8 @@ class History(TxtHistory.History):
 
     def insertOrUpdateDay(
         self, day, commit=True, desync=True, dayEdit=True,
-        origin=None, syncVerify=False, updateStamp=None
+        origin=None, syncVerify=False, updateStamp=None,
+        ignoreLocal=False
     ):
         # print('INSERT UPDATE DATA', dayEdit)
         dayMatched = False
@@ -1700,7 +1763,9 @@ class History(TxtHistory.History):
 
         else:
             currentDay = self.mapping[day.date]
-            currentDay.updateToMatch(day)
+            if not ignoreLocal:
+                currentDay.updateToMatch(day)
+
             dayMatched = True
 
             if currentDay.getID() is not None:
@@ -1713,7 +1778,7 @@ class History(TxtHistory.History):
             self.dayEdit(
                 day, commit=False, desync=desync,
                 origin=origin, syncVerify=syncVerify,
-                updateStamp=updateStamp
+                updateStamp=updateStamp, forgive=True
             )
 
         if commit:
@@ -2055,7 +2120,9 @@ class History(TxtHistory.History):
         assert ignoreFake or day.getIsFake()
         assert type(commit) is bool
 
-        day.setID(self.makeDayID())
+        if day.getID() is None:
+            day.setID(self.makeDayID())
+
         operation = QTYPES.DAY_EDIT
         dayHash = day.getHash(operation)
         reasons = day.getReasons()
@@ -2091,22 +2158,28 @@ class History(TxtHistory.History):
     def dayEdit(
         self, day, commit=True, ignoreFake=False,
         desync=True, origin=None, syncVerify=False,
-        updateStamp=None
+        updateStamp=None, forgive=False
     ):
         origin = self.device if origin is None else origin
         updateStamp = self.stampMake(updateStamp)
         day.desync(desync=desync)
 
         if day.getIsFake():
-            self._dayMake(
-                day, ignoreFake=ignoreFake, commit=commit,
-                desync=desync, syncVerify=syncVerify,
-                origin=origin
-            )
+            try:
+                self._dayMake(
+                    day, ignoreFake=ignoreFake, commit=commit,
+                    desync=desync, syncVerify=syncVerify,
+                    origin=origin
+                )
 
-            return day
+                return day
 
-        assert not day.getIsFake() and day.ID is not None
+            except sqlite3.IntegrityError as e:
+                print('DAY MAKE ALREADY EXISTS', day)
+                if not forgive:
+                    raise e
+
+        assert forgive or (not day.getIsFake() and day.ID is not None)
         operation = QTYPES.DAY_EDIT
 
         self._dayTransact(
