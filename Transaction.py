@@ -178,6 +178,13 @@ class Transaction(Hashable.Hashable):
             localID=self.localID
         )
 
+    def toBaseDict(self):
+        return mTypes.Dict(
+            origin=self.origin,
+            operation=self.operation,
+            rawdata=self.rawdata
+        )
+
     def toDict(self):
         rawData = self.toHashableDict()
         rawData.extend(self.toSyncDict())
@@ -187,6 +194,12 @@ class Transaction(Hashable.Hashable):
     def toExtraDict(self):
         data = self.toDict()
         return data
+
+    def matches(self, other):
+        if isinstance(other, self.__class__):
+            return self.toBaseDict() == other.toBaseDict()
+        else:
+            return False
 
     def __eq__(self, other):
         if isinstance(other, self.__class__):

@@ -229,6 +229,7 @@ class HistGraph(Frame):
 
         if not data['error'] is False:
             error = data['error']
+            print(f'SERVER ERROR {error}')
 
             if isinstance(error, History.TxMismatchError):
                 resync = messagebox.askretrycancel(

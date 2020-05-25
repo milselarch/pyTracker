@@ -2157,7 +2157,7 @@ class History(TxtHistory.History):
     def dayEdit(
         self, day, commit=True, ignoreFake=False,
         desync=True, origin=None, syncVerify=False,
-        updateStamp=None, forgive=False
+        updateStamp=None, forgive=True
     ):
         origin = self.device if origin is None else origin
         updateStamp = self.stampMake(updateStamp)
