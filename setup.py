@@ -2,6 +2,9 @@ from cx_Freeze import setup, Executable
 import os
 import sys
 
+import importlib
+pyTracker = importlib.__import__('pyTracker')
+
 """
 build using python setup.py build
 """
@@ -36,7 +39,7 @@ options = {
 setup(
     name="pyTracker",
     options=options,
-    version="3.0.11",
+    version=f"{pyTracker.__VERSION__}",
     description='pyTracker',
     executables=executables,
     include_package_data=True

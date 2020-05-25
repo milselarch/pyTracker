@@ -25,6 +25,7 @@ ThreadHist = importlib.__import__('ThreadedHist')
 QTYPES = CmdTypes.CmdTypes
 
 Datetime = datetime.datetime
+__VERSION__ = '3.0.12'
 
 
 class DataApp(dk.PlusFrame):
@@ -300,7 +301,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     root = Tk()
-    root.title('pyTracker v3.0.11')
+    root.title(f'pyTracker v{__VERSION__}')
     root = DataApp(
         root, configFile=args.config,
         allowUnsafe=args.allow_unsafe

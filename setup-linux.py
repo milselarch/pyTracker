@@ -1,6 +1,9 @@
 from cx_Freeze import setup, Executable
 # python3.6 setup-linux.py build
 
+import importlib
+pyTracker = importlib.__import__('pyTracker')
+
 
 def wrap(filename):
     return (f'lib/{filename}',) * 2
@@ -56,7 +59,7 @@ executables = [
 
 setup(
     name='pyTracker',
-    version='3.0.11',
+    version=f'{pyTracker.__VERSION__}',
     description='pyTracker',
     options=dict(build_exe=buildOptions),
     install_requires=[
