@@ -5,6 +5,7 @@ from tkinter import messagebox
 
 import tkinter.messagebox
 
+import version
 import datetime
 import argparse
 import CmdTypes
@@ -25,7 +26,6 @@ ThreadHist = importlib.__import__('ThreadedHist')
 QTYPES = CmdTypes.CmdTypes
 
 Datetime = datetime.datetime
-__VERSION__ = '3.0.12'
 
 
 class DataApp(dk.PlusFrame):
@@ -301,7 +301,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     root = Tk()
-    root.title(f'pyTracker v{__VERSION__}')
+    root.title(f'pyTracker v{version.__VERSION__}')
     root = DataApp(
         root, configFile=args.config,
         allowUnsafe=args.allow_unsafe
