@@ -369,7 +369,9 @@ class InfoBox(Frame):
 
         assert hourLabel == self.activeSlot
         self.hourList.update()
-        self.activeSlot.makeInactive()
+        if self.activeSlot is not None:
+            self.activeSlot.makeInactive()
+
         self.lastActiveID = None
         self.activeSlot = None
         self.activeDay = None

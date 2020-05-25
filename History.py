@@ -2163,8 +2163,8 @@ class History(TxtHistory.History):
         updateStamp = self.stampMake(updateStamp)
         day.desync(desync=desync)
 
-        if day.getIsFake():
-            try:
+        try:
+            if day.getIsFake():
                 self._dayMake(
                     day, ignoreFake=ignoreFake, commit=commit,
                     desync=desync, syncVerify=syncVerify,
@@ -2173,10 +2173,13 @@ class History(TxtHistory.History):
 
                 return day
 
-            except sqlite3.IntegrityError as e:
+        except sqlite3.IntegrityError as e:
+            if not day.getIsFake():
                 print('DAY MAKE ALREADY EXISTS', day)
-                if not forgive:
-                    raise e
+                pass
+
+            if not day.getIsFake() and not forgive:
+                raise e
 
         assert forgive or (not day.getIsFake() and day.ID is not None)
         operation = QTYPES.DAY_EDIT
