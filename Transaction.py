@@ -195,14 +195,8 @@ class Transaction(Hashable.Hashable):
         data = self.toDict()
         return data
 
-    def matches(self, other):
-        if isinstance(other, self.__class__):
-            return self.toBaseDict() == other.toBaseDict()
-        else:
-            return False
-
     def __eq__(self, other):
         if isinstance(other, self.__class__):
-            return self.toHashableDict() == other.toHashableDict()
+            return self.toBaseDict() == other.toBaseDict()
         else:
             return False
