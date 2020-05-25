@@ -1769,8 +1769,7 @@ class History(TxtHistory.History):
             dayMatched = True
 
             if currentDay.getID() is not None:
-                if day.getIsFake():
-                    assert day.getID() is None
+                if day.getIsFake() and day.getID() is None:
                     day.setID(currentDay.getID())
                     day.unfake()
 
