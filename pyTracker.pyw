@@ -185,7 +185,9 @@ class DataApp(dk.PlusFrame):
 
     def pollQueue(self):
         status = self.threadHist.isBusy()
-        self.loadIcon.setstatus(status)
+        connected = self.threadHist.isAuthenticated()
+        self.loadIcon.set_connected(connected)
+        self.loadIcon.set_status(status)
 
         if self.readQueue.empty():
             return self.after(100, self.pollQueue)
@@ -269,9 +271,10 @@ class DataApp(dk.PlusFrame):
         if not self.loading:
             self.infoBox.populate(day, lock=True)
 
-    def isParentOrEqual(self,parent,widget):
+    @staticmethod
+    def isParentOrEqual(parent, widget):
         if str(parent) in str(widget):
-            #print('YAS', str(parent).index(str(widget)) == 0)
+            # print('YAS', str(parent).index(str(widget)) == 0)
             return str(widget).index(str(parent)) == 0
 
         return False
@@ -302,6 +305,9 @@ if __name__ == '__main__':
 
     root = Tk()
     root.title(f'pyTracker v{version.__VERSION__}')
+    img = Image("photo", file="icon.png")
+    root.tk.call('wm', 'iconphoto', root._w, img)
+
     root = DataApp(
         root, configFile=args.config,
         allowUnsafe=args.allow_unsafe

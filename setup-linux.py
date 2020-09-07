@@ -38,6 +38,7 @@ buildOptions = dict(
     bin_includes=[
     ],
     include_files=[
+        ('icon.png', 'icon.png'),
         ('lib/config.example.yml', 'data/config.example.yml'),
         ('todo.yml', 'profiles/todo.yml'),
         wrap('libjpeg-ba7bf5af.so.9.4.0'),

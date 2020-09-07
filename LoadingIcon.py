@@ -20,36 +20,51 @@ class LoadingIcon(object):
         self.pyTracker = window
         self.tagNames = None
         self.tagName = None
+        self.connected = False
         self.loading = None
         self.menu = None
 
-        self.readyColor = '#1b9eea'
-        self.loadingColor = '#ff9b5d'
+        self.loading_connected_color = '#7cff5d'
+        self.ready_connected_color = '#3eff5d'
+        self.loading_disconnected_color = '#ffba5d'
+        self.ready_disconnected_color = '#ff9b5d'
 
-    def setstatus(self, loading):
+    def set_connected(self, connected):
+        self.connected = connected
+
+    def set_status(self, loading):
         assert type(loading) is bool
         if loading == self.loading:
             return
 
         self.loading = loading
+
         if loading is True:
-            self.innerButton.config(fg=self.loadingColor)
+            if self.connected:
+                color = self.loading_connected_color
+            else:
+                color = self.ready_connected_color
         else:
-            self.innerButton.config(fg=self.readyColor)
+            if self.connected:
+                color = self.loading_disconnected_color
+            else:
+                color = self.ready_disconnected_color
+
+        self.innerButton.config(fg=color)
 
     def load(self, menu):
         self.menu = menu
 
         self.innerButton = dk.Button(
-            self.menu
-            , font=('Anson', 14, 'bold'), fg=self.readyColor
-            , highlightcolor='white', bg='white'
-            , text='●'
+            self.menu, font=('Anson', 14, 'bold'),
+            fg=self.ready_connected_color,
+            highlightcolor='white', bg='white',
+            text='●'
         )
 
         self.innerButton.grid(
-            row=100, column=self.menu.acquireColumn(self)
-            , sticky='ns', padx=(0, 30)
+            row=100, column=self.menu.acquireColumn(self),
+            sticky='ns', padx=(0, 30)
         )
 
         self.tagNames = self.innerButton.tagNames
