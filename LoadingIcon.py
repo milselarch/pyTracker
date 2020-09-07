@@ -25,8 +25,8 @@ class LoadingIcon(object):
         self.menu = None
 
         self.loading_connected_color = '#7cff5d'
-        self.ready_connected_color = '#3eff5d'
         self.loading_disconnected_color = '#ffba5d'
+        self.ready_connected_color = '#3eff5d'
         self.ready_disconnected_color = '#ff9b5d'
 
     def set_connected(self, connected):
@@ -43,10 +43,10 @@ class LoadingIcon(object):
             if self.connected:
                 color = self.loading_connected_color
             else:
-                color = self.ready_connected_color
+                color = self.loading_disconnected_color
         else:
             if self.connected:
-                color = self.loading_disconnected_color
+                color = self.ready_connected_color
             else:
                 color = self.ready_disconnected_color
 
