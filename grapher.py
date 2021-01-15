@@ -7,11 +7,13 @@ import copy
 import platform
 import datetime
 import requests
-import importlib
 import CmdTypes
 import History
 import HistBar
+import ErrorWindow
 import urllib3
+
+import importlib
 
 QTYPES = CmdTypes.CmdTypes
 
@@ -260,7 +262,10 @@ class HistGraph(Frame):
                 )
 
             else:
-                messagebox.showerror("Connect Error!", data)
+                # messagebox.showerror("Connect Error!", data)
+                ErrorWindow.ErrorWindow(
+                    self, error=error, pyTracker=self.pyTracker
+                )
 
             return
 
