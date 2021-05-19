@@ -333,8 +333,8 @@ class History(TxtHistory.History):
             deleted BOOLEAN DEFAULT FALSE NOT NULL,
             
             UNIQUE (syncID, syncHash, username, server)
-            CHECK(saved IN ('TRUE', 'FALSE')),
-            CHECK(deleted IN ('TRUE', 'FALSE')),
+            -- CHECK(saved IN ('TRUE', 'FALSE')),
+            -- CHECK(deleted IN ('TRUE', 'FALSE')),
             UNIQUE (syncID, server)
             );
 
@@ -668,7 +668,7 @@ class History(TxtHistory.History):
         ))
 
         self.commit(commit)
-        self.lastTokenRefresh = time.clock()
+        self.lastTokenRefresh = time.perf_counter()
         return json_result, True
 
     def hasLocalTxs(self):
@@ -1980,7 +1980,7 @@ class History(TxtHistory.History):
                 rawSlots = slotMapping[epochDays]
 
             for rawSlot in rawSlots:
-                assert rawSlot[7] == 'FALSE'
+                assert rawSlot[7] == 0
                 assert rawSlot[8] is not None
 
                 day.addRawSlot({
@@ -2059,7 +2059,7 @@ class History(TxtHistory.History):
                 epochDays, stamp, title, duration,
                 surplus, ID, ordering, deleted, origin
             FROM timeslots 
-            WHERE deleted = "FALSE" AND (
+            WHERE deleted = FALSE AND (
                 (username = ? AND server = ?) OR
                 (username IS NULL OR server IS NULL)
             ) ORDER BY epochDays, ordering, stamp, ID

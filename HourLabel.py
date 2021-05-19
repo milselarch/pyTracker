@@ -140,10 +140,19 @@ class HourLabel(dk.PlusFrame):
         # self.setNameEdit(self.name)
         # self.setDurationEntry(self.duration)
 
+        print(f'WRAP LENGTH {self.wraplength}')
         self.editWrapper.config(width=self.wraplength)
         self.editWrapper.grid(
-            row=300, column=100, pady=(1, 0), sticky='ew'
+            row=300, column=100, pady=(1, 0),
+            sticky='ew'
         )
+
+        # https://www.kite.com/python/docs/tkinter.Frame.grid_propagate
+        # self.editWrapper.grid_propagate(False)
+
+        self.update_idletasks()
+        width = self.winfo_width()
+        print('WIDTH', width)
 
     def setNameLabel(self, name=None):
         if name is None:
@@ -724,7 +733,7 @@ class HourLabel(dk.PlusFrame):
             sticky='nsew'
         )
 
-        self.entLine = Frame(self.editWhite, bg='pink', height=2)
+        self.entLine = Frame(self.editWhite, bg='white', height=2)
         self.entLine.grid(row=150, column=100, sticky='ew')
 
         #self.validator = self.register(self.validateDuration)
@@ -742,20 +751,23 @@ class HourLabel(dk.PlusFrame):
             sticky='ew'
         )
 
-        self.bttnLine = Frame(self.editWhite, bg='pink', height=2)
+        self.bttnLine = Frame(self.editWhite, bg='white', height=2)
         self.bttnLine.grid(row=250, column=100, sticky='ew')
 
         self.surplusBttn = dk.Button(
             self.options, font=self.font, fg='grey32',
             highlightcolor='white', bg='white',
             hoverFg='#1b9eea', pressFg='#417aeb',
-            text="✛", onRelease=self.onSurplusToggle
+            text="✛", onRelease=self.onSurplusToggle,
+            width=2, anchor='sw'
         )
-        self.surplusBttn.grid(row=100, column=200, sticky='w')
+        self.surplusBttn.grid(
+            row=100, column=200, sticky='sw', padx=(0, 8)
+        )
 
         self.upBttn = dk.Button(
             self.options, font=self.arrowFont, fg='grey32',
-            highlightcolor='white', bg='white',
+            highlightcolor='white', bg='white', anchor='n',
             hoverFg='#1b9eea', pressFg='#417aeb',
             text="▲", onRelease=self.moveUp
         )
@@ -766,7 +778,7 @@ class HourLabel(dk.PlusFrame):
 
         self.downBttn = dk.Button(
             self.options, font=self.arrowFont, fg='grey32',
-            highlightcolor='white', bg='white',
+            highlightcolor='white', bg='white', anchor='n',
             hoverFg='#ff9b5d', pressFg='#f44034',
             text="▼", onRelease=self.moveDown
         )
@@ -782,12 +794,12 @@ class HourLabel(dk.PlusFrame):
             text="✖", onRelease=self.collapse
         )
         self.closeBttn.grid(
-            padx=(40, 6), pady=(1, 1), row=100, column=600,
+            padx=(0, 6), pady=(1, 1), row=100, column=600,
             sticky='s'
         )
 
         self.midBuffer = Frame(self.options, bg='white', width=20)
-        self.midBuffer.grid(sticky="nsew", row=100, column=250)
+        self.midBuffer.grid(sticky="nsew", row=100, column=580)
 
         self.deleteBttn = dk.Button(
             self.options, font=self.font, fg='grey32',
@@ -795,7 +807,10 @@ class HourLabel(dk.PlusFrame):
             hoverFg='#ff9b5d', pressFg='#f44034',
             text="Delete", onRelease=self.onDelete
         )
-        self.deleteBttn.grid(padx=(0, 5), row=100, column=300)
+        self.deleteBttn.grid(
+            padx=(0, 5), row=100, column=300,
+            sticky='ws'
+        )
 
         self.editBttn = dk.Button(
             self.options, font=self.font, fg='grey32',
@@ -803,7 +818,9 @@ class HourLabel(dk.PlusFrame):
             hoverFg='#1b9eea', pressFg='#417aeb',
             text="Edit", onRelease=self.onEdit
         )
-        self.editBttn.grid(row=100, column=400)
+        self.editBttn.grid(
+            row=100, column=400, sticky='ws'
+        )
 
         self.options.grid(
             padx=(self.innerLeftPad, self.rightPad), pady=2, row=300,
@@ -811,7 +828,7 @@ class HourLabel(dk.PlusFrame):
         )
 
         self.editWhite.rowconfigure(200, weight=1)
-        self.options.columnconfigure(250, weight=1)
+        self.options.columnconfigure(580, weight=1)
 
         self.editBox.grid(row=100, column=100, sticky='ew')
         self.editWrapper.columnconfigure(100, weight=1)

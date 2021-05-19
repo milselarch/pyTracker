@@ -39,6 +39,7 @@ if __name__ == "__main__":
 
     # python3.6 history-transpiler.py --create blank.db
     # python3.6 history-transpiler.py --infile sample.txt --outfile potato.db
+    # python3.8 history-transpiler.py --infile 170521.txt --outfile potato.db
     # "D:\Google Drive\Python\pyTracker\slot history.txt",
     args = parser.parse_args()
     if args.create:

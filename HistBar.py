@@ -263,7 +263,7 @@ class HistBar(object):
             tags=self.wrap(),
             fill=cFill,
             width=0
-            )
+        )
 
     def makeDayTag(self, date):
         return f'date:{date}'

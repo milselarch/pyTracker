@@ -69,10 +69,6 @@ def makeArc(seconds, width=10, height=360, fill='red'):
     draw.pieslice((2,2,minDimen-2,minDimen-2), 0, angle, fill=fill)
     
     return im
-
-
-def test():
-    start = time.clock()
     
 
 if __name__ == "__main__":

@@ -149,7 +149,7 @@ class HistGraph(Frame):
         elif self.coverReqOngoing or self.connectReqOngoing:
             pollable = False
         else:
-            clockNow = time.time()
+            clockNow = time.perf_counter()
             authenticated = self.days.isAuthenticated()
             time_passed = clockNow - self.lastUpdate
             # print(f"AUTH {authenticated}", time_passed)
@@ -221,7 +221,7 @@ class HistGraph(Frame):
     def onUpdateTransactions(self, data):
         # print("TXS-COVERED")
         self.coverReqOngoing = False
-        self.lastCovered = time.clock()
+        self.lastCovered = time.perf_counter()
 
     def onServerRespond(self, data):
         self.deferRender = False
@@ -270,7 +270,7 @@ class HistGraph(Frame):
             return
 
         # print("PING RESP", data)
-        self.lastConnected = time.clock()
+        self.lastConnected = time.perf_counter()
         payload = data['payload']
 
         if payload is False:
@@ -303,7 +303,7 @@ class HistGraph(Frame):
         """
 
     def onResyncAll(self, data):
-        self.lastConnected = time.clock()
+        self.lastConnected = time.perf_counter()
         self.master.loadGraph()
 
         if not data['error'] is False:
