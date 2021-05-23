@@ -51,7 +51,7 @@ buildOptions = dict(
 
 executables = [
     Executable(
-        'pyTracker.pyw',
+        'pyTracker.py',
         base=None,
         targetName='pyTracker',
     )

@@ -17,12 +17,13 @@ import config
 import sys
 
 import importlib
-dk = importlib.__import__('dkinter')
-grapher = importlib.__import__('grapher')
-InfoBox = importlib.__import__('InfoBox')
-MenuBar = importlib.__import__('menubar')
-LoadingIcon = importlib.__import__('LoadingIcon')
-ThreadHist = importlib.__import__('ThreadedHist')
+import dkinter as dk
+import grapher
+import InfoBox
+import menubar as MenuBar
+import LoadingIcon
+import ThreadedHist as ThreadHist
+
 QTYPES = CmdTypes.CmdTypes
 
 Datetime = datetime.datetime
