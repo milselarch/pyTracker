@@ -9,6 +9,7 @@ import time
 import HourLabel as HourLabel
 
 import importlib
+
 dk = importlib.__import__('dkinter')
 render = importlib.__import__('renderer')
 History = importlib.__import__('History')
@@ -18,8 +19,8 @@ Q_TYPES = CmdTypes.CmdTypes
 
 class InfoBox(Frame):
     def __init__(
-        self, master, cmdWriter, hist,
-        conf=None
+            self, master, cmdWriter, hist,
+            conf=None
     ):
         Frame.__init__(self, master)
         self.cmdWriter = cmdWriter
@@ -79,8 +80,8 @@ class InfoBox(Frame):
 
         return self.hideIcon
 
-    def onMouseWheel(self,event):
-        #print(str(self.hourList))
+    def onMouseWheel(self, event):
+        # print(str(self.hourList))
         self.hourList.onMouseWheel(event)
 
     def gridHourList(self, show=True):
@@ -101,12 +102,12 @@ class InfoBox(Frame):
         self.dateLbl = Label(
             self.header, text='27-7-2016', fg='grey42'
             , bg='white', font=self.datefont
-            )
+        )
         self.dateLbl.grid(column=100, sticky='w')
         self.debtLbl = Label(
             self.header, text='0', fg='grey42'
-            , bg='white', font=('Anson',12)
-            )
+            , bg='white', font=('Anson', 12)
+        )
         self.debtLbl.grid(row=0, column=200, sticky='w', padx=(10, 0))
 
         self.midBuffer = Frame(self)
@@ -117,11 +118,11 @@ class InfoBox(Frame):
             self.header, text='✛', fg='grey42', bg='white',
             font=self.datefont, hoverFg='#95b3ef', pressFg='#417aeb',
             onRelease=self.slotRegister
-            )
+        )
         self.enableAddButton(True)
-        
+
         self.hourList = dk.WidgetList(self)
-        #self.slotEditor = SlotEditor(self)
+        # self.slotEditor = SlotEditor(self)
         self.gridHourList(True)
 
         self.commentWrapper = Frame(self, bg='white')
@@ -140,7 +141,7 @@ class InfoBox(Frame):
             fg='grey32', highlightcolor='white',
             selectbackground='grey32', highlightthickness=0,
             undo=True, autoseparators=True
-            )
+        )
         self.comments.bind('<Control-y>', self.redoComments)
         self.comments.bind('<Control-a>', self.selectComments)
         self.comments.bind('<Control-v>', self.pastIntoComments)
@@ -148,33 +149,33 @@ class InfoBox(Frame):
 
         self.comments.grid(
             row=100, column=100, padx=3, pady=3, sticky='nsew'
-            )
-        #self.rowconfigure(100, weight=1)
-        #self.commentBox.columnconfigure(100, weight=1)
+        )
+        # self.rowconfigure(100, weight=1)
+        # self.commentBox.columnconfigure(100, weight=1)
 
         self.commentWhite.grid(
             padx=2, pady=2, row=100, column=100, sticky='nsew'
-            )
+        )
         self.commentBox.grid(row=100, column=100, sticky='ew')
         self.commentsSaveBttn.grid(row=100, column=200, sticky='nsw')
         self.commentWrapper.columnconfigure(100, weight=1)
         self.commentWrapper.columnconfigure(200, weight=0)
         self.commentBox.columnconfigure(100, weight=1)
         self.commentWhite.columnconfigure(100, weight=1)
-        
+
         self.scrollComment = ttk.Scrollbar(
             self.commentWrapper, command=self.comments.yview
-            )
+        )
         self.comments.config(
             yscrollcommand=self.scrollComment.set
-            )
+        )
         self.scrollComment.grid(
             row=100, column=200, sticky='nse',
             padx=(10, 0)
-            )
+        )
         self.commentWrapper.grid(
-            row=300,column=100, pady=(14, 0), sticky='ew'
-            )
+            row=300, column=100, pady=(14, 0), sticky='ew'
+        )
 
         self.preload()
 
@@ -350,7 +351,7 @@ class InfoBox(Frame):
         elif self.activeSlot is not None:
             # print(hourLabel.ID, "ACTIVE DEATIVE")
             self.activeSlot.makeInactive()
-            #print("MAKE INACTIVE")
+            # print("MAKE INACTIVE")
 
         self.hourList.update()
         assert hourLabel.ID is not None
@@ -417,19 +418,19 @@ class InfoBox(Frame):
                 day = self.lockDay
             else:
                 return
-                #raise ValueError("GOT NO DAY")
+                # raise ValueError("GOT NO DAY")
 
         self.gridHourList(show=True)
         self.imageCache = []
-        
+
         if day is None:
             day = self.lockDay
         elif lock is True:
             self.lockDay = day
 
         self.currentDay = day
-        #if self.lockDay == None and self.day
-                
+        # if self.lockDay == None and self.day
+
         if ignoreDate or (day.date != self.date):
             self.date = day.date
             self.day = day
@@ -539,6 +540,7 @@ class InfoBox(Frame):
     def setListUpdate(self):
         self.hourList.update()
 
+
 """
 python class should define single icon, pass from frame
 class to pyTracker instance. frame class could call master
@@ -548,6 +550,9 @@ would redirect to menubar
 
 
 class HideMenuIcon(dk.Button):
+    LEFT_ARROW = '«'
+    RIGHT_ARROW = '»'
+
     def __init__(self, origin, pyTracker):
         """
         widget made in response Frame, passed to menu?
@@ -567,12 +572,12 @@ class HideMenuIcon(dk.Button):
             , font=('Anson', 16, 'bold'), fg='grey32'
             , highlightcolor='white', bg='white'
             , hoverFg='#1b9eea', pressFg='#417aeb'
-            , text='⮞'
+            , text=self.LEFT_ARROW
 
             , onRelease=self.toggleHider
         )
 
-        #self.parent.bind('<ButtonRelease-1>', self.toggleHider)
+        # self.parent.bind('<ButtonRelease-1>', self.toggleHider)
         self.toggleHider()
         self.grid(
             row=100, column=self.menu.acquireColumn(self)
@@ -580,15 +585,15 @@ class HideMenuIcon(dk.Button):
         )
 
     def toggleHider(self, *args):
-        if self.getText() == '⮜':
-            self.config(text = '⮞')
+        if self.getText() == self.LEFT_ARROW:
+            self.config(text=self.RIGHT_ARROW)
             self.onHide(False)
         else:
-            self.config(text = '⮜')
+            self.config(text=self.LEFT_ARROW)
             self.onHide(True)
 
-    def onHide(self,hide):
-        if hide == True:
+    def onHide(self, hide):
+        if hide:
             self.origin.grid_remove()
             self.pyTracker.midline.grid_remove()
         else:
