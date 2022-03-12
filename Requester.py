@@ -41,9 +41,10 @@ class Requester(object):
     def device(self):
         return self.creds.getDevice()
 
-    def safePost(self, *args, **kwargs):
+    def safePost(self, *args, timeout=5, **kwargs):
         result = requests.post(
-            *args, **kwargs, headers=self.reqHeader
+            *args, **kwargs, headers=self.reqHeader,
+            timeout=timeout
         )
 
         if result.status_code == 502:
@@ -77,14 +78,14 @@ class Requester(object):
         return requests.post(
             f"{self.server}/refresh", headers={
                 'Authorization': f"Bearer {self.refresh_token}"
-            }
+            }, timeout=4
         )
 
     def login(self):
         return requests.post(f"{self.server}/login", json={
             'username': self.username, 'password': self.password,
             'device': self.device
-        })
+        }, timeout=5)
 
     def getLastUpdate(self):
         endpoint = f'{self.server}/last-update'

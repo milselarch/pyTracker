@@ -1,5 +1,8 @@
+import sys
+
 from cx_Freeze import setup, Executable
 # python3.6 setup-linux.py build
+# python3.6 setup-linux.py build_exe
 
 import version
 
@@ -10,6 +13,7 @@ def wrap(filename):
 
 # Dependencies are automatically detected, but some modules need help.
 buildOptions = dict(
+    includes=["idna.idnadata"],
     packages=[
         "tkinter", "PIL", "TxtHistory", "History",
         "dkinter", "grapher", "config", "InfoBox",
@@ -28,8 +32,6 @@ buildOptions = dict(
         'libgssapi_krb5.so.2',
         'libk5crypto.so.3',
         'libkeyutils.so.1',
-        'libssl.so.1.0.1e',
-        'libssl.so.10',
         'matplotlib',
         'numpy'
     ],
@@ -41,8 +43,11 @@ buildOptions = dict(
         ('icon.png', 'icon.png'),
         ('lib/config.example.yml', 'data/config.example.yml'),
         ('todo.yml', 'profiles/todo.yml'),
+        wrap('libssl.so.1.1'),
+        wrap('libssl3.so'),
         wrap('libjpeg-ba7bf5af.so.9.4.0'),
         wrap('libjpeg-3b10b538.so.9.3.0'),
+        wrap('libjpeg-183418da.so.9.4.0'),
         wrap('libopenjp2-b3d7668a.so.2.3.1'),
         wrap('libz-a147dcb0.so.1.2.3'),
         wrap('libtiff-bd1961ca.so.5.5.0')

@@ -3,3 +3,4 @@ pyyaml==5.3.1
 pymysql==0.9.3
 flask-jwt-extended==3.24.1
 overrides==2.8.0
+cx-Freeze==6.1
