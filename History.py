@@ -408,7 +408,683 @@ class History(TxtHistory.History):
             PRIMARY KEY (username, server, syncID, syncHash),
             UNIQUE (syncID, server)
         );
+
+        CREATE TABLE IF NOT EXISTS day_sync (
+            username VARCHAR(128) DEFAULT NULL,
+            server VARCHAR(512) DEFAULT NULL,
+            epochDays INTEGER NOT NULL,
+            changeStamp INTEGER DEFAULT NULL,
+            syncedChangeStamp INTEGER DEFAULT NULL,
+            syncID INTEGER DEFAULT NULL,
+            syncStamp INTEGER DEFAULT NULL,
+            UNIQUE (username, server, epochDays)
+        );
+
+        CREATE TABLE IF NOT EXISTS day_pull (
+            username VARCHAR(128) DEFAULT NULL,
+            server VARCHAR(512) DEFAULT NULL,
+            syncID INTEGER DEFAULT NULL,
+            UNIQUE (username, server)
+        );
         """)
+
+        self._ensureSyncTables()
+
+    def _ensureSyncTables(self):
+        if self.cursor is None:
+            return
+
+        self.cursor.execute("""
+        CREATE TABLE IF NOT EXISTS day_sync (
+            username VARCHAR(128) DEFAULT NULL,
+            server VARCHAR(512) DEFAULT NULL,
+            epochDays INTEGER NOT NULL,
+            changeStamp INTEGER DEFAULT NULL,
+            syncedChangeStamp INTEGER DEFAULT NULL,
+            syncID INTEGER DEFAULT NULL,
+            syncStamp INTEGER DEFAULT NULL,
+            UNIQUE (username, server, epochDays)
+        )
+        """)
+
+        self.cursor.execute("""
+        CREATE TABLE IF NOT EXISTS day_pull (
+            username VARCHAR(128) DEFAULT NULL,
+            server VARCHAR(512) DEFAULT NULL,
+            syncID INTEGER DEFAULT NULL,
+            UNIQUE (username, server)
+        )
+        """)
+
+    def _syncAccount(self):
+        return self.username, self.server
+
+    def _getDaySyncRow(self, epochDays):
+        self._ensureSyncTables()
+        self.cursor.execute("""
+            SELECT changeStamp, syncedChangeStamp, syncID, syncStamp
+            FROM day_sync
+            WHERE username IS ? AND server IS ? AND epochDays = ?
+            LIMIT 1
+        """, (self.username, self.server, int(epochDays)))
+
+        return self.cursor.fetchone()
+
+    def getDaySyncInfo(self, epochDays):
+        row = self._getDaySyncRow(epochDays)
+        if row is None:
+            return {
+                'changeStamp': None, 'syncedChangeStamp': None,
+                'syncID': None, 'syncStamp': None
+            }
+
+        return {
+            'changeStamp': row[0],
+            'syncedChangeStamp': row[1],
+            'syncID': row[2],
+            'syncStamp': row[3]
+        }
+
+    def _setDaySyncRow(
+        self, epochDays, changeStamp=None, syncedChangeStamp=None,
+        syncID=None, syncStamp=None, commit=False
+    ):
+        self._ensureSyncTables()
+        epochDays = int(epochDays)
+        row = self._getDaySyncRow(epochDays)
+
+        if row is None:
+            self.cursor.execute("""
+                INSERT INTO day_sync (
+                    username, server, epochDays, changeStamp,
+                    syncedChangeStamp, syncID, syncStamp
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                self.username, self.server, epochDays, changeStamp,
+                syncedChangeStamp, syncID, syncStamp
+            ))
+        else:
+            currentChange, currentSynced, currentID, currentStamp = row
+            changeStamp = (
+                currentChange if changeStamp is None else changeStamp
+            )
+            syncedChangeStamp = (
+                currentSynced if syncedChangeStamp is None
+                else syncedChangeStamp
+            )
+            syncID = currentID if syncID is None else syncID
+            syncStamp = currentStamp if syncStamp is None else syncStamp
+
+            self.cursor.execute("""
+                UPDATE day_sync SET
+                    changeStamp = ?, syncedChangeStamp = ?,
+                    syncID = ?, syncStamp = ?
+                WHERE username IS ? AND server IS ? AND epochDays = ?
+            """, (
+                changeStamp, syncedChangeStamp, syncID, syncStamp,
+                self.username, self.server, epochDays
+            ))
+
+        if commit:
+            self.commit(commit)
+
+    def markDayChanged(
+        self, epochDays, changeStamp=None, origin=None
+    ):
+        if epochDays is None:
+            return
+        if (origin is not None) and (origin != self.getDevice()):
+            return
+
+        epochDays = int(epochDays)
+        changeStamp = self.stampMake(changeStamp)
+        changeStamp = int(changeStamp)
+        row = self._getDaySyncRow(epochDays)
+
+        if row is None:
+            self._setDaySyncRow(
+                epochDays, changeStamp=changeStamp,
+                syncedChangeStamp=None
+            )
+        elif (row[0] is None) or (int(row[0]) < changeStamp):
+            self._setDaySyncRow(
+                epochDays, changeStamp=changeStamp,
+                syncedChangeStamp=row[1], syncID=row[2],
+                syncStamp=row[3]
+            )
+
+    def getDayChangeStamp(self, dayOrEpochDays):
+        if isinstance(dayOrEpochDays, Day):
+            day = dayOrEpochDays
+            epochDays = day.getEpochDays()
+        else:
+            day = None
+            epochDays = int(dayOrEpochDays)
+
+        row = self._getDaySyncRow(epochDays)
+        if (row is not None) and (row[0] is not None):
+            return int(row[0])
+
+        maxStamp = 0
+        self.cursor.execute("""
+            SELECT MAX(updateStamp) FROM days
+            WHERE epochDays = ? AND (
+                (username IS ? AND server IS ?) OR
+                (username IS NULL AND server IS NULL)
+            )
+        """, (epochDays, self.username, self.server))
+        result = self.cursor.fetchone()
+        if result is not None and result[0] is not None:
+            maxStamp = max(maxStamp, int(result[0]))
+
+        self.cursor.execute("""
+            SELECT MAX(updateStamp) FROM timeslots
+            WHERE epochDays = ? AND (
+                (username IS ? AND server IS ?) OR
+                (username IS NULL AND server IS NULL)
+            )
+        """, (epochDays, self.username, self.server))
+        result = self.cursor.fetchone()
+        if result is not None and result[0] is not None:
+            maxStamp = max(maxStamp, int(result[0]))
+
+        if maxStamp == 0:
+            if day is None:
+                try:
+                    day = self.getMatchingDay(epochDays)
+                except Exception:
+                    day = None
+
+            if day is not None:
+                maxStamp = int(getattr(day, 'stamp', 0) or 0)
+
+        return maxStamp
+
+    def getDaySnapshot(self, day):
+        epochDays = day.getEpochDays()
+        changeStamp = self.getDayChangeStamp(day)
+        syncInfo = self.getDaySyncInfo(epochDays)
+        rawSlots = []
+
+        for slot in day.timeSlots:
+            if slot.deleted:
+                continue
+
+            slotData = dict(slot.toHashableDict())
+            slotData.update({
+                'saved': bool(slot.saved),
+                'origin': slot.origin,
+                'syncID': slot.syncID,
+                'syncHash': slot.syncHash,
+                'syncStamp': slot.syncStamp
+            })
+            rawSlots.append(slotData)
+
+        rawSlots.sort(key=lambda slot: (
+            slot.get('ordering', slot.get('stamp', 0)),
+            slot.get('stamp', 0)
+        ))
+
+        state = {
+            'date': day.date,
+            'epochDays': epochDays,
+            'stamp': int(getattr(day, 'stamp', changeStamp) or changeStamp),
+            'reasons': day.getReasons(),
+            'valid': day.getRawValid(),
+            'changeStamp': int(changeStamp),
+            'origin': self.getDevice(),
+            'timeSlots': rawSlots
+        }
+
+        if syncInfo['syncID'] is not None:
+            state['syncID'] = syncInfo['syncID']
+        if syncInfo['syncStamp'] is not None:
+            state['syncStamp'] = syncInfo['syncStamp']
+
+        return state
+
+    def getLastDaySyncID(self):
+        # This tracks what has actually been pulled from the server.  It is
+        # deliberately not advanced by pushes: a client that pushes a day
+        # must still be able to pull older day states that it has never seen.
+        self._ensureSyncTables()
+        self.cursor.execute("""
+            SELECT syncID FROM day_pull
+            WHERE username IS ? AND server IS ?
+            LIMIT 1
+        """, (self.username, self.server))
+        result = self.cursor.fetchone()
+        if result is None or result[0] is None:
+            return -1
+        return int(result[0])
+
+    def setLastDaySyncID(self, syncID, commit=False):
+        self._ensureSyncTables()
+        if syncID is None:
+            syncID = -1
+        syncID = int(syncID)
+
+        self.cursor.execute("""
+            SELECT syncID FROM day_pull
+            WHERE username IS ? AND server IS ?
+            LIMIT 1
+        """, (self.username, self.server))
+        row = self.cursor.fetchone()
+
+        if row is None:
+            self.cursor.execute("""
+                INSERT INTO day_pull (username, server, syncID)
+                VALUES (?, ?, ?)
+            """, (self.username, self.server, syncID))
+        elif (row[0] is None) or (int(row[0]) < syncID):
+            self.cursor.execute("""
+                UPDATE day_pull SET syncID = ?
+                WHERE username IS ? AND server IS ?
+            """, (syncID, self.username, self.server))
+
+        if commit:
+            self.commit(commit)
+
+    def getPendingDayStates(self):
+        states = []
+
+        for day in self.days:
+            if day.getIsFake() and (day.getID() is None):
+                continue
+
+            epochDays = day.getEpochDays()
+            state = self.getDaySnapshot(day)
+            row = self._getDaySyncRow(epochDays)
+
+            if row is None:
+                pending = True
+            else:
+                syncedStamp = row[1]
+                syncID = row[2]
+                pending = (
+                    (syncID is None) or
+                    (syncedStamp is None) or
+                    (int(state['changeStamp']) > int(syncedStamp))
+                )
+
+            if pending:
+                states.append(state)
+
+        return states
+
+    def _daySnapshotMatches(self, day, state):
+        if day.getReasons() != state.get('reasons', ''):
+            return False
+        if day.getRawValid() != state.get('valid', day.DEFAULT_DAY_STATUS):
+            return False
+
+        def slotFields(slot):
+            return (
+                slot.get('name'), int(slot.get('duration', 0)),
+                int(slot.get('surplus', 0)),
+                int(slot.get('epochDays', 0)),
+                int(slot.get('stamp', 0)),
+                int(slot.get('ordering', 0)),
+                bool(slot.get('deleted', False))
+            )
+
+        localSlots = [
+            slotFields({
+                'name': slot.name, 'duration': slot.getDuration(),
+                'surplus': slot.surplus, 'epochDays': slot.epochDays,
+                'stamp': slot.stamp, 'ordering': slot.ordering,
+                'deleted': slot.deleted
+            })
+            for slot in day.timeSlots if not slot.deleted
+        ]
+        remoteSlots = [
+            slotFields(slot) for slot in state.get('timeSlots', [])
+            if not slot.get('deleted', False)
+        ]
+
+        localSlots.sort()
+        remoteSlots.sort()
+        return localSlots == remoteSlots
+
+    def _applyDaySnapshot(self, state, commit=False):
+        epochDays = int(state.get('epochDays', 0))
+        if epochDays == 0:
+            epochDays = Day.toEpochDays(state['date'])
+
+        datestr = state.get('date', None)
+        if datestr is None:
+            datestr = Day.toDatestring(epochDays)
+
+        changeStamp = state.get('changeStamp', state.get('stamp', None))
+        if changeStamp is None:
+            changeStamp = self.stampMake()
+        changeStamp = int(changeStamp)
+
+        try:
+            day = self.mapping[datestr]
+        except KeyError:
+            stamp = state.get('stamp', changeStamp)
+            day = Day(
+                asEpochDays=True, date=epochDays,
+                reasons=state.get('reasons', ''),
+                valid=state.get('valid', Day.DEFAULT_DAY_STATUS),
+                stamp=int(stamp), fake=True, editable=True,
+                ID=None
+            )
+
+            self.insertOrUpdateDay(
+                day, commit=False, desync=False,
+                dayEdit=False, ignoreLocal=True
+            )
+            day = self.mapping[datestr]
+
+        day.setReasons(state.get('reasons', ''))
+        day.setValid(state.get('valid', day.DEFAULT_DAY_STATUS))
+        if state.get('stamp') is not None:
+            day.stamp = int(state['stamp'])
+
+        if day.getID() is None:
+            day.setID(self.makeDayID())
+        if day.fake:
+            day.unfake()
+
+        day._syncID = state.get('syncID')
+        day._syncHash = state.get('syncHash')
+        day._syncStamp = state.get('syncStamp')
+
+        cursor = self.cursor
+        cursor.execute("""
+            SELECT ID, stamp, updateStamp FROM days
+            WHERE epochDays = ? AND (
+                (username IS ? AND server IS ?) OR
+                (username IS NULL AND server IS NULL)
+            ) LIMIT 1
+        """, (epochDays, self.username, self.server))
+        existingDay = cursor.fetchone()
+
+        if existingDay is not None:
+            day.ID = int(existingDay[0])
+
+        cursor.execute("""
+            SELECT ID FROM days WHERE stamp = ? AND ID != ? LIMIT 1
+        """, (day.stamp, day.getID() or -1))
+        if cursor.fetchone() is not None:
+            day.stamp = self.stampMake()
+
+        updateStamp = self.stampMake()
+        dayHash = day.getHash(QTYPES.DAY_EDIT)
+        origin = state.get('origin', None) or self.device
+        reasons = day.getReasons()
+        dayStatus = day.getRawValid()
+
+        if existingDay is None:
+            cursor.execute("""
+                INSERT INTO days (
+                    ID, epochDays, stamp, updateStamp, origin,
+                    status, comment, dayHash, username, server,
+                    syncID, syncHash, syncStamp
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                day.getID(), epochDays, day.stamp, updateStamp,
+                origin, dayStatus, reasons, dayHash,
+                self.username, self.server, day.syncID,
+                day.syncHash, day.syncStamp
+            ))
+        else:
+            cursor.execute("""
+                UPDATE days SET
+                    stamp = ?, updateStamp = ?, origin = ?,
+                    status = ?, comment = ?, dayHash = ?,
+                    username = ?, server = ?, syncID = ?,
+                    syncHash = ?, syncStamp = ?
+                WHERE ID = ?
+            """, (
+                day.stamp, updateStamp, origin, dayStatus, reasons,
+                dayHash, self.username, self.server, day.syncID,
+                day.syncHash, day.syncStamp, day.getID()
+            ))
+
+        for oldSlot in list(day.timeSlots):
+            day.onSlotOrderUpdate(None, oldSlot.ordering, oldSlot)
+            day.onSlotStampUpdate(None, oldSlot.stamp, oldSlot)
+
+        day.timeSlots.clear()
+        cursor.execute("""
+            DELETE FROM timeslots WHERE epochDays = ? AND (
+                (username IS ? AND server IS ?) OR
+                (username IS NULL AND server IS NULL)
+            )
+        """, (epochDays, self.username, self.server))
+
+        rawSlots = sorted(
+            state.get('timeSlots', []),
+            key=lambda slot: (
+                slot.get('ordering', slot.get('stamp', 0)),
+                slot.get('stamp', 0)
+            )
+        )
+
+        for rawSlot in rawSlots:
+            if rawSlot.get('deleted', False):
+                continue
+
+            name = rawSlot.get('name', rawSlot.get('title', ''))
+            if name is None or len(name) == 0:
+                continue
+
+            duration = int(rawSlot.get('duration', 0))
+            surplus = int(rawSlot.get('surplus', 0))
+            stamp = rawSlot.get('stamp', rawSlot.get('ordering', None))
+            ordering = rawSlot.get('ordering', stamp)
+            if stamp is None:
+                stamp = self.stampMake()
+            if ordering is None:
+                ordering = stamp
+            stamp, ordering = int(stamp), int(ordering)
+
+            if self.days.hasStamp(stamp):
+                stamp = self.stampMake()
+            if self.days.hasOrdering(ordering):
+                ordering = self.stampMake()
+
+            slotID = self.makeSlotID(cursor=cursor)
+            # the whole snapshot belongs to the client that most recently
+            # changed this day; attribute its slots to that client too so
+            # they are not mistaken for unsynced local slots on another
+            # device that happened to create an earlier version of them
+            slotOrigin = state.get('origin', None)
+            if slotOrigin is None:
+                slotOrigin = rawSlot.get('origin', None)
+
+            slot = TimeSlot(
+                parentDay=day, name=name, duration=duration,
+                surplus=surplus, epochDays=epochDays, ID=slotID,
+                ordering=ordering, stamp=stamp,
+                tieToParent=False, saved=rawSlot.get('saved', True),
+                deleted=False, syncID=rawSlot.get('syncID', None),
+                syncHash=rawSlot.get('syncHash', None),
+                syncStamp=rawSlot.get('syncStamp', None),
+                origin=slotOrigin
+            )
+
+            slotHash = rawSlot.get('slotHash', None)
+            if slotHash is None:
+                slotHash = slot.getHash(QTYPES.MAKE_SLOT)
+
+            day.slotAdd(slot, trigger=False, reorder=False)
+
+            cursor.execute("""
+                INSERT INTO timeslots (
+                    ID, epochDays, stamp, origin, title, duration,
+                    surplus, saved, ordering, updateStamp, slotHash,
+                    syncID, syncHash, syncStamp, username, server
+                ) VALUES (
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                )
+            """, (
+                slot.getID(), epochDays, slot.stamp, origin,
+                slot.name, slot.getDuration(seconds=True),
+                slot.surplus, 'TRUE' if slot.saved else 'FALSE',
+                slot.ordering, self.stampMake(), slotHash,
+                slot.syncID, slot.syncHash, slot.syncStamp,
+                self.username, self.server
+            ))
+
+        self._setDaySyncRow(
+            epochDays, changeStamp=changeStamp,
+            syncedChangeStamp=changeStamp,
+            syncID=state.get('syncID', None),
+            syncStamp=state.get('syncStamp', None)
+        )
+
+        day.resetAllCarries()
+        self.commit(commit)
+        return day
+
+    def pushDayStates(self, commit=True):
+        if not self.isAuthenticated():
+            return False, []
+        if not hasattr(self.requester, 'pushDayStates'):
+            return False, []
+
+        states = self.getPendingDayStates()
+        if len(states) == 0:
+            return False, []
+
+        jsonResult = self.requester.pushDayStates(
+            states, self.getLastDaySyncID(),
+            server=self.getServer()
+        )
+
+        if 'days' not in jsonResult:
+            jsonResult['days'] = jsonResult.get('day_states', [])
+
+        canonical = jsonResult.get('days', [])
+        rerender = False
+
+        for state in canonical:
+            epochDays = int(state.get('epochDays', 0))
+            if epochDays == 0:
+                epochDays = Day.toEpochDays(state['date'])
+
+            serverStamp = state.get('changeStamp', state.get('stamp', 0))
+            serverStamp = int(serverStamp or 0)
+            localStamp = self.getDayChangeStamp(epochDays)
+            info = self.getDaySyncInfo(epochDays)
+            oldSynced = info.get('syncedChangeStamp', None)
+            current = self.getMatchingDay(epochDays)
+
+            if serverStamp >= localStamp:
+                if (current is None) or (
+                    not self._daySnapshotMatches(current, state)
+                ):
+                    self._applyDaySnapshot(state, commit=False)
+                    rerender = True
+
+                self._setDaySyncRow(
+                    epochDays, changeStamp=serverStamp,
+                    syncedChangeStamp=serverStamp,
+                    syncID=state.get('syncID', None),
+                    syncStamp=state.get('syncStamp', None)
+                )
+            else:
+                # local has an even newer change; keep it pending and let
+                # the next push make it authoritative
+                self._setDaySyncRow(
+                    epochDays, changeStamp=localStamp,
+                    syncedChangeStamp=oldSynced,
+                    syncID=state.get('syncID', None),
+                    syncStamp=state.get('syncStamp', None)
+                )
+
+        self.commit(commit)
+        return rerender, canonical
+
+    def pullDayStates(self, commit=True, ignoreLocal=False):
+        if not self.isAuthenticated():
+            return False, []
+        if not hasattr(self.requester, 'pullDayStates'):
+            return False, []
+
+        lastDaySyncID = self.getLastDaySyncID()
+        allStates = []
+        rerender = False
+        turn = 0
+
+        while True:
+            turn += 1
+            jsonResult = self.requester.pullDayStates(
+                lastDaySyncID, server=self.getServer()
+            )
+
+            states = jsonResult.get('days', None)
+            if states is None:
+                states = jsonResult.get('day_states', [])
+            done = jsonResult.get('done', True)
+
+            if len(states) == 0:
+                break
+
+            for state in states:
+                allStates.append(state)
+                epochDays = int(state.get('epochDays', 0))
+                if epochDays == 0:
+                    epochDays = Day.toEpochDays(state['date'])
+
+                serverStamp = state.get('changeStamp', state.get('stamp', 0))
+                serverStamp = int(serverStamp or 0)
+                localStamp = self.getDayChangeStamp(epochDays)
+                info = self.getDaySyncInfo(epochDays)
+                oldSynced = info.get('syncedChangeStamp', None)
+                current = self.getMatchingDay(epochDays)
+                stateID = state.get('syncID', None)
+
+                if (
+                    (not ignoreLocal) and (current is not None) and
+                    (localStamp > serverStamp)
+                ):
+                    # do not clobber a newer local edit; it will be pushed
+                    # on the next sync pass
+                    self._setDaySyncRow(
+                        epochDays, changeStamp=localStamp,
+                        syncedChangeStamp=oldSynced,
+                        syncID=stateID,
+                        syncStamp=state.get('syncStamp', None)
+                    )
+                else:
+                    if (current is None) or (
+                        not self._daySnapshotMatches(current, state)
+                    ):
+                        self._applyDaySnapshot(state, commit=False)
+                        rerender = True
+
+                    self._setDaySyncRow(
+                        epochDays, changeStamp=serverStamp,
+                        syncedChangeStamp=serverStamp,
+                        syncID=stateID,
+                        syncStamp=state.get('syncStamp', None)
+                    )
+
+                if stateID is not None:
+                    lastDaySyncID = max(lastDaySyncID, int(stateID))
+
+            if done:
+                break
+            if turn > 10000:
+                break
+
+        self.setLastDaySyncID(lastDaySyncID, commit=False)
+        self.commit(commit)
+        return rerender, allStates
+
+    def pushDays(self, *args, **kwargs):
+        return self.pushDayStates(*args, **kwargs)
+
+    def pullDays(self, *args, **kwargs):
+        return self.pullDayStates(*args, **kwargs)
+
+    def getDayStates(self, *args, **kwargs):
+        return self.pullDayStates(*args, **kwargs)
 
     def _collectSlots(self):
         slots = []
@@ -638,6 +1314,8 @@ class History(TxtHistory.History):
 
         if makeTables:
             self.makeTables()
+        else:
+            self._ensureSyncTables()
 
     def serverTokenRefresh(self, commit=True):
         assert self.username is not None
@@ -768,6 +1446,9 @@ class History(TxtHistory.History):
         self.cursor.execute("DELETE FROM transactions")
         self.cursor.execute("DELETE FROM timeslots")
         self.cursor.execute("DELETE FROM days")
+        self._ensureSyncTables()
+        self.cursor.execute("DELETE FROM day_sync")
+        self.cursor.execute("DELETE FROM day_pull")
 
         self.commit(commit)
         self.slotLastID = 0
@@ -1067,23 +1748,51 @@ class History(TxtHistory.History):
         remoteSyncedCount = 0
         localSyncedCount = 0
 
+        if not (
+            hasattr(self.requester, 'pushDayStates') and
+            hasattr(self.requester, 'pullDayStates')
+        ):
+            return self._serverUpdateLegacy()
+
+        # Ensure we are authenticated and that the server is reachable.
+        self.getLatestServerTx()
+
+        # Push local changes first.  pushLocalTransactions also publishes a
+        # full snapshot of every day that has local changes, so the server's
+        # copy of those days becomes exactly what this client currently has.
+        localRerender, localTxs = self.pushTransactions()
+        localSyncedCount = len(localTxs)
+        rerenderNeeded |= localRerender
+
+        # Snapshot pull is authoritative.  It replaces whole days instead of
+        # replaying individual remote transactions over local state.
+        remoteRerender, remoteDays = self.pullDayStates()
+        remoteSyncedCount = len(remoteDays)
+        rerenderNeeded |= remoteRerender
+
+        hasMixedTxs = (len(localTxs) > 0) and (len(remoteDays) > 0)
+        txCount = (localSyncedCount, remoteSyncedCount)
+
+        self.commit()
+        print('SERVER UPDATE COMPLETE')
+        return rerenderNeeded, hasMixedTxs, txCount
+
+    def _serverUpdateLegacy(self):
+        rerenderNeeded = False
+        remoteSyncedCount = 0
+        localSyncedCount = 0
+
         lastTxResponse = self.getLatestServerTx()
-        # print('LATEST-TX-RESP', response)
         lastServerTx = lastTxResponse['lastTx']
 
         if lastServerTx is None:
-            # server has no transactions
             localRerender, localTxs = self.pushTransactions()
             localSyncedCount = len(localTxs)
             txCount = (localSyncedCount, remoteSyncedCount)
             return localRerender, False, txCount
 
-        assert lastServerTx is not None
         lastServerTx = Transaction(**lastServerTx)
         lastSyncedTx = self.getLastSyncedTx()
-        print(f'SERV-LAST {lastServerTx}')
-        print(f'SYNC-LAST {lastSyncedTx}')
-
         nowSyncID = -1
         newSyncID = lastServerTx.syncID
         if lastSyncedTx is not None:
@@ -1091,19 +1800,11 @@ class History(TxtHistory.History):
 
         remoteTxs = []
         if (newSyncID > nowSyncID) or lastSyncedTx is None:
-            # local database lags server syncs OR
-            # local database has never synced w/ server before
-            # pull server transactions before pushing
-            print(f'CUTTING LOCAL TXS')
             localTxs = self.cutLocalTxs()
-            print(f'LOCAL TXS CUT: {len(localTxs)}')
             remoteRerender, remoteTxs = self.pullTransactions()
             remoteSyncedCount = len(remoteTxs)
             rerenderNeeded |= remoteRerender
             self.patchCachedLocalTxs()
-
-        if not (lastSyncedTx is None) and not (lastServerTx is None):
-            assert lastServerTx.syncID >= lastSyncedTx.syncID
 
         localRerender, localTxs = self.pushTransactions()
         localSyncedCount = len(localTxs)
@@ -1111,7 +1812,6 @@ class History(TxtHistory.History):
 
         hasMixedTxs = (len(localTxs) > 0) and (len(remoteTxs) > 0)
         txCount = (localSyncedCount, remoteSyncedCount)
-        print('SERVER UPDATE COMPLETE')
         return rerenderNeeded, hasMixedTxs, txCount
 
     def runProfile(self, func, filepath, *args, **kwargs):
@@ -1264,6 +1964,35 @@ class History(TxtHistory.History):
         return needsRerender, transactions, finalTx, done
 
     def pullRemoteTransactions(self, ignoreLocal=False):
+        """Pull remote changes.
+
+        Day snapshots are the authoritative unit of synchronization.  If the
+        server supports them (all current servers do), transaction replay is
+        skipped for state changes because it can only merge partial edits
+        instead of selecting the client with the latest day state.
+        """
+        try:
+            probe = self.requester.pullDayStates(
+                self.getLastDaySyncID(), server=self.getServer()
+            )
+        except Exception as e:
+            print(f'DAY PULL UNSUPPORTED, FALLING BACK {e}')
+            return self._pullRemoteTransactionsLegacy(
+                ignoreLocal=ignoreLocal
+            )
+
+        if not isinstance(probe, dict):
+            return self._pullRemoteTransactionsLegacy(
+                ignoreLocal=ignoreLocal
+            )
+        if ('days' not in probe) and ('day_states' not in probe):
+            return self._pullRemoteTransactionsLegacy(
+                ignoreLocal=ignoreLocal
+            )
+
+        return self.pullDayStates(ignoreLocal=ignoreLocal)
+
+    def _pullRemoteTransactionsLegacy(self, ignoreLocal=False):
         cursorAccum = Accumulator(self.database.cursor())
         lastSyncedTx = self.getLastSyncedTx()
         lastSyncedID, rawLastSyncedTx = -1, None
@@ -1441,7 +2170,6 @@ class History(TxtHistory.History):
                 UPDATE transactions
                 SET syncID = ?, syncHash = ?, syncStamp=?
                 WHERE ID = ?
-                LIMIT 1
             """, (
                 tx.syncID, tx.syncHash, tx.syncStamp, tx.ID
             ))
@@ -1452,7 +2180,6 @@ class History(TxtHistory.History):
                 WHERE
                     localID = ? AND slotHash = ? AND
                     operation = ? AND origin = ? AND data = ?
-                LIMIT 1
             """, (
                 tx.syncID, tx.syncHash, tx.syncStamp,
                 tx.localID, tx.slotHash, tx.operation,
@@ -1790,10 +2517,13 @@ class History(TxtHistory.History):
         cursorAccum = Accumulator(self.database.cursor())
 
         startTime = time.time()
+        dayRerender, pushedDays = False, []
+        if hasattr(self.requester, 'pushDayStates'):
+            dayRerender, pushedDays = self.pushDayStates(commit=False)
         unsyncedTxs = self.getUnsyncedLocalTxs()
         lastSyncedTx = self.getLastSyncedTx()
         syncedRawTxs, txBatch = [], []
-        rerenderNeeded = False
+        rerenderNeeded = dayRerender
         syncedTxs = []
 
         for k in range(len(unsyncedTxs)):
@@ -1838,7 +2568,7 @@ class History(TxtHistory.History):
         rawTxBatch = [tx.toExtraDict() for tx in txBatch]
         rawLastSyncedTx = self.getRawLastSyncedTx(lastSyncedTx)
         jsonResult = self.requester.pushBatch(
-            rawTxBatch, rawLastSyncedTx
+            rawTxBatch, rawLastSyncedTx, dayStates=[]
         )
 
         if 'caughtup' not in jsonResult:
@@ -1849,10 +2579,22 @@ class History(TxtHistory.History):
             raise TxMismatchError
 
         needsRerender = False
-        syncRawBatch = jsonResult['transactions']
+        syncRawBatch = jsonResult.get('transactions', [])
+        syncedTxBatch = []
+        snapshotMode = (
+            ('days' in jsonResult) or ('day_states' in jsonResult)
+        )
+
+        if len(syncRawBatch) == 0:
+            if executeBatch:
+                cursorAccum.executeAll()
+
+            self.unban()
+            self.commit(commit)
+            return lastSyncedTx, syncedTxBatch, needsRerender
+
         rawLastSyncedTx = syncRawBatch[-1]
         lastSyncedTx = Transaction(**rawLastSyncedTx)
-        syncedTxBatch = []
 
         for k in range(len(syncRawBatch)):
             syncRawTx = syncRawBatch[k]
@@ -1868,10 +2610,22 @@ class History(TxtHistory.History):
 
             # print(f"SYNC-LOCAL-PUSH {tx}")
             syncedTxBatch.append(tx)
-            item, rerender = self.syncTransaction(
-                tx, commit=False, isLocalTx=True,
-                txCursor=cursorAccum
-            )
+
+            if snapshotMode:
+                # The local state already reflects this local transaction.
+                # In snapshot mode the server, not transaction replay,
+                # decides the final state of a day, so only record that the
+                # local tx has been synced instead of applying it again (it
+                # may have been superseded by a newer remote snapshot).
+                self.setTxSync(
+                    tx, commit=False, cursor=cursorAccum
+                )
+                rerender = False
+            else:
+                item, rerender = self.syncTransaction(
+                    tx, commit=False, isLocalTx=True,
+                    txCursor=cursorAccum
+                )
 
             needsRerender |= rerender
 
@@ -2236,6 +2990,11 @@ class History(TxtHistory.History):
             print(dayHash, computed, operation, day.toDict())
             raise e
 
+        if not syncVerify:
+            self.markDayChanged(
+                epochDays, updateStamp, origin=origin
+            )
+
         if appendTx:
             cursor.execute("""
                 INSERT INTO transactions (
@@ -2463,6 +3222,11 @@ class History(TxtHistory.History):
         except AssertionError as e:
             print(f'SLOT ID FAIL {slot}')
             raise e
+
+        if not syncVerify:
+            self.markDayChanged(
+                slot.epochDays, updateStamp, origin=origin
+            )
 
         if appendTx:
             txItem = QTYPES.TIMESLOT

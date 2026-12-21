@@ -22,3 +22,16 @@ CREATE TABLE IF NOT EXISTS transactions (
     data TEXT NOT NULL,
     FOREIGN KEY (username) REFERENCES users(username)
 );
+
+CREATE TABLE IF NOT EXISTS day_states (
+    username VARCHAR(128) NOT NULL,
+    epochDays BIGINT NOT NULL,
+    dayDate VARCHAR(32) NOT NULL,
+    clientStamp BIGINT NOT NULL,
+    syncID BIGINT NOT NULL,
+    syncStamp BIGINT NOT NULL,
+    origin VARCHAR(128) DEFAULT '' NOT NULL,
+    data LONGTEXT NOT NULL,
+    UNIQUE (username, epochDays),
+    UNIQUE (username, syncID)
+);

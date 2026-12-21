@@ -100,12 +100,18 @@ class Requester(object):
         return jsonResult
 
     def pushBatch(
-        self, txBatch, rawLastTx, server=None
+        self, txBatch, rawLastTx, server=None, dayStates=None
     ):
         if server is None:
             server = self.creds.getServer()
 
         params = {'transactions': txBatch, 'last_tx': rawLastTx}
+        if dayStates is not None:
+            # presence of this key tells the server that the client is
+            # sending authoritative day snapshots alongside its txs
+            params['days'] = dayStates
+            params['day_states'] = dayStates
+
         url = f"{server}/push-transactions"
         result = self.safePost(url, json=params)
 
@@ -121,3 +127,47 @@ class Requester(object):
         result = self.safePost(endpoint, json=jsonData)
         jsonResult = result.json()
         return jsonResult
+
+    def pushDayStates(
+        self, dayStates, lastDaySyncID=None, server=None
+    ):
+        if server is None:
+            server = self.creds.getServer()
+
+        params = {
+            'days': dayStates,
+            'day_states': dayStates,
+            'last_day_sync_id': lastDaySyncID
+        }
+        endpoint = f"{server}/push-days"
+        result = self.safePost(endpoint, json=params)
+        return result.json()
+
+    def pullDayStates(
+        self, lastDaySyncID=None, server=None, count=None
+    ):
+        if server is None:
+            server = self.creds.getServer()
+        if count is None:
+            count = self.creds.BATCH_SIZE
+
+        params = {
+            'last_day_sync_id': lastDaySyncID,
+            'last_day_tx': lastDaySyncID,
+            'count': count
+        }
+        endpoint = f"{server}/pull-days"
+        result = self.safePost(endpoint, json=params)
+        return result.json()
+
+    def pushDays(self, dayStates, lastDaySyncID=None, server=None):
+        return self.pushDayStates(
+            dayStates, lastDaySyncID=lastDaySyncID, server=server
+        )
+
+    def pullDays(
+        self, lastDaySyncID=None, server=None, count=None
+    ):
+        return self.pullDayStates(
+            lastDaySyncID=lastDaySyncID, server=server, count=count
+        )

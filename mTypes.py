@@ -1,4 +1,5 @@
 import collections
+import collections.abc
 import string
 import random
 import copy
@@ -156,7 +157,7 @@ class Enum(object):
 
 
 # https://stackoverflow.com/questions/2703599/what-would-a-frozen-dict-be
-class FrozenDict(collections.Mapping):
+class FrozenDict(collections.abc.Mapping):
     """Don't forget the docstrings!!"""
 
     def __init__(self, _freeze=True, _template=None, **kwargs):
