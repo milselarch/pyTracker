@@ -154,9 +154,13 @@ def last_update():
     if lastTx is not None:
         rawLastTx = lastTx.toExtraDict()
 
+    lastDaySyncID = user.getLatestDaySyncID()
+
     return jsonify({
         'success': True, 'valid': True,
-        'lastTx': rawLastTx
+        'lastTx': rawLastTx,
+        'lastDaySyncID': lastDaySyncID,
+        'last_day_sync_id': lastDaySyncID
     }), 200
 
 
@@ -169,13 +173,24 @@ def push_transactions():
     lastTx = user.getLatestTx()
 
     rawTransactions = request.json.get('transactions', [])
+    dayStates = request.json.get('days', None)
+    if dayStates is None:
+        dayStates = request.json.get('day_states', None)
+    if isinstance(dayStates, dict):
+        dayStates = [dayStates]
+
+    # A client that sends authoritative day snapshots does not need to be
+    # perfectly caught up on the transaction log: the snapshots themselves
+    # determine the server's state for each day.  Keep the old strict check
+    # for legacy clients that only send raw transactions.
+    snapshotMode = dayStates is not None
     response = {'error': False, 'caughtup': False}
     transactions = []
 
     if clientLastTx is not None:
         clientLastTx = Transaction(**clientLastTx)
 
-    if clientLastTx != lastTx:
+    if (not snapshotMode) and (clientLastTx != lastTx):
         mPrint(f'CL_LAST_TX {clientLastTx}')
         mPrint(f'SE_LAST_TX {lastTx}')
         response['error'] = QTYPES.TX_PUSH_MISMATCH
@@ -193,10 +208,23 @@ def push_transactions():
         transaction = Transaction(**rawTx)
         transactions.append(transaction)
 
-    syncs = user.pushTransactions(transactions)
+    canonicalDays = []
+    if snapshotMode:
+        canonicalDays = user.pushDayStates(
+            dayStates, origin=user.origin
+        )
+        # Transactions are still appended to the audit log, but they must
+        # not be replayed over the full day snapshots we just stored.
+        syncs = user.pushTransactions(transactions, dayStates=[])
+    else:
+        syncs = user.pushTransactions(transactions)
+
     response['transactions'] = [
         transaction.toExtraDict() for transaction in syncs
     ]
+    response['days'] = canonicalDays
+    response['day_states'] = canonicalDays
+    response['last_day_sync_id'] = user.getLatestDaySyncID()
 
     response['caughtup'] = True
     return jsonify(response), 200
@@ -211,6 +239,9 @@ def pull_transactions():
 
     count = request.json.get('count', None)
     clientLastTx = request.json.get('last_tx', None)
+    lastDaySyncID = request.json.get('last_day_sync_id', None)
+    if lastDaySyncID is None:
+        lastDaySyncID = request.json.get('last_day_tx', None)
     # mPrint(f'PULL CL_LAST_TX {clientLastTx} {count}')
 
     if clientLastTx is not None:
@@ -225,9 +256,70 @@ def pull_transactions():
         clientLastTx, count
     )
 
-    response['done'] = done
+    dayStates, daysDone = user.getDayStatesAfter(
+        lastDaySyncID, count
+    )
+
+    response['done'] = done and daysDone
     response['transactions'] = [tx.toExtraDict() for tx in unsynced]
+    response['days'] = dayStates
+    response['day_states'] = dayStates
+    response['last_day_sync_id'] = user.getLatestDaySyncID()
     return jsonify(response), 200
+
+
+@app.route('/push-days', methods=['POST'])
+@app.route('/push-day-states', methods=['POST'])
+@app.route('/push-day', methods=['POST'])
+@jwt_required
+def push_days():
+    identity = get_jwt_identity()
+    user = database.identityLogin(identity)
+
+    dayStates = request.json.get('days', None)
+    if dayStates is None:
+        dayStates = request.json.get('day_states', None)
+    if dayStates is None:
+        dayStates = request.json.get('day', [])
+    if isinstance(dayStates, dict):
+        dayStates = [dayStates]
+
+    canonicalDays = user.pushDayStates(
+        dayStates, origin=user.origin
+    )
+    return jsonify({
+        'success': True,
+        'error': False,
+        'days': canonicalDays,
+        'day_states': canonicalDays,
+        'last_day_sync_id': user.getLatestDaySyncID()
+    }), 200
+
+
+@app.route('/pull-days', methods=['POST'])
+@app.route('/pull-day-states', methods=['POST'])
+@app.route('/pull-day', methods=['POST'])
+@jwt_required
+def pull_days():
+    identity = get_jwt_identity()
+    user = database.identityLogin(identity)
+
+    lastDaySyncID = request.json.get('last_day_sync_id', None)
+    if lastDaySyncID is None:
+        lastDaySyncID = request.json.get('last_day_tx', None)
+    count = request.json.get('count', None)
+
+    dayStates, done = user.getDayStatesAfter(
+        lastDaySyncID, count
+    )
+    return jsonify({
+        'success': True,
+        'error': False,
+        'days': dayStates,
+        'day_states': dayStates,
+        'done': done,
+        'last_day_sync_id': user.getLatestDaySyncID()
+    }), 200
 
 
 if __name__ == '__main__':
